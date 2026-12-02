@@ -90,11 +90,23 @@
 
   // ---------- accueil ----------
   function viewHome() {
+    const last = store.get('ss:last');
+    const lastSession = last && store.get(sessionKey(last));
+    const joinCode = h('input', { class: 'input code', maxlength: 5, placeholder: 'CODE', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Code du groupe' });
+    joinCode.addEventListener('input', () => { joinCode.value = normCode(joinCode.value); });
+    const joinBar = h('form', { class: 'join-bar', onsubmit: e => {
+      e.preventDefault(); const c = normCode(joinCode.value);
+      if (c.length !== 5) return toast('Le code fait 5 caractères.');
+      location.hash = '#/salon/' + c;
+    } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
     $app.replaceChildren(
+      lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
+        h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`)), h('span', { class: 'cta' }, '→')) : null,
       h('section', { class: 'hero' },
         h('span', { class: 'eyebrow' }, '● Mini-jeux entre potes'),
         h('h1', {}, 'Des jeux ', h('em', {}, 'pas très moraux'), ' pour vos soirées.'),
-        h('p', {}, 'Crée un salon, envoie le lien à tes amis, chacun joue depuis son téléphone. Pas de compte, juste un pseudo.'),
+        h('p', {}, 'Crée un groupe, envoie le lien à tes amis, puis enchaînez les jeux sans jamais réinviter personne. Pas de compte, juste un pseudo.'),
+        joinBar,
       ),
       h('div', { class: 'section-title' }, h('h2', {}, 'Choisis un jeu')),
       h('div', { class: 'games' }, GAMES.map(g => {
@@ -108,7 +120,7 @@
         return g.id ? h('a', { class: 'game-card', href: '#/' + g.id }, inner) : h('div', { class: 'game-card soon' }, inner);
       })),
       h('section', { class: 'how' },
-        h('div', {}, h('b', {}, '1'), h('p', {}, 'Un joueur crée un salon privé et obtient un code.')),
+        h('div', {}, h('b', {}, '1'), h('p', {}, 'Un joueur crée un groupe privé et obtient un code.')),
         h('div', {}, h('b', {}, '2'), h('p', {}, 'Les potes rejoignent avec le lien ou le code et un pseudo.')),
         h('div', {}, h('b', {}, '3'), h('p', {}, 'Tout le monde vote en secret, puis les choix sont révélés.')),
       ),
@@ -122,7 +134,7 @@
     const lastName = store.get('ss:name') || '';
     const createName = h('input', { class: 'input', id: 'c-name', maxlength: 20, placeholder: 'Ton pseudo', value: lastName, autocomplete: 'nickname' });
     const createErr = h('p', { class: 'error' });
-    const createBtn = h('button', { class: 'btn accent block', type: 'submit' }, 'Créer le salon');
+    const createBtn = h('button', { class: 'btn accent block', type: 'submit' }, 'Créer le groupe');
 
     const joinName = h('input', { class: 'input', id: 'j-name', maxlength: 20, placeholder: 'Ton pseudo', value: lastName, autocomplete: 'nickname' });
     const joinCode = h('input', { class: 'input code', id: 'j-code', maxlength: 5, placeholder: 'CODE', value: prefillCode, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
@@ -165,7 +177,7 @@
       ),
       h('div', { class: 'panels' },
         h('form', { class: 'panel', onsubmit: onCreate },
-          h('h2', {}, 'Créer un salon'),
+          h('h2', {}, 'Créer un groupe'),
           h('p', { class: 'sub' }, 'Tu seras l\'hôte : tu lances la partie et fais avancer le jeu.'),
           h('label', { class: 'field', for: 'c-name' }, h('span', { class: 'label' }, 'Pseudo'), createName),
           createErr, createBtn,
@@ -173,7 +185,7 @@
         h('form', { class: 'panel', onsubmit: onJoin },
           h('h2', {}, 'Rejoindre'),
           h('p', { class: 'sub' }, 'Entre le code que ton pote t\'a envoyé.'),
-          h('label', { class: 'field', for: 'j-code' }, h('span', { class: 'label' }, 'Code du salon'), joinCode),
+          h('label', { class: 'field', for: 'j-code' }, h('span', { class: 'label' }, 'Code du groupe'), joinCode),
           h('label', { class: 'field', for: 'j-name' }, h('span', { class: 'label' }, 'Pseudo'), joinName),
           joinErr, joinBtn,
         ),
@@ -181,19 +193,19 @@
     );
   }
 
-  // ---------- salon ----------
+  // ---------- groupe ----------
   async function viewRoom(code) {
     stopLive();
-    $app.replaceChildren(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Connexion au salon…'));
+    $app.replaceChildren(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Connexion au groupe…'));
     const session = store.get(sessionKey(code));
     let info;
     try { info = await api(`/rooms/${code}${session ? '?token=' + encodeURIComponent(session.token) : ''}`); }
     catch (err) {
       store.del(sessionKey(code));
       $app.replaceChildren(h('div', { class: 'center-box stack card', style: 'text-align:center' },
-        h('h2', {}, 'Salon introuvable'),
+        h('h2', {}, 'Groupe introuvable'),
         h('p', { class: 'hint' }, err.message),
-        h('a', { class: 'btn accent', href: '#/tu-preferes' }, 'Créer ou rejoindre un salon'),
+        h('a', { class: 'btn accent', href: '#/tu-preferes' }, 'Créer ou rejoindre un groupe'),
       ));
       return;
     }
@@ -204,7 +216,7 @@
   function viewJoinInvite(code, info) {
     const name = h('input', { class: 'input', maxlength: 20, placeholder: 'Ton pseudo', value: store.get('ss:name') || '', autocomplete: 'nickname', id: 'inv-name' });
     const err = h('p', { class: 'error' });
-    const btn = h('button', { class: 'btn accent block', type: 'submit' }, 'Entrer dans le salon');
+    const btn = h('button', { class: 'btn accent block', type: 'submit' }, 'Entrer dans le groupe');
     async function submit(e) {
       e.preventDefault(); err.textContent = '';
       const n = name.value.trim(); if (!n) return (err.textContent = 'Choisis un pseudo.');
@@ -218,15 +230,15 @@
     }
     $app.replaceChildren(h('form', { class: 'center-box panel', onsubmit: submit },
       h('span', { class: 'eyebrow' }, '● Invitation'),
-      h('h2', {}, info.host ? `${info.host} t'invite à jouer à « ${gameInfo(info.game).title} »` : 'Rejoins le salon'),
-      h('p', { class: 'sub' }, `Salon ${code} · ${info.players} joueur${info.players > 1 ? 's' : ''} déjà là`),
+      h('h2', {}, info.host ? `${info.host} t'invite dans son groupe` : 'Rejoins le groupe'),
+      h('p', { class: 'sub' }, `Groupe ${code} · ${info.players} joueur${info.players > 1 ? 's' : ''} déjà là · jeu : ${gameInfo(info.game).title}`),
       h('label', { class: 'field', for: 'inv-name' }, h('span', { class: 'label' }, 'Pseudo'), name),
       err, btn,
     ));
     setTimeout(() => name.focus(), 50);
   }
 
-  // État du salon côté client
+  // État du groupe côté client
   let S = null;            // dernier état reçu
   let ctx = null;          // { code, token }
   let lobbyEl = null;      // réglages de l'hôte conservés entre les rendus
@@ -236,6 +248,7 @@
   function connect(code, session) {
     stopLive();
     ctx = { code, token: session.token };
+    store.set('ss:last', code);
     S = null; lobbyEl = null; customDraft = null; connBanner = null;
     const es = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(session.token)}`);
     live = es;
@@ -249,7 +262,7 @@
       if (live !== es) return;
       connBanner = 'Connexion perdue — reconnexion…';
       if (S) renderRoom();
-      // Vérifie si la session est encore valable (salon supprimé, joueur retiré…)
+      // Vérifie si la session est encore valable (groupe supprimé, joueur retiré…)
       try {
         const info = await api(`/rooms/${code}?token=${encodeURIComponent(session.token)}`);
         if (!info.valid) { stopLive(); store.del(sessionKey(code)); viewJoinInvite(code, info); }
@@ -268,7 +281,7 @@
     const url = inviteUrl(S.code);
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
       const t = gameInfo(S.game).title;
-      try { await navigator.share({ title: t, text: `Rejoins mon salon « ${t} » (code ${S.code})`, url }); return; } catch {}
+      try { await navigator.share({ title: t, text: `Rejoins mon groupe « ${t} » (code ${S.code})`, url }); return; } catch {}
     }
     try { await navigator.clipboard.writeText(url); toast('Lien copié !'); }
     catch { prompt('Copie ce lien :', url); }
@@ -277,32 +290,54 @@
   function leave() {
     if (!confirmLeave()) return;
     act('leave');
-    stopLive(); store.del(sessionKey(ctx.code));
-    location.hash = '#/' + (S ? S.game : 'tu-preferes');
+    stopLive(); store.del(sessionKey(ctx.code)); store.del('ss:last');
+    location.hash = '#/';
   }
-  function confirmLeave() { return window.confirm('Quitter le salon ?'); }
+  function confirmLeave() { return window.confirm('Quitter le groupe ?'); }
 
   let shell = null;       // { head, banner } du rendu courant
   let trialView = null;   // salle d'audience montée (mise à jour sur place)
   let accuseEl = null;    // formulaire d'accusation conservé
 
   function phaseTitle() {
-    if (S.phase === 'lobby') return 'Salle d\'attente';
+    if (S.phase === 'lobby') return 'Ton groupe';
     if (S.game === 'tribunal') return `Affaire n° ${S.round}`;
     return `Question ${S.round}`;
   }
 
+  let switchOpen = false;
+  function toggleSwitch() { switchOpen = !switchOpen; if (shell) { const nh = buildHead(); shell.head.replaceWith(nh); shell.head = nh; } }
+  function switchGame(id) {
+    const inGame = S.phase !== 'lobby';
+    if (inGame && !window.confirm(`Arrêter la partie en cours et passer à « ${gameInfo(id).title} » ? Tout le groupe suit.`)) return;
+    switchOpen = false;
+    act('lobby', { game: id });
+  }
+
   function buildHead() {
     const online = S.players.filter(p => p.connected);
-    return h('div', { class: 'room-head' },
-      h('div', { class: 'title' },
-        h('span', {}, `${gameInfo(S.game).title} · ${online.length} en ligne`),
-        h('h1', {}, phaseTitle()),
+    const isHost = S.hostId === S.you;
+    const showSwitch = isHost && S.phase !== 'lobby';
+    return h('div', { class: 'room-head-wrap' },
+      h('div', { class: 'room-head' },
+        h('div', { class: 'title' },
+          h('span', {}, `${gameInfo(S.game).title} · ${online.length} en ligne`),
+          h('h1', {}, phaseTitle()),
+        ),
+        h('div', { class: 'head-actions' },
+          showSwitch ? h('button', { class: 'btn ghost small', 'aria-expanded': switchOpen ? 'true' : 'false', onclick: toggleSwitch }, '🎮 Changer de jeu') : null,
+          h('div', { class: 'code-pill' },
+            h('strong', {}, S.code),
+            h('button', { class: 'btn small', onclick: copyInvite }, 'Inviter'),
+          ),
+        ),
       ),
-      h('div', { class: 'code-pill' },
-        h('strong', {}, S.code),
-        h('button', { class: 'btn small', onclick: copyInvite }, 'Inviter'),
-      ),
+      showSwitch && switchOpen ? h('div', { class: 'card switch-menu' },
+        h('p', { class: 'hint' }, 'Tout le groupe passe au jeu choisi, personne n\'a besoin de revenir.'),
+        h('div', { class: 'switch-list' },
+          GAMES.filter(g => g.id).map(g => h('button', { class: 'switch-item' + (g.id === S.game ? ' current' : ''), onclick: () => switchGame(g.id) },
+            h('span', { class: 'sw-art' }, g.art), h('span', {}, h('b', {}, g.title), h('small', {}, g.id === S.game ? 'Rejouer · retour au groupe' : 'Lancer ce jeu'))))),
+      ) : null,
     );
   }
 
@@ -347,7 +382,7 @@
       banner,
       head,
       body,
-      !me ? h('p', { class: 'hint' }, 'Tu as été retiré du salon.') : null,
+      !me ? h('p', { class: 'hint' }, 'Tu as été retiré du groupe.') : null,
     ));
     shell = { head, banner };
     if (trialView) trialView.update(true);
@@ -420,12 +455,15 @@
     return hostSettings();
   }
 
-  function gameSwitcher() {
+  function gameSwitcher(isHost) {
     return h('div', { class: 'card stack' },
-      h('h3', {}, 'Jeu'),
-      h('div', { class: 'segmented', role: 'radiogroup' }, GAMES.filter(g => g.id).map(g =>
-        h('button', { class: 'seg' + (S.game === g.id ? ' on' : ''), role: 'radio', 'aria-checked': S.game === g.id ? 'true' : 'false',
-          onclick: () => { if (S.game !== g.id) act('settings', { game: g.id }); } }, h('span', { 'aria-hidden': 'true' }, g.art), ' ', g.title))),
+      h('div', { class: 'players-head' }, h('h3', {}, 'Jeu du groupe'), h('span', {}, isHost ? 'Tu choisis pour tout le monde' : 'L\'hôte choisit le jeu')),
+      h('div', { class: 'game-pick', role: 'radiogroup' }, GAMES.filter(g => g.id).map(g =>
+        h('button', { class: 'pick' + (S.game === g.id ? ' on' : ''), role: 'radio', 'aria-checked': S.game === g.id ? 'true' : 'false', disabled: !isHost || null,
+          onclick: () => { if (S.game !== g.id) act('settings', { game: g.id }); } },
+          h('span', { class: 'pick-art', 'aria-hidden': 'true' }, g.art),
+          h('span', { class: 'pick-title' }, g.title),
+          S.game === g.id ? h('span', { class: 'pick-badge' }, 'Choisi') : null))),
     );
   }
 
@@ -461,7 +499,7 @@
     if (trib) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
-        h('span', { class: 'label' }, 'Code du salon'),
+        h('span', { class: 'label' }, 'Code du groupe'),
         h('div', { class: 'big-code' }, S.code),
         h('div', { class: 'link' }, inviteUrl(S.code)),
         isLocal && !publicUrl && location.hostname === 'localhost'
@@ -475,7 +513,7 @@
         ),
       ),
       playersCard(false),
-      isHost ? gameSwitcher() : null,
+      gameSwitcher(isHost),
       trib ? tribunalRules() : null,
       isHost ? (trib ? tribunalSettings() : hostSettings()) : null,
       trib && Object.keys(S.record || {}).length ? recordCard() : null,

@@ -13,7 +13,7 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 20;
-const ROOM_IDLE_MS = 30 * 60 * 1000;      // salon vide supprimé après 30 min
+const ROOM_IDLE_MS = 30 * 60 * 1000;      // groupe vide supprimé après 30 min
 const PLAYER_GONE_MS = 2 * 60 * 1000;     // joueur déconnecté retiré après 2 min
 const HOST_HANDOVER_MS = 15 * 1000;       // l'hôte absent 15 s passe la main
 
@@ -60,7 +60,7 @@ function readBody(req) {
   });
 }
 
-// ---------- logique des salons ----------
+// ---------- logique des groupes ----------
 function createRoom(game) {
   const room = {
     code: makeCode(),
@@ -268,7 +268,7 @@ function ensureHost(room) {
   return false;
 }
 
-// Ménage périodique : joueurs partis, hôte absent, salons abandonnés
+// Ménage périodique : joueurs partis, hôte absent, groupes abandonnés
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
@@ -307,7 +307,7 @@ async function handleApi(req, res, url) {
   if (parts[1] === 'config') return json(res, 200, { publicUrl });
   if (parts[1] !== 'rooms') return json(res, 404, { error: 'Introuvable' });
 
-  // Créer un salon
+  // Créer un groupe
   if (req.method === 'POST' && parts.length === 2) {
     const body = await readBody(req);
     const name = cleanName(body.name);
@@ -320,7 +320,7 @@ async function handleApi(req, res, url) {
   const code = String(parts[2] || '').toUpperCase();
   const room = rooms.get(code);
   const action = parts[3];
-  if (!room) return json(res, 404, { error: "Ce salon n'existe pas (ou plus)." });
+  if (!room) return json(res, 404, { error: "Ce groupe n'existe pas (ou plus)." });
 
   // Infos publiques (avant de rejoindre)
   if (req.method === 'GET' && !action) {
@@ -363,9 +363,9 @@ async function handleApi(req, res, url) {
   if (action === 'join') {
     const name = cleanName(body.name);
     if (!name) return json(res, 400, { error: 'Choisis un pseudo.' });
-    if (room.players.size >= MAX_PLAYERS) return json(res, 409, { error: 'Le salon est plein.' });
+    if (room.players.size >= MAX_PLAYERS) return json(res, 409, { error: 'Le groupe est plein.' });
     const taken = [...room.players.values()].some(p => p.name.toLowerCase() === name.toLowerCase());
-    if (taken) return json(res, 409, { error: 'Ce pseudo est déjà pris dans ce salon.' });
+    if (taken) return json(res, 409, { error: 'Ce pseudo est déjà pris dans ce groupe.' });
     const p = addPlayer(room, name);
     broadcast(room);
     return json(res, 200, { code: room.code, playerId: p.id, token: p.token });
@@ -459,6 +459,7 @@ async function handleApi(req, res, url) {
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       clearTrialTimer(room);
+      if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
       room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.t = null;
       broadcast(room);
       return json(res, 200, { ok: true });

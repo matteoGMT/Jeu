@@ -361,3 +361,36 @@ details.custom[open] summary { margin-bottom: 10px; }
   .jury-btn { min-height: 80px; font-size: 20px; }
   .msg { max-width: 94%; }
 }
+
+/* =================== Groupe =================== */
+.room-head-wrap { display: grid; gap: 12px; }
+.head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.switch-menu { display: grid; gap: 12px; animation: pop .25s ease both; }
+.switch-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.switch-item, .pick {
+  appearance: none; cursor: pointer; text-align: left; display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; border-radius: 16px; background: var(--bg); border: 1px solid var(--line); transition: border-color .15s, transform .15s;
+}
+.switch-item:hover, .pick:not(:disabled):hover { border-color: var(--a); transform: translateY(-1px); }
+.switch-item span { display: grid; gap: 2px; }
+.switch-item small { color: var(--muted); font-size: 13px; }
+.sw-art, .pick-art { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; background: var(--a-soft); color: var(--a); font-family: var(--display); font-weight: 800; font-size: 16px; }
+.switch-item.current .sw-art { background: var(--surface-2); color: var(--muted); }
+.game-pick { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.pick { font-weight: 600; font-size: 16px; }
+.pick:disabled { cursor: default; opacity: .6; }
+.pick.on { border-color: var(--a); background: var(--a-soft); opacity: 1; }
+.pick.on .pick-art { background: var(--a); color: #fff; }
+.pick-title { flex: 1; }
+.pick-badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--a); color: #fff; }
+
+.join-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; max-width: 520px; }
+.join-bar .input.code { flex: 1 1 160px; min-height: 52px; font-size: 22px; }
+.resume {
+  display: flex; align-items: center; gap: 14px; padding: 16px 20px; margin-bottom: 8px; border-radius: 16px; text-decoration: none;
+  background: var(--b-soft); border: 1px solid rgba(198, 244, 50, .35);
+}
+.resume span:nth-child(2) { display: grid; flex: 1; }
+.resume small { color: var(--muted); }
+.resume .cta { font-size: 22px; color: var(--b); }
+.resume-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--b); box-shadow: 0 0 0 6px rgba(198,244,50,.15); animation: pulse 1.6s ease-in-out infinite; }
