@@ -16,6 +16,9 @@
     { id: 'meilleure-reponse', title: 'Meilleure Réponse', tag: 'Nouveau', art: 'Q?', eyebrow: 'Le juge tranche',
       desc: 'Un juge pose une question, les autres répondent en secret. Il choisit sa réponse préférée sans savoir qui l\'a écrite.',
       long: 'À chaque manche, un joueur devient le juge et pose une question. Les autres y répondent en secret. Le juge découvre les réponses de façon anonyme et choisit sa préférée : son auteur gagne 1 point.' },
+    { id: 'proces', title: 'Objection, Moufle !', tag: 'Nouveau', art: '🧤', eyebrow: 'Grand procès absurde',
+      desc: 'Juge, procureur, avocat, témoins, journaliste… Des procès absurdes à coups de preuves improbables. Dès 3 joueurs.',
+      long: 'Incarnez des moufles dans un tribunal complètement absurde. Le procureur accuse, la défense contre-attaque avec des cartes de preuve improbables, témoins et journaliste s\'en mêlent, le jury vote et le juge tranche. Les rôles tournent à chaque procès.' },
     { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
@@ -64,7 +67,11 @@
   }
   const COLORS = ['#ff4d3d', '#c6f432', '#ffb547', '#7cc4ff', '#ff7ad9', '#a78bfa', '#4ade80', '#fb923c', '#f472b6', '#2dd4bf'];
   function colorFor(id) { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0; return COLORS[n % COLORS.length]; }
-  function avatar(p) { return h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()); }
+  function avatar(p) {
+    if (S && S.game === 'proces' && window.ProcesUI) return window.ProcesUI.mouf(p, 30);
+    return h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase());
+  }
+  const myLook = () => { let l = store.get('ss:look'); if (!l && window.Moufle) { l = window.Moufle.random(); store.set('ss:look', l); } return l; };
   // Lien public (tunnel) fourni par le lanceur quand on joue depuis son ordi
   const isLocal = /^(localhost|127\.|192\.168\.|10\.|172\.)/.test(location.hostname);
   let publicUrl = null;
@@ -89,7 +96,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'tribunal', 'qui-de-nous', 'meilleure-reponse'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'tribunal', 'qui-de-nous', 'meilleure-reponse', 'proces'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -154,7 +161,7 @@
       if (!name) return (createErr.textContent = 'Choisis un pseudo.');
       createBtn.disabled = true;
       try {
-        const r = await api('/rooms', { name, game: G.id });
+        const r = await api('/rooms', { name, game: G.id, look: myLook() });
         store.set('ss:name', name);
         store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
         location.hash = '#/salon/' + r.code;
@@ -167,7 +174,7 @@
       if (!name) return (joinErr.textContent = 'Choisis un pseudo.');
       joinBtn.disabled = true;
       try {
-        const r = await api(`/rooms/${code}/join`, { name });
+        const r = await api(`/rooms/${code}/join`, { name, look: myLook() });
         store.set('ss:name', name);
         store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
         location.hash = '#/salon/' + r.code;
@@ -228,7 +235,7 @@
       const n = name.value.trim(); if (!n) return (err.textContent = 'Choisis un pseudo.');
       btn.disabled = true;
       try {
-        const r = await api(`/rooms/${code}/join`, { name: n });
+        const r = await api(`/rooms/${code}/join`, { name: n, look: myLook() });
         store.set('ss:name', n);
         store.set(sessionKey(code), { token: r.token, playerId: r.playerId });
         connect(code, { token: r.token, playerId: r.playerId });
@@ -258,6 +265,7 @@
     S = null; lobbyEl = null; customDraft = null; connBanner = null;
     const es = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(session.token)}`);
     live = es;
+    es.addEventListener('react', e => { try { window.ProcesUI && window.ProcesUI.react(JSON.parse(e.data)); } catch {} });
     es.addEventListener('state', e => {
       connBanner = null;
       S = JSON.parse(e.data);
@@ -301,7 +309,8 @@
   }
   function confirmLeave() { return window.confirm('Quitter le groupe ?'); }
 
-  let shell = null;       // { head, banner } du rendu courant
+  let shell = null;
+  let procView = null;    // salle d'audience d'« Objection, Moufle ! »       // { head, banner } du rendu courant
   let trialView = null;   // salle d'audience montée (mise à jour sur place)
   let accuseEl = null;    // formulaire d'accusation conservé
 
@@ -310,6 +319,7 @@
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
     if (S.game === 'tribunal') return `Affaire n° ${S.round}`;
+    if (S.game === 'proces') return `Procès ${S.round}/${S.proces ? S.proces.rounds : '?'}`;
     if (S.game === 'qui-de-nous') {
       if (S.phase === 'prompts') return 'Propositions';
       return `Question ${S.round}/${S.qdn ? S.qdn.total : '?'}`;
@@ -369,6 +379,17 @@
     const banner = h('div', { class: 'banner', hidden: !connBanner }, connBanner || '');
 
     // Salle d'audience : mise à jour sur place pour ne pas perdre le message en cours d'écriture
+    const prT = S.game === 'proces' && S.phase === 'proces' && S.proces && S.proces.trial;
+    if (prT && prT.stage !== 'resume') {
+      const key = `${S.code}:${S.round}`;
+      if (procView && procView.key === key && shell && document.contains(procView.el)) {
+        shell.head.replaceWith(head); shell.banner.replaceWith(banner);
+        shell = { head, banner };
+        procView.update();
+        return;
+      }
+      procView = window.ProcesUI.view(key);
+    } else procView = null;
     if (S.game === 'tribunal' && S.phase === 'trial') {
       const key = `${S.code}:${S.round}`;
       if (trialView && trialView.key === key && shell && document.contains(trialView.el)) {
@@ -386,6 +407,7 @@
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
+    else if (S.game === 'proces') body = procView ? procView.el : window.ProcesUI.resume();
     else if (S.game === 'meilleure-reponse') {
       if (S.phase === 'jask') body = renderJAsk(isHost);
       else if (S.phase === 'janswer') body = renderJAnswer(isHost);
@@ -419,6 +441,7 @@
     ));
     shell = { head, banner };
     if (trialView) trialView.update(true);
+    if (procView) procView.update();
 
     if (keep && document.contains(keep.el)) {
       keep.el.focus({ preventScroll: true });
@@ -527,13 +550,16 @@
     const trib = S.game === 'tribunal';
     const qdn = S.game === 'qui-de-nous';
     const jg = S.game === 'meilleure-reponse';
-    const canStart = trib || qdn || jg ? online >= 2 : (S.useBase || S.customCount);
+    const pr = S.game === 'proces';
+    const canStart = pr ? online >= 3 : trib || qdn || jg ? online >= 2 : (S.useBase || S.customCount);
     let label;
+    if (pr) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `⚖️ Ouvrir le premier procès · ${online} joueurs`;
+    else
     if (trib) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Ouvrir la première audience · ${online} joueurs`;
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (trib || qdn || jg) lobbyEl = null;
+    if (trib || qdn || jg || pr) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -554,7 +580,8 @@
       trib ? tribunalRules() : null,
       qdn ? qdnRules() : null,
       jg ? jugeRules() : null,
-      isHost ? (trib ? tribunalSettings() : qdn ? qdnSettings() : hostSettings()) : null,
+      ...(pr ? window.ProcesUI.lobbyParts() : []),
+      isHost && !pr ? (trib ? tribunalSettings() : qdn ? qdnSettings() : hostSettings()) : null,
       trib && Object.keys(S.record || {}).length ? recordCard() : null,
       isHost
         ? h('div', { class: 'stack' },
@@ -804,6 +831,7 @@
     return { key, el, update, tick };
   }
   setInterval(() => { if (trialView && S && S.phase === 'trial') trialView.tick(); }, 250);
+  setInterval(() => { if (procView && S && S.phase === 'proces') procView.tick(); }, 250);
   // Garde le serveur éveillé sur les hébergeurs gratuits (veille après 15 min sans requête)
   setInterval(() => { if (live) fetch('/api/config').catch(() => {}); }, 4 * 60 * 1000);
 
@@ -1185,7 +1213,9 @@
     lobbyEl = null;
     const F = S.final || {};
     let parts = [];
-    if (S.game === 'tu-preferes') {
+    if (S.game === 'proces') {
+      parts.push(...window.ProcesUI.final());
+    } else if (S.game === 'tu-preferes') {
       const rounds = F.rounds || [];
       if (!rounds.length) parts.push(emptyFinal('Aucune question jouée.'));
       else {
@@ -1251,6 +1281,16 @@
     }
     return h('div', { class: 'room' }, ...parts, finalActions(isHost));
   }
+
+  // Pont pour les modules de jeu séparés (public/proces.js)
+  window.SS = {
+    h, api, toast, store, colorFor, gameInfo,
+    act: (a, b) => act(a, b),
+    renderRoom: () => renderRoom(),
+    get S() { return S; },
+    get ctx() { return ctx; },
+    get clockOffset() { return clockOffset; },
+  };
 
   route();
 })();

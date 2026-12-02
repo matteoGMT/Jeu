@@ -1,0 +1,128 @@
+// « Objection, Moufle ! » — contenu original (cartes, accusations, peines).
+// Pour ajouter une carte : ajoute une ligne [catégorie, emoji, titre, description] dans CARTES.
+// Catégories possibles : objet, photo, lieu, temoignage, document, evenement, presse
+
+const CATEGORIES = {
+  objet: 'Objet',
+  photo: 'Photo',
+  lieu: 'Lieu',
+  temoignage: 'Témoignage',
+  document: 'Document',
+  evenement: 'Imprévu',
+  presse: 'Presse',
+};
+
+const CARTES = [
+  // --- Objets ---
+  ['objet', '🥄', 'Une cuillère tordue', 'Retrouvée sous le canapé. Quelqu\'un a forcé.'],
+  ['objet', '🧦', 'Une chaussette orpheline', 'Sa jumelle n\'a jamais été retrouvée.'],
+  ['objet', '🔑', 'Une clé qui n\'ouvre rien', 'Ou alors quelque chose de très secret.'],
+  ['objet', '🧀', 'Un morceau de comté entamé', 'Les traces de dents sont formelles.'],
+  ['objet', '🪣', 'Un seau rempli de confettis', 'Personne ne sait pourquoi.'],
+  ['objet', '🎺', 'Une trompette encore tiède', 'Quelqu\'un en jouait à 3 h du matin.'],
+  ['objet', '🧸', 'Un ours en peluche borgne', 'Il a vu des choses.'],
+  ['objet', '🔦', 'Une lampe torche sans piles', 'Pratique pour ne rien voir.'],
+  ['objet', '🧯', 'Un extincteur vide', 'Utilisé. Sur quoi ?'],
+  ['objet', '🥖', 'Une baguette de 2 mètres', 'Arme ou déjeuner ? Les deux.'],
+  ['objet', '🪤', 'Un piège à souris armé', 'Il attend toujours.'],
+  // --- Photos ---
+  ['photo', '📸', 'Un selfie flou à 4 h du matin', 'On distingue un flamant rose en arrière-plan.'],
+  ['photo', '🌅', 'Une photo de coucher de soleil', 'Prise exactement à l\'heure du crime.'],
+  ['photo', '🐈', 'Un chat qui regarde l\'objectif', 'Il sait. Il a toujours su.'],
+  ['photo', '🎂', 'Un gâteau d\'anniversaire écrasé', 'Il manque une bougie… et une part.'],
+  ['photo', '🕺', 'Une photo de soirée disco', 'L\'accusé·e est au centre, en pleine chorégraphie.'],
+  ['photo', '👣', 'Des empreintes de pas dans la farine', 'Taille 47. Ou deux pieds de 23,5.'],
+  ['photo', '🚗', 'Une voiture garée sur un rond-point', 'Au milieu. Sur la pelouse.'],
+  ['photo', '🦆', 'Un canard en gros plan', 'Il a l\'air coupable.'],
+  ['photo', '🏊', 'Une piscine remplie de soupe', 'Potage poireaux-pommes de terre.'],
+  // --- Lieux ---
+  ['lieu', '🏰', 'Un château gonflable', 'Dégonflé depuis mardi.'],
+  ['lieu', '🛒', 'Le rayon surgelés du supermarché', 'L\'endroit le plus froid de la ville. Et le plus louche.'],
+  ['lieu', '⛪', 'Le clocher du village', 'On y accède par une échelle… disparue.'],
+  ['lieu', '🚽', 'Les toilettes d\'une station-service', 'Fermées de l\'intérieur depuis 2019.'],
+  ['lieu', '🎡', 'La grande roue de la foire', 'Bloquée en haut pendant 3 heures.'],
+  ['lieu', '🌋', 'Le bord d\'un volcan', 'Accès strictement interdit. Selon le panneau.'],
+  ['lieu', '🏦', 'Le hall d\'une banque', 'Avec un déguisement de banane.'],
+  ['lieu', '🛸', 'Un champ avec des cercles bizarres', 'Le fermier jure que ce n\'est pas lui.'],
+  ['lieu', '🧖', 'Un sauna municipal', 'La température était « illégale ».'],
+  ['lieu', '🎳', 'Le bowling du centre commercial', 'Piste 7. Toujours la piste 7.'],
+  // --- Témoignages ---
+  ['temoignage', '👵', 'La voisine du dessous', '« J\'ai tout entendu à travers le plafond. Tout. »'],
+  ['temoignage', '🧑‍🍳', 'Le cuisinier du kebab', '« Il·elle a commandé une sauce que personne ne commande. »'],
+  ['temoignage', '🐕', 'Le chien de la famille', 'Il aboie deux fois pour « oui ».'],
+  ['temoignage', '🧙', 'Une voyante de foire', '« Je l\'avais vu dans mes cartes. Et sur Facebook. »'],
+  ['temoignage', '👮', 'Un vigile à moitié endormi', '« Je n\'ai rien vu. Mais je n\'ai rien vu de près. »'],
+  ['temoignage', '👶', 'Un enfant de 5 ans', '« C\'est lui. Ou c\'est un dinosaure. »'],
+  ['temoignage', '🤡', 'Un clown en burn-out', '« Plus rien ne me fait rire depuis ce jour. »'],
+  ['temoignage', '🧛', 'Un voisin qui ne sort que la nuit', '« Je suis très bien placé pour le savoir. »'],
+  ['temoignage', '🦜', 'Un perroquet bavard', 'Il répète une phrase très compromettante.'],
+  // --- Documents ---
+  ['document', '🧾', 'Un ticket de caisse de 47 m', 'Uniquement des chips et du papier toilette.'],
+  ['document', '📜', 'Un testament griffonné', '« Je lègue tout à mon hamster. »'],
+  ['document', '🗺️', 'Une carte au trésor', 'Le X est sur la maison de l\'accusé·e.'],
+  ['document', '📝', 'Une liste de courses suspecte', '« Pelle, chaux, sacs, bonbons. »'],
+  ['document', '📅', 'Un agenda avec une date entourée', 'Avec écrit : « C\'EST LE GRAND JOUR ».'],
+  ['document', '💌', 'Une lettre d\'amour non envoyée', 'Adressée à un pigeon.'],
+  ['document', '🧮', 'Un relevé bancaire', 'Achat de 300 nains de jardin.'],
+  ['document', '📄', 'Un contrat signé avec du ketchup', 'Valable juridiquement ? Personne ne sait.'],
+  ['document', '🪪', 'Une carte de fidélité tamponnée 999 fois', 'Au salon de massage pour chats.'],
+  ['document', '📼', 'Une cassette VHS étiquetée « NE PAS REGARDER »', 'Évidemment, quelqu\'un l\'a regardée.'],
+  // --- Imprévus ---
+  ['evenement', '⚡', 'Coupure de courant générale', 'Pile au moment des faits. Pratique.'],
+  ['evenement', '🌧️', 'Une pluie de grenouilles', 'Selon la météo, « assez rare en décembre ».'],
+  ['evenement', '🎉', 'Une fête surprise ratée', 'La surprise, c\'était surtout pour la police.'],
+  ['evenement', '🐝', 'Une invasion d\'abeilles', 'Elles cherchaient quelqu\'un en particulier.'],
+  ['evenement', '🚨', 'Une alarme incendie sans fumée', 'Quelqu\'un voulait sortir vite.'],
+  ['evenement', '🎆', 'Un feu d\'artifice en plein jour', 'Personne ne l\'a vu. Tout le monde l\'a entendu.'],
+  ['evenement', '🌪️', 'Une mini-tornade dans le salon', 'Les coussins ont été retrouvés à Namur.'],
+  ['evenement', '🧟', 'Une marche de zombies (déguisés)', 'Enfin, on espère.'],
+  ['evenement', '🎤', 'Un karaoké qui a dégénéré', 'Trois chansons de Céline Dion d\'affilée.'],
+  ['evenement', '🦖', 'Une exposition de dinosaures qui s\'échappe', 'Les dinosaures étaient en carton. Officiellement.'],
+  // --- Presse (aussi utilisées par le journaliste) ---
+  ['presse', '📰', '« Un hamster élu maire »', 'Le Courrier du Coin, édition spéciale.'],
+  ['presse', '🗞️', '« Vague de vols de chaussettes dans le quartier »', 'La police reste muette.'],
+  ['presse', '📰', '« Une baignoire retrouvée sur l\'autoroute »', 'Avec quelqu\'un dedans.'],
+  ['presse', '🗞️', '« Le boulanger avoue tout »', 'Mais personne ne sait quoi.'],
+  ['presse', '📰', '« Record du monde de sieste battu »', 'Le gagnant ne s\'est toujours pas réveillé.'],
+  ['presse', '🗞️', '« Mystérieuse odeur de frites en ville »', 'Les experts sont formels : ce sont des frites.'],
+  ['presse', '📰', '« Un mouton gagne au Loto »', 'Il refuse toute interview.'],
+  ['presse', '🗞️', '« Scandale au concours de tartes »', 'Une tarte aurait été achetée.'],
+];
+
+const ACCUSATIONS = [
+  'avoir volé toutes les cuillères de la cantine',
+  'avoir remplacé le sucre de la mairie par du sel',
+  'avoir organisé une rave party dans une maison de retraite',
+  'avoir appris des gros mots au perroquet du maire',
+  'avoir mangé le gâteau d\'anniversaire avant la fête',
+  'avoir kidnappé le nain de jardin du voisin pour l\'emmener en vacances',
+  'avoir lancé une rumeur selon laquelle la Lune est en fromage',
+  'avoir repeint le chat du voisin en vert',
+  'avoir triché au loto de la paroisse',
+  'avoir fait un selfie pendant un enterrement',
+  'avoir dit « spoiler » puis spoilé la fin d\'une série à tout le bus',
+  'avoir rendu un livre de bibliothèque avec 14 ans de retard',
+  'avoir volé le Wi-Fi des voisins pendant 3 ans',
+  'avoir mis de l\'ananas sur une pizza dans une pizzeria italienne',
+  'avoir déclaré la guerre aux pigeons du parc',
+  'avoir tenté de vendre la tour Eiffel sur Internet',
+  'avoir caché le corps… d\'un bonhomme de neige',
+  'avoir commandé 400 pizzas au nom du juge',
+  'avoir creusé un tunnel jusqu\'à la boulangerie',
+  'avoir adopté un raton laveur sans le dire à personne',
+];
+
+const PEINES = [
+  'Condamné·e à porter des moufles pendant un an',
+  'Doit écouter la même chanson de Noël en boucle pendant 3 jours',
+  '10 ans de vaisselle pour tout le tribunal',
+  'Interdiction de manger des frites jusqu\'à nouvel ordre',
+  'Doit s\'excuser en chanson devant le juge',
+  'Exil dans le rayon surgelés pendant une heure',
+  'Travaux d\'intérêt général : compter les pigeons du parc',
+  'Doit offrir des croissants à tout le monde demain',
+  'Condamné·e à parler comme un pirate jusqu\'à la fin de la soirée',
+  'Privé·e de Wi-Fi pendant 24 heures',
+];
+
+module.exports = { CATEGORIES, CARTES, ACCUSATIONS, PEINES };

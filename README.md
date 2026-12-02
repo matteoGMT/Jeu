@@ -68,3 +68,34 @@ questions-juge.js questions au hasard de « Meilleure Réponse »
 lancer.js + LANCER LE JEU.bat   lanceur double-clic (jeu + lien public)
 public/         index.html, style.css, app.js (interface)
 ```
+
+---
+
+## « Objection, Moufle ! » — procès absurde (5ᵉ jeu)
+
+Jeu de procès humoristique inspiré des mécaniques des jeux de tribunal improvisé, avec une identité 100 % originale (mascottes « moufles » dessinées en SVG, cartes et textes écrits pour ce projet).
+
+### Fichiers
+```
+proces/logique.js   règles, rôles, étapes, minuteurs, validation des actions (serveur)
+proces/contenu.js   cartes de preuve, accusations, peines
+public/proces.js    interface (lobby, salle d'audience, résumé, résultats)
+public/proces.css   styles du jeu
+public/moufle.js    générateur des personnages (couleur, motif, accessoire, expression)
+```
+
+### Ajouter des cartes
+Dans `proces/contenu.js`, ajoute une ligne dans `CARTES` :
+```js
+['objet', '🥄', 'Une cuillère tordue', 'Retrouvée sous le canapé.'],
+```
+Catégories : `objet`, `photo`, `lieu`, `temoignage`, `document`, `evenement`, `presse`.
+Sans toucher au code : dans la salle d'attente, l'hôte clique sur **Éditer le paquet perso** (titre, description, catégorie, emoji, image PNG/JPEG/WebP/GIF ≤ 5 Mo, compressée automatiquement).
+
+### Ajouter un rôle
+1. `proces/logique.js` : ajoute la clé dans `OPTIONAL_ORDER` (et `VOTER_ROLES` s'il vote), puis gère ses actions dans `action()`.
+2. `public/proces.js` : ajoute sa description dans `ROLE_INFO` et son panneau dans `view()`.
+
+### Stockage
+Les salons et le paquet perso vivent dans la mémoire du serveur (pas de base de données) : c'est du vrai multijoueur à distance, mais tout est effacé si le serveur redémarre. Utilise **Exporter / Importer** dans l'éditeur pour garder ton paquet perso.
+Pour un stockage permanent, il faudrait ajouter une base (ex. Postgres gratuit sur Render ou Supabase) : ce n'est **pas** implémenté.
