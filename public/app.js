@@ -484,12 +484,11 @@
   function hostSettings() {
     if (lobbyEl) {
       // met à jour les infos sans toucher au textarea en cours d'édition
-      lobbyEl.querySelector('[data-base]').checked = S.useBase;
+      lobbyEl.querySelector('[data-packs]').replaceChildren(...Object.entries(S.tpPacks || {}).map(([k, pk]) =>
+        h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: pk.on, onchange: e => act('settings', { tpPacks: { [k]: e.target.checked } }) }), `${pk.label} (${pk.count} questions)`)));
       lobbyEl.querySelector('[data-count]').textContent = `${S.customCount} question${S.customCount > 1 ? 's' : ''} perso enregistrée${S.customCount > 1 ? 's' : ''}`;
       return lobbyEl;
     }
-    const base = h('input', { type: 'checkbox', 'data-base': true, checked: S.useBase,
-      onchange: e => act('settings', { useBase: e.target.checked }) });
     const ta = h('textarea', { class: 'input', placeholder: 'Une question par ligne, les deux options séparées par « | »\nEx : Manger ton chat | Manger ton voisin',
       oninput: e => (customDraft = e.target.value) });
     if (customDraft) ta.value = customDraft;
@@ -501,7 +500,9 @@
     } }, 'Enregistrer mes questions');
     lobbyEl = h('div', { class: 'card settings' },
       h('h3', {}, 'Réglages de la partie'),
-      h('label', { class: 'toggle' }, base, `Paquet « Humour noir » (${S.baseCount} questions)`),
+      h('span', { class: 'label' }, 'Paquets de questions'),
+      h('div', { class: 'stack', 'data-packs': true }),
+      h('p', { class: 'hint' }, 'Tout est mélangé au hasard à chaque partie, et une question déjà jouée ne revient pas tant que les autres n\'ont pas été vues.'),
       h('details', { class: 'custom' },
         h('summary', {}, '+ Ajouter vos propres questions'),
         h('div', { class: 'stack' }, ta, h('div', { class: 'bar-actions', style: 'justify-content:space-between;align-items:center' }, count, save)),
@@ -529,7 +530,7 @@
     const jg = S.game === 'meilleure-reponse';
     const im = S.game === 'imposteur';
     const ra = S.game === 'reponses';
-    const canStart = im || ra ? online >= 3 : qdn || jg ? online >= 2 : (S.useBase || S.customCount);
+    const canStart = im || ra ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
     if (ra) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🎭 Écrire les questions · ${online} joueurs`;
     else if (im) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🕵️ Distribuer les mots · ${online} joueurs`;

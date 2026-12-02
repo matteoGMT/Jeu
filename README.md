@@ -11,6 +11,9 @@ L'hôte peut changer de jeu à tout moment sans réinviter personne, et « 🏁 
 
 Aucune dépendance à installer : il faut juste **Node.js 18 ou plus récent** (https://nodejs.org → version « LTS »).
 
+## Redirection d'une ancienne adresse
+Sur un service Render qui doit renvoyer vers la nouvelle adresse, ajoute la variable d'environnement `REDIRECT_TO=https://nouvelle-adresse.onrender.com`.
+
 ## Lancer sur ton ordi
 
 ```bash

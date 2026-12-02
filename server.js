@@ -6,6 +6,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { QUESTIONS } = require('./questions');
+const { ADULTE, HISTO } = require('./questions-packs');
+const TP_PACKS = {
+  noir: { label: '💀 Humour noir', list: QUESTIONS },
+  adulte: { label: '🔞 Adulte', list: ADULTE },
+  histo: { label: '🏛️ Personnages historiques', list: HISTO },
+};
 const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
 const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
@@ -73,7 +79,8 @@ function createRoom(game) {
     round: 0,
     players: new Map(),      // id -> { id, token, name, conns:Set, lastSeen, joinedAt }
     votes: new Map(),        // id -> 'a' | 'b'
-    useBase: true,
+    tpPacks: { noir: true, adulte: true, histo: true },
+    tpSeen: new Set(),       // questions déjà jouées dans ce groupe (pas de répétition tant qu'il en reste)
     custom: [],              // questions perso [{a,b}]
     deck: [],
     question: null,
@@ -105,14 +112,22 @@ function addPlayer(room, name) {
 const isConnected = p => p.conns.size > 0;
 const connectedPlayers = room => [...room.players.values()].filter(isConnected);
 
+const tpKey = q => q.a + '|' + q.b;
 function buildDeck(room) {
-  const pool = [...(room.useBase ? QUESTIONS : []), ...room.custom];
-  room.deck = shuffle(pool.length ? pool : QUESTIONS);
+  let pool = [...Object.keys(TP_PACKS).filter(k => room.tpPacks[k]).flatMap(k => TP_PACKS[k].list), ...room.custom];
+  if (!pool.length) pool = QUESTIONS;
+  // d'abord les questions jamais jouées dans ce groupe ; quand tout a été vu, on repart à zéro
+  let fresh = pool.filter(q => !room.tpSeen.has(tpKey(q)));
+  if (!fresh.length) { room.tpSeen.clear(); fresh = pool; }
+  room.deck = shuffle(fresh);
 }
 
 function nextQuestion(room) {
   if (!room.deck.length) buildDeck(room);
-  room.question = room.deck.pop();
+  const q = room.deck.pop();
+  room.tpSeen.add(tpKey(q));
+  // l'ordre gauche/droite est tiré au sort à chaque fois
+  room.question = crypto.randomInt(2) ? { a: q.b, b: q.a } : { a: q.a, b: q.b };
   room.votes = new Map();
   room.round += 1;
   room.phase = 'question';
@@ -764,9 +779,8 @@ function publicState(room) {
     question: room.question,
     players,
     totals,
-    useBase: room.useBase,
+    tpPacks: Object.fromEntries(Object.entries(TP_PACKS).map(([k, v]) => [k, { label: v.label, count: v.list.length, on: !!room.tpPacks[k] }])),
     customCount: room.custom.length,
-    baseCount: QUESTIONS.length,
     qdn: room.game === 'qui-de-nous' ? qdnState(room) : null,
     juge: room.game === 'meilleure-reponse' ? jugeState(room) : null,
     im: room.game === 'imposteur' ? imState(room) : null,
@@ -918,7 +932,7 @@ async function handleApi(req, res, url) {
     case 'settings': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (GAMES.includes(body.game) && room.phase === 'lobby') room.game = body.game;
-      if (typeof body.useBase === 'boolean') room.useBase = body.useBase;
+      if (body.tpPacks && typeof body.tpPacks === 'object') for (const k of Object.keys(TP_PACKS)) if (typeof body.tpPacks[k] === 'boolean') room.tpPacks[k] = body.tpPacks[k];
       if (typeof body.qBase === 'boolean') room.qBase = body.qBase;
       if (body.imCats && typeof body.imCats === 'object') for (const k of Object.keys(IMPOSTEUR_CATEGORIES)) if (typeof body.imCats[k] === 'boolean') room.imCats[k] = body.imCats[k];
       if (typeof body.imBlind === 'boolean') room.imBlind = body.imBlind;
@@ -1259,8 +1273,10 @@ function serveStatic(req, res, url) {
   });
 }
 
+const REDIRECT_TO = (process.env.REDIRECT_TO || '').replace(/\/$/, ''); // ancienne adresse → nouvelle
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (REDIRECT_TO) { res.writeHead(301, { Location: REDIRECT_TO + req.url }); return res.end(); }
   try {
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (req.method === 'GET') return serveStatic(req, res, url);
