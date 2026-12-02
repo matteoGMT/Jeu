@@ -1,0 +1,70 @@
+// « L'Imposteur » — paires de mots proches. Le jeu tire au hasard lequel va aux joueurs et lequel à l'imposteur.
+// Pour ajouter une paire : ['mot 1', 'mot 2'] dans la bonne catégorie.
+
+const CATEGORIES = {
+  perso: {
+    label: '👤 Personnalités sulfureuses',
+    pairs: [
+      ['Hitler', 'Staline'],
+      ['Ben Laden', 'Saddam Hussein'],
+      ['Pablo Escobar', 'El Chapo'],
+      ['Kim Jong-un', 'Poutine'],
+      ['Al Capone', 'Tony Montana'],
+      ['Mussolini', 'Franco'],
+      ['Charles Manson', 'Jack l\'Éventreur'],
+      ['Gengis Khan', 'Attila'],
+      ['Hannibal Lecter', 'Dexter'],
+      ['Mao', 'Pol Pot'],
+      ['Kadhafi', 'Idi Amin Dada'],
+      ['Néron', 'Caligula'],
+      ['Raspoutine', 'Dracula'],
+      ['Joker', 'Pennywise'],
+      ['Walter White', 'Pablo Escobar'],
+      ['Napoléon', 'Jules César'],
+    ],
+  },
+  situations: {
+    label: '🔞 Situations limites',
+    pairs: [
+      ['Gueule de bois', 'Bad trip'],
+      ['Walk of shame', 'Rentrer à 6 h du matin'],
+      ['Strip-club', 'Boîte de nuit'],
+      ['Se faire tromper', 'Se faire larguer par SMS'],
+      ['Garde à vue', 'Contrôle d\'alcoolémie'],
+      ['Test de grossesse', 'Préservatif percé'],
+      ['Plan à trois', 'Triangle amoureux'],
+      ['Cure de désintox', 'Alcooliques anonymes'],
+      ['Divorce', 'Pension alimentaire'],
+      ['Coup d\'un soir', 'Ex toxique'],
+      ['Tinder', 'Speed dating'],
+      ['Soirée mousse', 'Enterrement de vie de garçon'],
+      ['Vomir dans un taxi', 'Vomir dans son lit'],
+      ['Se réveiller chez un inconnu', 'Se réveiller en cellule de dégrisement'],
+      ['Love hotel', 'Club échangiste'],
+      ['Dealer', 'Fournisseur de chichas'],
+    ],
+  },
+  noir: {
+    label: '💀 Humour noir',
+    pairs: [
+      ['Euthanasie', 'Suicide assisté en Suisse'],
+      ['Crash d\'avion', 'Naufrage du Titanic'],
+      ['Testament', 'Héritage'],
+      ['Morgue', 'Pompes funèbres'],
+      ['Cimetière', 'Crématorium'],
+      ['Chaise électrique', 'Guillotine'],
+      ['Tchernobyl', 'Fukushima'],
+      ['Peste noire', 'Covid'],
+      ['Enterrement', 'Veillée funèbre'],
+      ['Cercueil', 'Urne funéraire'],
+      ['Autopsie', 'Scène de crime'],
+      ['Couloir de la mort', 'Prison à perpétuité'],
+      ['Pompéi', 'Atlantide'],
+      ['Zombie', 'Momie'],
+      ['Secte', 'Suicide collectif'],
+      ['Tueur à gages', 'Mafia'],
+    ],
+  },
+};
+
+module.exports = { IMPOSTEUR_CATEGORIES: CATEGORIES };

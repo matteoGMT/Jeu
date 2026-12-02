@@ -8,7 +8,8 @@ const crypto = require('crypto');
 const { QUESTIONS } = require('./questions');
 const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse'];
+const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -82,6 +83,10 @@ function createRoom(game) {
     qBase: true,             // ajouter des propositions surprises
     q: null,
     j: null,                 // Meilleure Réponse
+    im: null,                // L'Imposteur
+    imCats: { perso: true, situations: true, noir: true },
+    imCustom: [],
+    imBlind: false,
     lastActivity: Date.now(),
   };
   rooms.set(room.code, room);
@@ -114,6 +119,7 @@ function nextQuestion(room) {
 function checkProgress(room) {
   if (room.game === 'qui-de-nous') { courtCheck(room); return qdnCheck(room); }
   if (room.game === 'meilleure-reponse') return jugeCheck(room);
+  if (room.game === 'imposteur') return imPresence(room);
   return checkAllVoted(room);
 }
 
@@ -395,11 +401,203 @@ function jugeState(room) {
   };
 }
 
+// ---------- L'Imposteur ----------
+const IM_CLUE_ROUNDS = 2;
+const IM_TURN_S = 45;
+const IM_VOTE_S = 60;
+const IM_GUESS_S = 45;
+const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function guessMatches(guess, word) {
+  const g = norm(guess), w = norm(word);
+  if (!g) return false;
+  if (g === w) return true;
+  return w.length >= 6 && lev(g, w) <= 2; // petite faute de frappe tolérée
+}
+
+function imClearTimer(room) { const m = room.im; if (m && m.timer) { clearTimeout(m.timer); m.timer = null; } }
+function imTimer(room, seconds, fn) {
+  const m = room.im;
+  imClearTimer(room);
+  m.endsAt = Date.now() + seconds * 1000;
+  m.timer = setTimeout(() => { if (room.im === m) { fn(); broadcast(room); } }, seconds * 1000 + 300);
+}
+
+function imPool(room) {
+  const cats = Object.keys(IMPOSTEUR_CATEGORIES).filter(k => room.imCats[k]);
+  let pool = cats.flatMap(k => IMPOSTEUR_CATEGORIES[k].pairs.map(p => ({ pair: p, cat: k })));
+  pool = pool.concat(room.imCustom.map(p => ({ pair: [p.a, p.b], cat: 'perso-groupe' })));
+  if (!pool.length) pool = Object.values(IMPOSTEUR_CATEGORIES).flatMap(c => c.pairs.map(p => ({ pair: p, cat: 'mix' })));
+  return pool;
+}
+
+function imStart(room) {
+  room.im = { deck: [], scores: new Map(), history: [], lastImpostors: [], timer: null };
+  room.round = 0;
+  imRound(room);
+}
+
+function imRound(room) {
+  const m = room.im;
+  imClearTimer(room);
+  if (!m.deck.length) m.deck = shuffle(imPool(room));
+  const { pair, cat } = m.deck.pop();
+  const swap = crypto.randomInt(2) === 1;
+  const online = connectedPlayers(room).map(p => p.id);
+  // évite que la même personne soit imposteur deux fois de suite
+  let candidates = online.filter(id => id !== m.lastImpostors[m.lastImpostors.length - 1]);
+  if (!candidates.length) candidates = online;
+  const impostorId = candidates[crypto.randomInt(candidates.length)];
+  m.lastImpostors.push(impostorId);
+  let order = shuffle(online);
+  if (order[0] === impostorId && order.length > 1) order.push(order.shift()); // l'imposteur ne commence pas
+  Object.assign(m, {
+    civilWord: swap ? pair[1] : pair[0],
+    impWord: room.imBlind ? null : (swap ? pair[0] : pair[1]),
+    cat, impostorId, order, clueRound: 1, turn: 0, clues: [], votes: new Map(),
+    guess: null, guessOk: null, result: null, endsAt: null, blind: room.imBlind,
+  });
+  room.round += 1;
+  room.phase = 'iclue';
+  imSkipAbsent(room);
+  if (room.phase === 'iclue') imTimer(room, IM_TURN_S, () => imAddClue(room, imTurnPid(room), '…', true));
+}
+
+const imTurnPid = room => room.im.order[room.im.turn];
+
+function imSkipAbsent(room) {
+  const m = room.im;
+  // saute les joueurs partis ; termine les tours quand tout le monde est passé
+  while (true) {
+    if (m.turn >= m.order.length) {
+      if (m.clueRound >= IM_CLUE_ROUNDS) { imOpenVote(room); return; }
+      m.clueRound += 1; m.turn = 0;
+      continue;
+    }
+    const p = room.players.get(imTurnPid(room));
+    if (p && isConnected(p)) return;
+    m.turn += 1;
+  }
+}
+
+function imAddClue(room, pid, text, auto = false) {
+  const m = room.im;
+  m.clues.push({ pid, text, round: m.clueRound, auto });
+  m.turn += 1;
+  imSkipAbsent(room);
+  if (room.phase === 'iclue') imTimer(room, IM_TURN_S, () => imAddClue(room, imTurnPid(room), '…', true));
+}
+
+function imOpenVote(room) {
+  const m = room.im;
+  room.phase = 'ivote';
+  imTimer(room, IM_VOTE_S, () => imCloseVote(room));
+}
+
+function imCheckVotes(room) {
+  if (room.phase !== 'ivote') return;
+  const m = room.im;
+  const online = connectedPlayers(room);
+  if (online.length && online.every(p => m.votes.has(p.id))) imCloseVote(room);
+}
+
+function imCloseVote(room) {
+  const m = room.im;
+  if (room.phase !== 'ivote') return;
+  imClearTimer(room);
+  const counts = {};
+  for (const t of m.votes.values()) counts[t] = (counts[t] || 0) + 1;
+  const max = Math.max(0, ...Object.values(counts));
+  const top = max ? Object.keys(counts).filter(id => counts[id] === max) : [];
+  m.counts = counts;
+  m.caught = top.length === 1 && top[0] === m.impostorId; // démasqué seulement s'il est le seul en tête
+  m.top = top;
+  const imp = room.players.get(m.impostorId);
+  if (m.caught && imp && isConnected(imp)) {
+    room.phase = 'iguess';
+    imTimer(room, IM_GUESS_S, () => imFinish(room));
+  } else imFinish(room);
+}
+
+function imFinish(room) {
+  const m = room.im;
+  imClearTimer(room);
+  m.endsAt = null;
+  const gains = {};
+  const add = (id, n) => { m.scores.set(id, (m.scores.get(id) || 0) + n); gains[id] = (gains[id] || 0) + n; };
+  if (m.caught) {
+    for (const [voter, t] of m.votes) if (t === m.impostorId && voter !== m.impostorId) add(voter, 1);
+    if (m.guessOk) add(m.impostorId, 2);
+  } else add(m.impostorId, 3);
+  m.result = { gains };
+  m.history.push({ round: room.round, civilWord: m.civilWord, impWord: m.impWord, impostorId: m.impostorId, caught: m.caught, guess: m.guess, guessOk: m.guessOk });
+  room.phase = 'iresult';
+}
+
+function imState(room) {
+  const m = room.im;
+  if (!m) return { cats: room.imCats, catLabels: Object.fromEntries(Object.entries(IMPOSTEUR_CATEGORIES).map(([k, c]) => [k, `${c.label} (${c.pairs.length})`])), customCount: room.imCustom.length, blindSetting: room.imBlind };
+  const revealed = room.phase === 'iresult' || room.phase === 'final';
+  const caughtKnown = room.phase === 'iguess' || revealed;
+  return {
+    cats: room.imCats,
+    catLabels: Object.fromEntries(Object.entries(IMPOSTEUR_CATEGORIES).map(([k, c]) => [k, `${c.label} (${c.pairs.length})`])),
+    customCount: room.imCustom.length,
+    blindSetting: room.imBlind,
+    blind: m.blind,
+    order: m.order,
+    turnPid: room.phase === 'iclue' ? imTurnPid(room) : null,
+    clueRound: m.clueRound,
+    clueRounds: IM_CLUE_ROUNDS,
+    clues: m.clues,
+    votedIds: [...m.votes.keys()],
+    endsAt: m.endsAt,
+    impostorId: caughtKnown ? m.impostorId : null,
+    caught: caughtKnown ? m.caught : null,
+    counts: caughtKnown ? m.counts : null,
+    top: caughtKnown ? m.top : null,
+    votes: revealed ? Object.fromEntries(m.votes) : null,
+    civilWord: revealed ? m.civilWord : null,
+    impWord: revealed ? m.impWord : null,
+    guess: revealed ? m.guess : null,
+    guessOk: revealed ? m.guessOk : null,
+    result: revealed ? m.result : null,
+    scores: Object.fromEntries(m.scores),
+    cat: revealed ? m.cat : null,
+  };
+}
+
+// Quelqu'un part : on saute son tour, on ne bloque pas le vote
+function imPresence(room) {
+  const m = room.im;
+  if (!m) return;
+  // (pendant les indices, un joueur absent est sauté à la fin de son temps : une coupure réseau d'1 s ne lui fait pas perdre son tour)
+  if (room.phase === 'ivote') imCheckVotes(room);
+}
+
+function imPrivate(room, pid) {
+  const m = room.im;
+  if (!m || !['iclue', 'ivote', 'iguess'].includes(room.phase)) return null;
+  const isImp = pid === m.impostorId;
+  return {
+    word: isImp ? m.impWord : m.civilWord,
+    knowsImpostor: isImp && m.blind, // en mode aveugle, l'imposteur sait qu'il l'est
+    myVote: m.votes.get(pid) || null,
+  };
+}
+
 // ---------- Résultats finaux ----------
 function finalState(room) {
   switch (room.game) {
     case 'tu-preferes': return { rounds: room.history };
     case 'qui-de-nous': return room.q ? { scores: Object.fromEntries(room.q.scores), history: room.q.history || [] } : { scores: {}, history: [] };
+    case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
   }
   return null;
@@ -411,6 +609,7 @@ function publicState(room) {
   let voteMap = room.votes;
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
+  if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
   const revealedQ = room.phase === 'qresult';
   const players = [...room.players.values()]
     .sort((x, y) => x.joinedAt - y.joinedAt)
@@ -441,6 +640,7 @@ function publicState(room) {
     baseCount: QUESTIONS.length,
     qdn: room.game === 'qui-de-nous' ? qdnState(room) : null,
     juge: room.game === 'meilleure-reponse' ? jugeState(room) : null,
+    im: room.game === 'imposteur' ? imState(room) : null,
     final: room.phase === 'final' ? finalState(room) : null,
     qBase: room.qBase,
     serverNow: Date.now(),
@@ -464,7 +664,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -493,7 +693,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); imClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -590,6 +790,10 @@ async function handleApi(req, res, url) {
       if (GAMES.includes(body.game) && room.phase === 'lobby') room.game = body.game;
       if (typeof body.useBase === 'boolean') room.useBase = body.useBase;
       if (typeof body.qBase === 'boolean') room.qBase = body.qBase;
+      if (body.imCats && typeof body.imCats === 'object') for (const k of Object.keys(IMPOSTEUR_CATEGORIES)) if (typeof body.imCats[k] === 'boolean') room.imCats[k] = body.imCats[k];
+      if (typeof body.imBlind === 'boolean') room.imBlind = body.imBlind;
+      if (Array.isArray(body.imCustom)) room.imCustom = body.imCustom.slice(0, 100)
+        .map(x => ({ a: String(x?.a || '').trim().slice(0, 40), b: String(x?.b || '').trim().slice(0, 40) })).filter(x => x.a && x.b);
       if (Array.isArray(body.custom)) {
         room.custom = body.custom.slice(0, 100)
           .map(q => ({ a: String(q?.a || '').trim().slice(0, 140), b: String(q?.b || '').trim().slice(0, 140) }))
@@ -604,6 +808,13 @@ async function handleApi(req, res, url) {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (action === 'start' && room.phase !== 'lobby' && room.phase !== 'final') return json(res, 200, { ok: true });
       const fresh = action === 'start' || room.phase === 'final';
+      if (room.game === 'imposteur') {
+        if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
+        if (fresh || !room.im) imStart(room);
+        else if (room.phase === 'iresult') imRound(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'meilleure-reponse') {
         if (connectedPlayers(room).length < 2) return json(res, 409, { error: 'Il faut au moins 2 joueurs.' });
         if (fresh || !room.j) jugeStart(room);
@@ -634,7 +845,7 @@ async function handleApi(req, res, url) {
     // --- Finir le jeu (tous les jeux) ---
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      if (room.phase !== 'lobby') { clearCourtTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -697,6 +908,39 @@ async function handleApi(req, res, url) {
       if (body.target === room.q.excludedId) return json(res, 400, { error: 'Cette personne a été acquittée : choisis quelqu\'un d\'autre.' });
       room.q.votes.set(p.id, body.target);
       qdnCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    // --- L'Imposteur ---
+    case 'iclue': {
+      if (room.game !== 'imposteur' || room.phase !== 'iclue') return json(res, 409, { error: "Ce n'est pas le moment des indices." });
+      if (imTurnPid(room) !== p.id) return json(res, 403, { error: "Ce n'est pas ton tour." });
+      const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!text) return json(res, 400, { error: 'Écris un indice.' });
+      if (text.split(' ').length > 2) return json(res, 400, { error: 'Un seul mot (deux maximum) !' });
+      const m = room.im;
+      const myWord = p.id === m.impostorId ? m.impWord : m.civilWord;
+      if (myWord && (norm(text) === norm(myWord) || (norm(text).length > 3 && norm(myWord).includes(norm(text))))) return json(res, 400, { error: 'Interdit de donner ton mot (ou un morceau) !' });
+      imAddClue(room, p.id, text);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ivote': {
+      if (room.game !== 'imposteur' || room.phase !== 'ivote') return json(res, 409, { error: 'Le vote est clos.' });
+      if (!room.players.has(body.target) || body.target === p.id) return json(res, 400, { error: 'Vote pour quelqu\'un d\'autre.' });
+      room.im.votes.set(p.id, body.target);
+      imCheckVotes(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'iguess': {
+      if (room.game !== 'imposteur' || room.phase !== 'iguess') return json(res, 409, { error: "Ce n'est pas le moment." });
+      if (p.id !== room.im.impostorId) return json(res, 403, { error: "Seul l'imposteur devine." });
+      const guess = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!guess) return json(res, 400, { error: 'Propose un mot.' });
+      room.im.guess = guess;
+      room.im.guessOk = guessMatches(guess, room.im.civilWord);
+      imFinish(room);
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -767,6 +1011,13 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'imposteur' && room.im) {
+        if (room.phase === 'iclue') imAddClue(room, imTurnPid(room), '…', true);
+        else if (room.phase === 'ivote') imCloseVote(room);
+        else if (room.phase === 'iguess') imFinish(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'qui-de-nous' && room.q) {
         if (room.phase === 'prompts') qdnBegin(room);
         else if (room.phase === 'qvote') qdnReveal(room);
@@ -783,9 +1034,9 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room);
+      clearCourtTimer(room); imClearTimer(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }

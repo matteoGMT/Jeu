@@ -3,6 +3,7 @@
 Jeux disponibles, en multijoueur temps réel (salons privés, pseudo sans compte) :
 - **Tu préfères ?** — votes cachés puis révélés.
 - **Qui de nous ?** — chacun écrit ses propositions, tout le monde désigne un joueur ; ceux qui votent avec la majorité gagnent 1 point. La personne désignée peut **contester** (dès 4 joueurs, sauf unanimité) : tribunal avec juge au hasard (vote ×5), procureur (a voté pour elle), avocat·e (n'a pas voté pour elle) et public (vote ×1). Acquittée : la majorité perd son point, l'accusé·e et l'avocat·e gagnent +1. Condamnée : le procureur gagne +1. Après un acquittement, l'hôte ou le juge peut lancer un nouveau vote (sans l'acquitté·e) : le nouveau coupable ne peut pas contester.
+- **L'Imposteur** — tout le monde reçoit le même mot (personnalités sulfureuses, situations +18, humour noir) sauf l'imposteur qui en reçoit un proche ; indices à tour de rôle, vote, dernière chance pour l'imposteur. Paires de mots dans `imposteur-mots.js`.
 - **Meilleure Réponse** — un juge pose une question, les autres répondent en secret ; il choisit la meilleure réponse anonyme, son auteur gagne 1 point.
 
 L'hôte peut changer de jeu à tout moment sans réinviter personne, et « 🏁 Finir le jeu » affiche les résultats finaux de chaque jeu.
@@ -60,6 +61,7 @@ server.js       serveur HTTP + temps réel (Server-Sent Events), salons en mémo
 questions.js    paquet de questions « Humour noir »
 propositions.js propositions surprises de « Qui de nous ? »
 questions-juge.js questions au hasard de « Meilleure Réponse »
+imposteur-mots.js paires de mots de « L'Imposteur »
 lancer.js + LANCER LE JEU.bat   lanceur double-clic (jeu + lien public)
 public/         index.html, style.css, app.js (interface)
 ```

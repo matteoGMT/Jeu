@@ -13,6 +13,9 @@
     { id: 'meilleure-reponse', title: 'Meilleure Réponse', tag: 'Nouveau', art: 'Q?', eyebrow: 'Le juge tranche',
       desc: 'Un juge pose une question, les autres répondent en secret. Il choisit sa réponse préférée sans savoir qui l\'a écrite.',
       long: 'À chaque manche, un joueur devient le juge et pose une question. Les autres y répondent en secret. Le juge découvre les réponses de façon anonyme et choisit sa préférée : son auteur gagne 1 point.' },
+    { id: 'imposteur', title: 'L\'Imposteur', tag: 'Nouveau', art: '🕵', eyebrow: 'Bluff +18',
+      desc: 'Tout le monde a le même mot sulfureux… sauf un. Indices, soupçons, vote : démasquez l\'imposteur. Dès 3 joueurs.',
+      long: 'Tout le monde reçoit le même mot (Hitler, Gueule de bois, Crématorium…), sauf l\'imposteur qui reçoit un mot proche, sans savoir qu\'il est l\'imposteur. Chacun donne un indice à tour de rôle, puis on vote pour le démasquer.' },
     { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
@@ -88,7 +91,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -308,6 +311,7 @@
     if (S.phase === 'lobby') return 'Ton groupe';
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
+    if (S.game === 'imposteur') return { iclue: `Manche ${S.round} · indices`, ivote: `Manche ${S.round} · vote`, iguess: 'Dernière chance', iresult: `Manche ${S.round}` }[S.phase] || `Manche ${S.round}`;
     if (S.game === 'qui-de-nous') {
       if (S.phase === 'prompts') return 'Propositions';
       if (S.phase === 'qcourt') return '⚖️ Le tribunal';
@@ -389,6 +393,12 @@
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
+    else if (S.game === 'imposteur') {
+      if (S.phase === 'iclue') body = renderIClue(isHost);
+      else if (S.phase === 'ivote') body = renderIVote(isHost);
+      else if (S.phase === 'iguess') body = renderIGuess(isHost);
+      else body = renderIResult(isHost);
+    }
     else if (S.game === 'meilleure-reponse') {
       if (S.phase === 'jask') body = renderJAsk(isHost);
       else if (S.phase === 'janswer') body = renderJAnswer(isHost);
@@ -407,7 +417,9 @@
 
     // garde le focus si quelqu'un est en train d'écrire
     const active = document.activeElement;
-    const keepers = [lobbyEl, promptEl, jEl].filter(Boolean);
+    if (!(S.game === 'imposteur' && ['iclue', 'iguess'].includes(S.phase))) imEl = null;
+    if (!(S.game === 'imposteur' && S.phase === 'lobby')) imSetEl = null;
+    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -504,12 +516,14 @@
     const host = S.players.find(p => p.isHost);
     const qdn = S.game === 'qui-de-nous';
     const jg = S.game === 'meilleure-reponse';
-    const canStart = qdn || jg ? online >= 2 : (S.useBase || S.customCount);
+    const im = S.game === 'imposteur';
+    const canStart = im ? online >= 3 : qdn || jg ? online >= 2 : (S.useBase || S.customCount);
     let label;
-    if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
+    if (im) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🕵️ Distribuer les mots · ${online} joueurs`;
+    else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg) lobbyEl = null;
+    if (qdn || jg || im) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -529,7 +543,8 @@
       gameSwitcher(isHost),
       qdn ? qdnRules() : null,
       jg ? jugeRules() : null,
-      isHost ? (qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      im ? imRules() : null,
+      isHost ? (im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -642,7 +657,7 @@
     );
   }
 
-  function scoreList(scores, highlight = []) {
+  function scoreList(scores, highlight = [], amounts = {}) {
     const rows = S.players.map(p => ({ p, pts: scores[p.id] || 0 })).sort((a, b) => b.pts - a.pts);
     let rank = 0, prev = null;
     return h('ul', { class: 'record' }, rows.map((r, i) => {
@@ -650,7 +665,7 @@
       const medal = r.pts > 0 ? ({ 1: '🥇', 2: '🥈', 3: '🥉' }[rank] || String(rank)) : String(rank);
       return h('li', { class: highlight.includes(r.p.id) ? 'gain' : '' },
         h('span', { class: 'rank' }, medal), avatar(r.p), h('span', { class: 'rname' }, r.p.name, r.p.id === S.you ? ' (toi)' : ''),
-        highlight.includes(r.p.id) ? h('span', { class: 'plus' }, '+1') : h('span', {}),
+        highlight.includes(r.p.id) ? h('span', { class: 'plus' }, `+${amounts[r.p.id] || 1}`) : h('span', {}),
         h('span', { class: 'pts' }, `${r.pts} pt${r.pts > 1 ? 's' : ''}`));
     }));
   }
@@ -924,7 +939,7 @@
             h('div', { class: 'ti' }, h('b', {}, String(r.innocentPts)), 'pts non coupable')),
           h('p', { class: 'hint' }, `Juge : ${r.judgeVote ? (r.judgeVote === 'coupable' ? '🔨 coupable' : '🕊 non coupable') + ` (×${c.judgeWeight})` : 'n\'a pas voté'} · Public : ${r.pubG} coupable, ${r.pubI} non coupable${r.guiltyPts === r.innocentPts ? ' · égalité : le doute profite à l\'accusé·e' : ''}`),
           changes.length ? h('div', { class: 'chips', style: 'justify-content:center' }, changes.map(([id, n]) => h('span', { class: 'pt-chip ' + (n > 0 ? 'up' : 'down') }, `${qName(id)} ${n > 0 ? '+' : ''}${n}`))) : null));
-        parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores')), scoreList(S.qdn.scores, changes.filter(([, n]) => n > 0).map(([id]) => id))));
+        parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores')), scoreList(S.qdn.scores, changes.filter(([, n]) => n > 0).map(([id]) => id), Object.fromEntries(changes))));
         const canRevote = !r.guilty && (S.hostId === S.you || S.you === c.judgeId);
         if (!r.guilty) parts.push(h('div', { class: 'card stack revote-card' },
           h('b', {}, `🔁 ${qName(c.accusedId)} est acquitté·e… alors qui de nous ${S.qdn.current.text} ?`),
@@ -963,6 +978,203 @@
     return { key, el, update, tick };
   }
   setInterval(() => { if (courtView && S && S.phase === 'qcourt') courtView.tick(); }, 1000);
+
+  // ================== L'IMPOSTEUR ==================
+  let imEl = null;       // champ de saisie conservé (indice / devinette)
+  let imSetEl = null;    // réglages de l'hôte conservés
+  let imShowWord = false;
+  let imWordRound = null;
+
+  function imRules() {
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Mot secret. '), 'Tout le monde reçoit le même mot… sauf l\'imposteur, qui reçoit un mot proche. Il ne sait pas qu\'il est l\'imposteur !'),
+        h('li', {}, h('b', {}, 'Indices. '), 'Chacun à son tour donne un seul mot en lien avec son mot. Deux tours.'),
+        h('li', {}, h('b', {}, 'Vote. '), 'Tout le monde vote pour démasquer l\'imposteur.'),
+        h('li', {}, h('b', {}, 'Dernière chance. '), 'Démasqué, l\'imposteur peut encore deviner votre mot pour sauver la face.'),
+        h('li', {}, h('b', {}, 'Points. '), '+1 pour chaque joueur qui a démasqué l\'imposteur · +3 pour l\'imposteur qui passe inaperçu · +2 s\'il devine le mot après avoir été démasqué.'),
+      ),
+    );
+  }
+
+  function imSettings() {
+    const M = S.im || {};
+    if (!imSetEl) {
+      const ta = h('textarea', { class: 'input', placeholder: 'Une paire par ligne, séparée par « | »\nEx : Bière | Vin\nMon ex | Ma belle-mère' });
+      const save = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+        const list = ta.value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x.length === 2 && x[0] && x[1]).map(([a, b]) => ({ a, b }));
+        await act('settings', { imCustom: list });
+        toast(list.length ? `${list.length} paire(s) perso ajoutée(s)` : 'Paires perso vidées');
+      } }, 'Enregistrer mes paires');
+      imSetEl = h('div', { class: 'card stack' },
+        h('h3', {}, 'Réglages'),
+        h('div', { class: 'stack', 'data-cats': true }),
+        h('label', { class: 'toggle' }, h('input', { type: 'checkbox', 'data-blind': true, onchange: e => act('settings', { imBlind: e.target.checked }) }),
+          '🙈 Mode « imposteur sans mot » : il ne reçoit rien et sait qu\'il doit bluffer'),
+        h('details', { class: 'custom' }, h('summary', {}, '+ Ajouter vos propres paires de mots'),
+          h('div', { class: 'stack' }, ta, h('div', { class: 'bar-actions', style: 'justify-content:space-between;align-items:center' }, h('p', { class: 'hint', 'data-count': true }), save))));
+    }
+    const cats = imSetEl.querySelector('[data-cats]');
+    cats.replaceChildren(...Object.entries(M.catLabels || {}).map(([k, label]) =>
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!(M.cats || {})[k], onchange: e => act('settings', { imCats: { [k]: e.target.checked } }) }), label)));
+    imSetEl.querySelector('[data-blind]').checked = !!M.blindSetting;
+    imSetEl.querySelector('[data-count]').textContent = `${M.customCount || 0} paire(s) perso enregistrée(s)`;
+    return imSetEl;
+  }
+
+  function timerChip(endsAt) {
+    return endsAt ? h('span', { class: 'timer', 'data-ends': String(endsAt) }, '⏱') : null;
+  }
+
+  function wordCard() {
+    const me = S.imMe || {};
+    if (imWordRound !== S.round) { imWordRound = S.round; imShowWord = false; }
+    if (me.knowsImpostor) {
+      return h('div', { class: 'card word-card impostor' },
+        h('span', { class: 'label' }, 'Ton rôle'),
+        h('div', { class: 'secret-word' }, '🕵️ Tu es l\'imposteur'),
+        h('p', { class: 'hint' }, 'Tu n\'as pas de mot. Écoute les indices des autres et bluffe !'));
+    }
+    return h('div', { class: 'card word-card' },
+      h('span', { class: 'label' }, 'Ton mot secret'),
+      h('div', { class: 'secret-word' + (imShowWord ? '' : ' hidden-word') }, imShowWord ? me.word : '••••••••'),
+      h('button', { class: 'btn ghost small', onclick: () => { imShowWord = !imShowWord; renderRoom(); } }, imShowWord ? '🙈 Cacher' : '👁 Voir mon mot'),
+      h('p', { class: 'hint' }, S.im.blind ? 'Si tu as un mot, tu n\'es pas l\'imposteur… mais lui sait qu\'il l\'est.' : 'Attention : tu es peut-être l\'imposteur sans le savoir !'));
+  }
+
+  function clueBoard(highlight) {
+    const M = S.im;
+    const ids = M.order.filter(id => byId(id));
+    return h('div', { class: 'card stack' },
+      h('div', { class: 'players-head' }, h('h3', {}, '🗒 Les indices'), h('span', {}, `Tour ${Math.min(M.clueRound, M.clueRounds)}/${M.clueRounds}`)),
+      h('ul', { class: 'clue-board' }, ids.map(id => {
+        const p = byId(id);
+        const mine = M.clues.filter(c => c.pid === id);
+        return h('li', { class: (M.turnPid === id ? 'turn ' : '') + (highlight && highlight.includes(id) ? 'imp' : '') },
+          avatar(p), h('span', { class: 'cb-name' }, p.name + (id === S.you ? ' (toi)' : '')),
+          h('span', { class: 'cb-clues' }, mine.map(c => h('span', { class: 'clue' + (c.auto ? ' auto' : '') }, c.text)),
+            M.turnPid === id ? h('span', { class: 'clue typing' }, '✍️…') : null));
+      })));
+  }
+
+  function renderIClue(isHost) {
+    lobbyEl = null;
+    const M = S.im;
+    const myTurn = M.turnPid === S.you;
+    let action;
+    if (myTurn) {
+      if (!imEl || imEl._key !== `clue:${S.round}:${M.clueRound}`) {
+        const inp = h('input', { class: 'input', maxlength: 30, autocomplete: 'off', enterkeyhint: 'send', placeholder: 'Un seul mot…' });
+        imEl = h('form', { class: 'chat-form', onsubmit: async e => {
+          e.preventDefault();
+          const text = inp.value.trim(); if (!text) return;
+          try { await api(`/rooms/${ctx.code}/iclue`, { token: ctx.token, text }); inp.value = ''; } catch (x) { toast(x.message); }
+        } }, inp, h('button', { class: 'btn accent small', type: 'submit' }, 'Valider'));
+        imEl._key = `clue:${S.round}:${M.clueRound}`;
+        setTimeout(() => inp.focus(), 50);
+      }
+      action = h('div', { class: 'card stack my-turn' },
+        h('div', { class: 'players-head' }, h('h3', {}, '✍️ À toi ! Donne ton indice'), timerChip(M.endsAt)),
+        imEl, h('p', { class: 'hint' }, 'Pas trop précis (l\'imposteur va comprendre), pas trop vague (on va te soupçonner).'));
+    } else {
+      const t = byId(M.turnPid);
+      action = h('div', { class: 'card turn-card' }, t ? avatar(t) : null, h('span', { class: 'dots' }, `${t ? t.name : '…'} réfléchit à son indice`), timerChip(M.endsAt));
+    }
+    return h('div', { class: 'room' }, wordCard(), action, clueBoard(),
+      isHost ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Passer le tour de ce joueur')) : null);
+  }
+
+  function renderIVote(isHost) {
+    lobbyEl = null;
+    const M = S.im, me = S.imMe || {};
+    const online = S.players.filter(p => p.connected);
+    const voted = M.votedIds.length;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' },
+        h('div', { class: 'players-head' }, h('h2', { class: 'q-title', style: 'text-align:left;font-size:clamp(26px,5vw,40px)' }, '🕵️ Qui est l\'imposteur ?'), timerChip(M.endsAt)),
+        h('div', { class: 'target-grid' + (me.myVote ? ' has-vote' : '') }, S.players.filter(p => p.connected && p.id !== S.you).map(p =>
+          h('button', { class: 'target' + (me.myVote === p.id ? ' on' : ''), onclick: () => { if (me.myVote !== p.id) { me.myVote = p.id; renderRoom(); act('ivote', { target: p.id }); } } },
+            h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
+            h('span', {}, p.name),
+            h('small', { class: 'hint' }, M.clues.filter(c => c.pid === p.id).map(c => c.text).join(' · '))))),
+        h('div', { class: 'progress' }, h('div', { style: `width:${online.length ? (voted / online.length) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, `${voted}/${online.length} ont voté · votes secrets`)),
+      wordCard(), clueBoard(),
+      isHost && voted < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Clore le vote maintenant')) : null);
+  }
+
+  function renderIGuess(isHost) {
+    lobbyEl = null;
+    const M = S.im;
+    const amImp = M.impostorId === S.you;
+    const imp = byId(M.impostorId) || { id: M.impostorId, name: '???' };
+    let body;
+    if (amImp) {
+      if (!imEl || imEl._key !== `guess:${S.round}`) {
+        const inp = h('input', { class: 'input', maxlength: 60, autocomplete: 'off', placeholder: 'Leur mot était…' });
+        imEl = h('form', { class: 'chat-form', onsubmit: async e => {
+          e.preventDefault();
+          const text = inp.value.trim(); if (!text) return;
+          try { await api(`/rooms/${ctx.code}/iguess`, { token: ctx.token, text }); } catch (x) { toast(x.message); }
+        } }, inp, h('button', { class: 'btn accent small', type: 'submit' }, 'Deviner'));
+        imEl._key = `guess:${S.round}`;
+      }
+      body = h('div', { class: 'card stack center-text unmask' },
+        h('div', { class: 'big-emoji' }, '😱'),
+        h('div', { class: 'verdict' }, 'Démasqué·e ! Tu étais l\'imposteur.'),
+        h('p', { class: 'hint' }, `Ton mot était « ${(S.imMe || {}).word || 'aucun'} ». Dernière chance : devine le mot des autres pour gagner 2 points !`),
+        imEl, timerChip(M.endsAt));
+    } else {
+      body = h('div', { class: 'card stack center-text unmask' },
+        bigAvatarSimple(imp, 84),
+        h('div', { class: 'verdict' }, `${imp.name} est démasqué·e !`),
+        h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'Il·elle tente de deviner votre mot')), timerChip(M.endsAt));
+    }
+    return h('div', { class: 'room' }, body, clueBoard([M.impostorId]));
+  }
+
+  function bigAvatarSimple(p, size) {
+    return h('span', { class: 'avatar winner-av', style: `background:${colorFor(p.id)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px` }, (p.name[0] || '?').toUpperCase());
+  }
+
+  function renderIResult(isHost) {
+    lobbyEl = null;
+    const M = S.im;
+    const imp = byId(M.impostorId) || { id: M.impostorId, name: '???' };
+    const gains = Object.entries((M.result || {}).gains || {});
+    const votesFor = id => Object.entries(M.votes || {}).filter(([, t]) => t === id).map(([v]) => qName(v));
+    let sub;
+    if (M.caught) sub = M.guessOk ? `Démasqué·e… mais a deviné « ${M.guess} » ! +2 points.` : M.guess ? `Démasqué·e, et a proposé « ${M.guess} »… raté !` : 'Démasqué·e, et n\'a rien trouvé.';
+    else sub = M.top && M.top.length > 1 ? 'Égalité au vote : l\'imposteur s\'en sort ! +3 points.' : 'Personne ne l\'a vu venir. +3 points pour l\'imposteur !';
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text unmask ' + (M.caught ? 'caught' : 'escaped') },
+        h('span', { class: 'label' }, M.caught ? 'Imposteur démasqué' : 'L\'imposteur s\'en sort'),
+        bigAvatarSimple(imp, 90),
+        h('div', { class: 'verdict' }, `L'imposteur était ${imp.name} !`),
+        h('p', { class: 'verdict-sub' }, sub),
+        h('div', { class: 'word-reveal' },
+          h('div', {}, h('span', { class: 'label' }, 'Votre mot'), h('b', {}, M.civilWord)),
+          h('div', { class: 'imp' }, h('span', { class: 'label' }, 'Mot de l\'imposteur'), h('b', {}, M.impWord || 'aucun (mode aveugle)'))),
+        gains.length ? h('div', { class: 'chips', style: 'justify-content:center' }, gains.map(([id, n]) => h('span', { class: 'pt-chip up' }, `${qName(id)} +${n}`))) : null),
+      h('div', { class: 'card stack' }, h('h3', {}, '🗳 Les votes'),
+        h('ul', { class: 'other-charges' }, S.players.filter(p => votesFor(p.id).length).sort((a, b) => votesFor(b.id).length - votesFor(a.id).length).map(p =>
+          h('li', { class: p.id === M.impostorId ? 'win' : '' }, h('span', { class: 'txt' }, h('b', {}, `${p.name} — ${votesFor(p.id).length} vote(s)`), p.id === M.impostorId ? ' 🕵️' : ''), h('span', { class: 'by' }, 'par ' + votesFor(p.id).join(', ')))))),
+      clueBoard([M.impostorId]),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores')), scoreList(M.scores, gains.map(([id]) => id), Object.fromEntries(gains))),
+      isHost
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Manche suivante →'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte lance la manche suivante')));
+  }
+
+  // compte à rebours générique (éléments data-ends)
+  setInterval(() => {
+    document.querySelectorAll('[data-ends]').forEach(el => {
+      const left = Math.max(0, Math.ceil((Number(el.dataset.ends) - (Date.now() + clockOffset)) / 1000));
+      el.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      el.classList.toggle('urgent', left <= 10);
+    });
+  }, 300);
 
   // ================== MEILLEURE RÉPONSE ==================
   let jEl = null;
@@ -1188,6 +1400,13 @@
         h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
           h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
           h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '') + (x.newWinners ? ' → nouveau coupable : ' + (x.newWinners.map(qName).join(', ') || 'personne') : '')))))));
+    } else if (S.game === 'imposteur') {
+      parts.push(podium(F.scores || {}));
+      parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
+      if ((F.history || []).length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les manches'),
+        h('ul', { class: 'other-charges' }, F.history.map(x => h('li', { class: x.caught ? '' : 'win' },
+          h('span', { class: 'txt' }, h('b', {}, `🕵️ ${qName(x.impostorId)} ${x.caught ? 'démasqué·e' : 's\'en est sorti·e'}`), x.guessOk ? ' (mais a deviné le mot)' : ''),
+          h('span', { class: 'by' }, `« ${x.civilWord} » contre « ${x.impWord || 'aucun mot'} »`))))));
     } else if (S.game === 'meilleure-reponse') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
