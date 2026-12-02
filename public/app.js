@@ -1,0 +1,793 @@
+/* Soirée Sombre — client */
+(() => {
+  'use strict';
+
+  // ---------- catalogue des jeux ----------
+  const GAMES = [
+    { id: 'tu-preferes', title: 'Tu préfères ?', tag: 'Disponible', art: 'A/B', eyebrow: 'Humour noir',
+      desc: 'Deux options horribles, un seul choix. Les votes restent cachés jusqu\'à ce que tout le monde ait répondu.',
+      long: 'Deux options atroces. Chacun vote en secret. Quand tout le monde a répondu, on découvre qui a choisi quoi.' },
+    { id: 'tribunal', title: 'Le Tribunal', tag: 'Nouveau', art: '⚖', eyebrow: 'Procès entre potes',
+      desc: 'Un pote est accusé d\'un crime inventé par les autres. Il se défend en direct, le jury tranche : coupable ou innocent ?',
+      long: 'À chaque affaire, un joueur passe au banc des accusés. Les autres rédigent l\'acte d\'accusation, l\'accusé se défend dans le chat de l\'audience, et le jury vote en secret.' },
+    { id: null, title: 'Qui de nous ?', tag: 'Bientôt', art: '?!', desc: 'Désignez le pote le plus susceptible de… finir en garde à vue.' },
+  ];
+  const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
+
+  const $app = document.getElementById('app');
+  const $topRight = document.getElementById('topbar-right');
+  const $toast = document.getElementById('toast');
+
+  // ---------- helpers ----------
+  function h(tag, attrs = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'style') el.style.cssText = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) {
+      if (c == null || c === false) continue;
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+  const store = (() => {
+    const mem = {};
+    return {
+      get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return mem[k] ?? null; } },
+      set(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+      del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch {} },
+    };
+  })();
+  const sessionKey = code => 'ss:session:' + code;
+  let toastTimer;
+  function toast(msg) {
+    $toast.textContent = msg; $toast.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => ($toast.hidden = true), 2400);
+  }
+  async function api(path, body) {
+    const res = await fetch('/api' + path, body === undefined ? {} : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'Erreur réseau'), { status: res.status });
+    return data;
+  }
+  const COLORS = ['#ff4d3d', '#c6f432', '#ffb547', '#7cc4ff', '#ff7ad9', '#a78bfa', '#4ade80', '#fb923c', '#f472b6', '#2dd4bf'];
+  function colorFor(id) { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0; return COLORS[n % COLORS.length]; }
+  function avatar(p) { return h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()); }
+  // Lien public (tunnel) fourni par le lanceur quand on joue depuis son ordi
+  const isLocal = /^(localhost|127\.|192\.168\.|10\.|172\.)/.test(location.hostname);
+  let publicUrl = null;
+  async function pollConfig() {
+    try { const c = await api('/config'); if (c.publicUrl && c.publicUrl !== publicUrl) { publicUrl = c.publicUrl; if (S) renderRoom(); } } catch {}
+    if (isLocal && !publicUrl) setTimeout(pollConfig, 3000);
+  }
+  pollConfig();
+  const shareBase = () => (isLocal && publicUrl ? publicUrl : location.origin);
+  const inviteUrl = code => `${shareBase()}/#/salon/${code}`;
+  const lc = s => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+  const normCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+
+  // ---------- routeur ----------
+  let live = null; // connexion SSE courante
+  function stopLive() { if (live) { live.close(); live = null; } }
+
+  function route() {
+    const hash = location.hash.replace(/^#/, '') || '/';
+    const parts = hash.split('/').filter(Boolean);
+    if (parts[0] !== 'salon') stopLive();
+    $topRight.replaceChildren();
+    window.scrollTo(0, 0);
+    if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
+    if (parts[0] === 'tu-preferes' || parts[0] === 'tribunal') return viewGameEntry(parts[0]);
+    return viewHome();
+  }
+  window.addEventListener('hashchange', route);
+
+  // ---------- accueil ----------
+  function viewHome() {
+    $app.replaceChildren(
+      h('section', { class: 'hero' },
+        h('span', { class: 'eyebrow' }, '● Mini-jeux entre potes'),
+        h('h1', {}, 'Des jeux ', h('em', {}, 'pas très moraux'), ' pour vos soirées.'),
+        h('p', {}, 'Crée un salon, envoie le lien à tes amis, chacun joue depuis son téléphone. Pas de compte, juste un pseudo.'),
+      ),
+      h('div', { class: 'section-title' }, h('h2', {}, 'Choisis un jeu')),
+      h('div', { class: 'games' }, GAMES.map(g => {
+        const inner = [
+          h('span', { class: 'tag' }, g.tag),
+          h('h3', {}, g.title),
+          h('p', {}, g.desc),
+          g.id ? h('span', { class: 'cta' }, 'Jouer →') : null,
+          h('span', { class: 'art', 'aria-hidden': 'true' }, g.art),
+        ];
+        return g.id ? h('a', { class: 'game-card', href: '#/' + g.id }, inner) : h('div', { class: 'game-card soon' }, inner);
+      })),
+      h('section', { class: 'how' },
+        h('div', {}, h('b', {}, '1'), h('p', {}, 'Un joueur crée un salon privé et obtient un code.')),
+        h('div', {}, h('b', {}, '2'), h('p', {}, 'Les potes rejoignent avec le lien ou le code et un pseudo.')),
+        h('div', {}, h('b', {}, '3'), h('p', {}, 'Tout le monde vote en secret, puis les choix sont révélés.')),
+      ),
+      h('p', { class: 'disclaimer' }, 'Humour noir assumé — à jouer entre adultes consentants.'),
+    );
+  }
+
+  // ---------- créer / rejoindre ----------
+  function viewGameEntry(gameId = 'tu-preferes', prefillCode = '') {
+    const G = gameInfo(gameId);
+    const lastName = store.get('ss:name') || '';
+    const createName = h('input', { class: 'input', id: 'c-name', maxlength: 20, placeholder: 'Ton pseudo', value: lastName, autocomplete: 'nickname' });
+    const createErr = h('p', { class: 'error' });
+    const createBtn = h('button', { class: 'btn accent block', type: 'submit' }, 'Créer le salon');
+
+    const joinName = h('input', { class: 'input', id: 'j-name', maxlength: 20, placeholder: 'Ton pseudo', value: lastName, autocomplete: 'nickname' });
+    const joinCode = h('input', { class: 'input code', id: 'j-code', maxlength: 5, placeholder: 'CODE', value: prefillCode, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
+    joinCode.addEventListener('input', () => { joinCode.value = normCode(joinCode.value); });
+    const joinErr = h('p', { class: 'error' });
+    const joinBtn = h('button', { class: 'btn block', type: 'submit' }, 'Rejoindre');
+
+    async function onCreate(e) {
+      e.preventDefault(); createErr.textContent = '';
+      const name = createName.value.trim();
+      if (!name) return (createErr.textContent = 'Choisis un pseudo.');
+      createBtn.disabled = true;
+      try {
+        const r = await api('/rooms', { name, game: G.id });
+        store.set('ss:name', name);
+        store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
+        location.hash = '#/salon/' + r.code;
+      } catch (err) { createErr.textContent = err.message; createBtn.disabled = false; }
+    }
+    async function onJoin(e) {
+      e.preventDefault(); joinErr.textContent = '';
+      const name = joinName.value.trim(); const code = normCode(joinCode.value);
+      if (code.length !== 5) return (joinErr.textContent = 'Le code fait 5 caractères.');
+      if (!name) return (joinErr.textContent = 'Choisis un pseudo.');
+      joinBtn.disabled = true;
+      try {
+        const r = await api(`/rooms/${code}/join`, { name });
+        store.set('ss:name', name);
+        store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
+        location.hash = '#/salon/' + r.code;
+      } catch (err) { joinErr.textContent = err.message; joinBtn.disabled = false; }
+    }
+
+    $app.replaceChildren(
+      h('a', { class: 'back', href: '#/' }, '← Tous les jeux'),
+      h('div', { class: 'game-head' },
+        h('span', { class: 'eyebrow' }, '● ' + G.eyebrow),
+        h('h1', {}, G.title),
+        h('p', {}, G.long),
+      ),
+      h('div', { class: 'panels' },
+        h('form', { class: 'panel', onsubmit: onCreate },
+          h('h2', {}, 'Créer un salon'),
+          h('p', { class: 'sub' }, 'Tu seras l\'hôte : tu lances la partie et fais avancer le jeu.'),
+          h('label', { class: 'field', for: 'c-name' }, h('span', { class: 'label' }, 'Pseudo'), createName),
+          createErr, createBtn,
+        ),
+        h('form', { class: 'panel', onsubmit: onJoin },
+          h('h2', {}, 'Rejoindre'),
+          h('p', { class: 'sub' }, 'Entre le code que ton pote t\'a envoyé.'),
+          h('label', { class: 'field', for: 'j-code' }, h('span', { class: 'label' }, 'Code du salon'), joinCode),
+          h('label', { class: 'field', for: 'j-name' }, h('span', { class: 'label' }, 'Pseudo'), joinName),
+          joinErr, joinBtn,
+        ),
+      ),
+    );
+  }
+
+  // ---------- salon ----------
+  async function viewRoom(code) {
+    stopLive();
+    $app.replaceChildren(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Connexion au salon…'));
+    const session = store.get(sessionKey(code));
+    let info;
+    try { info = await api(`/rooms/${code}${session ? '?token=' + encodeURIComponent(session.token) : ''}`); }
+    catch (err) {
+      store.del(sessionKey(code));
+      $app.replaceChildren(h('div', { class: 'center-box stack card', style: 'text-align:center' },
+        h('h2', {}, 'Salon introuvable'),
+        h('p', { class: 'hint' }, err.message),
+        h('a', { class: 'btn accent', href: '#/tu-preferes' }, 'Créer ou rejoindre un salon'),
+      ));
+      return;
+    }
+    if (!session || !info.valid) { store.del(sessionKey(code)); return viewJoinInvite(code, info); }
+    connect(code, session);
+  }
+
+  function viewJoinInvite(code, info) {
+    const name = h('input', { class: 'input', maxlength: 20, placeholder: 'Ton pseudo', value: store.get('ss:name') || '', autocomplete: 'nickname', id: 'inv-name' });
+    const err = h('p', { class: 'error' });
+    const btn = h('button', { class: 'btn accent block', type: 'submit' }, 'Entrer dans le salon');
+    async function submit(e) {
+      e.preventDefault(); err.textContent = '';
+      const n = name.value.trim(); if (!n) return (err.textContent = 'Choisis un pseudo.');
+      btn.disabled = true;
+      try {
+        const r = await api(`/rooms/${code}/join`, { name: n });
+        store.set('ss:name', n);
+        store.set(sessionKey(code), { token: r.token, playerId: r.playerId });
+        connect(code, { token: r.token, playerId: r.playerId });
+      } catch (e2) { err.textContent = e2.message; btn.disabled = false; }
+    }
+    $app.replaceChildren(h('form', { class: 'center-box panel', onsubmit: submit },
+      h('span', { class: 'eyebrow' }, '● Invitation'),
+      h('h2', {}, info.host ? `${info.host} t'invite à jouer à « ${gameInfo(info.game).title} »` : 'Rejoins le salon'),
+      h('p', { class: 'sub' }, `Salon ${code} · ${info.players} joueur${info.players > 1 ? 's' : ''} déjà là`),
+      h('label', { class: 'field', for: 'inv-name' }, h('span', { class: 'label' }, 'Pseudo'), name),
+      err, btn,
+    ));
+    setTimeout(() => name.focus(), 50);
+  }
+
+  // État du salon côté client
+  let S = null;            // dernier état reçu
+  let ctx = null;          // { code, token }
+  let lobbyEl = null;      // réglages de l'hôte conservés entre les rendus
+  let customDraft = null;
+  let connBanner = null;
+
+  function connect(code, session) {
+    stopLive();
+    ctx = { code, token: session.token };
+    S = null; lobbyEl = null; customDraft = null; connBanner = null;
+    const es = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(session.token)}`);
+    live = es;
+    es.addEventListener('state', e => {
+      connBanner = null;
+      S = JSON.parse(e.data);
+      if (S.serverNow) clockOffset = S.serverNow - Date.now();
+      renderRoom();
+    });
+    es.onerror = async () => {
+      if (live !== es) return;
+      connBanner = 'Connexion perdue — reconnexion…';
+      if (S) renderRoom();
+      // Vérifie si la session est encore valable (salon supprimé, joueur retiré…)
+      try {
+        const info = await api(`/rooms/${code}?token=${encodeURIComponent(session.token)}`);
+        if (!info.valid) { stopLive(); store.del(sessionKey(code)); viewJoinInvite(code, info); }
+      } catch (err) {
+        if (err.status === 404) { stopLive(); store.del(sessionKey(code)); viewRoom(code); }
+      }
+    };
+  }
+
+  const act = async (action, body = {}) => {
+    try { await api(`/rooms/${ctx.code}/${action}`, { token: ctx.token, ...body }); }
+    catch (err) { toast(err.message); }
+  };
+
+  async function copyInvite() {
+    const url = inviteUrl(S.code);
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      const t = gameInfo(S.game).title;
+      try { await navigator.share({ title: t, text: `Rejoins mon salon « ${t} » (code ${S.code})`, url }); return; } catch {}
+    }
+    try { await navigator.clipboard.writeText(url); toast('Lien copié !'); }
+    catch { prompt('Copie ce lien :', url); }
+  }
+
+  function leave() {
+    if (!confirmLeave()) return;
+    act('leave');
+    stopLive(); store.del(sessionKey(ctx.code));
+    location.hash = '#/' + (S ? S.game : 'tu-preferes');
+  }
+  function confirmLeave() { return window.confirm('Quitter le salon ?'); }
+
+  let shell = null;       // { head, banner } du rendu courant
+  let trialView = null;   // salle d'audience montée (mise à jour sur place)
+  let accuseEl = null;    // formulaire d'accusation conservé
+
+  function phaseTitle() {
+    if (S.phase === 'lobby') return 'Salle d\'attente';
+    if (S.game === 'tribunal') return `Affaire n° ${S.round}`;
+    return `Question ${S.round}`;
+  }
+
+  function buildHead() {
+    const online = S.players.filter(p => p.connected);
+    return h('div', { class: 'room-head' },
+      h('div', { class: 'title' },
+        h('span', {}, `${gameInfo(S.game).title} · ${online.length} en ligne`),
+        h('h1', {}, phaseTitle()),
+      ),
+      h('div', { class: 'code-pill' },
+        h('strong', {}, S.code),
+        h('button', { class: 'btn small', onclick: copyInvite }, 'Inviter'),
+      ),
+    );
+  }
+
+  function renderRoom() {
+    if (!S) return;
+    const me = S.players.find(p => p.id === S.you);
+    const isHost = S.hostId === S.you;
+
+    $topRight.replaceChildren(h('button', { class: 'btn ghost small', onclick: leave }, 'Quitter'));
+    const head = buildHead();
+    const banner = h('div', { class: 'banner', hidden: !connBanner }, connBanner || '');
+
+    // Salle d'audience : mise à jour sur place pour ne pas perdre le message en cours d'écriture
+    if (S.game === 'tribunal' && S.phase === 'trial') {
+      const key = `${S.code}:${S.round}`;
+      if (trialView && trialView.key === key && shell && document.contains(trialView.el)) {
+        shell.head.replaceWith(head); shell.banner.replaceWith(banner);
+        shell = { head, banner };
+        trialView.update();
+        return;
+      }
+      trialView = buildTrial(key);
+    } else trialView = null;
+    if (!(S.game === 'tribunal' && S.phase === 'accuse')) accuseEl = null;
+
+    let body;
+    if (S.phase === 'lobby') body = renderLobby(isHost);
+    else if (S.game === 'tribunal') {
+      if (S.phase === 'accuse') body = renderAccuse(isHost);
+      else if (S.phase === 'trial') { body = trialView.el; }
+      else body = renderVerdict(isHost);
+    }
+    else if (S.phase === 'question') body = renderQuestion(isHost);
+    else body = renderReveal(isHost);
+
+    // garde le focus si quelqu'un est en train d'écrire
+    const active = document.activeElement;
+    const keepers = [lobbyEl, accuseEl].filter(Boolean);
+    const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
+
+    $app.replaceChildren(h('div', { class: 'room' },
+      banner,
+      head,
+      body,
+      !me ? h('p', { class: 'hint' }, 'Tu as été retiré du salon.') : null,
+    ));
+    shell = { head, banner };
+    if (trialView) trialView.update(true);
+
+    if (keep && document.contains(keep.el)) {
+      keep.el.focus({ preventScroll: true });
+      try { if (keep.s != null) keep.el.setSelectionRange(keep.s, keep.e); } catch {}
+    }
+  }
+
+  function playerChip(p, { showVote = false } = {}) {
+    const cls = ['player', p.id === S.you && 'me', !p.connected && 'off', showVote && p.hasVoted && 'voted'].filter(Boolean).join(' ');
+    return h('li', { class: cls },
+      avatar(p),
+      h('span', {}, p.name),
+      p.id === S.you ? h('span', { class: 'badge' }, '(toi)') : null,
+      p.isHost ? h('span', { class: 'badge', title: 'Hôte' }, '👑') : null,
+      showVote && p.hasVoted ? h('span', { class: 'check', 'aria-label': 'a voté' }, '✓') : null,
+    );
+  }
+
+  function playersCard(showVote) {
+    const online = S.players.filter(p => p.connected);
+    return h('div', { class: 'card' },
+      h('div', { class: 'players-head' },
+        h('h3', {}, 'Joueurs'),
+        h('span', {}, showVote ? `${online.filter(p => p.hasVoted).length}/${online.length} ont voté` : `${S.players.length}/20`),
+      ),
+      h('ul', { class: 'players' }, S.players.map(p => playerChip(p, { showVote }))),
+    );
+  }
+
+  // --- salle d'attente ---
+  function parseCustom(text) {
+    return text.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.match(/^(.*?)\s*(?:\||\/|\bou\b|\bOU\b)\s*(.*)$/);
+      if (!m) return null;
+      const a = m[1].replace(/^tu préfères\s*/i, '').replace(/\?$/, '').trim();
+      const b = m[2].replace(/\?$/, '').trim();
+      return a && b ? { a, b } : null;
+    }).filter(Boolean);
+  }
+
+  function hostSettings() {
+    if (lobbyEl) {
+      // met à jour les infos sans toucher au textarea en cours d'édition
+      lobbyEl.querySelector('[data-base]').checked = S.useBase;
+      lobbyEl.querySelector('[data-count]').textContent = `${S.customCount} question${S.customCount > 1 ? 's' : ''} perso enregistrée${S.customCount > 1 ? 's' : ''}`;
+      return lobbyEl;
+    }
+    const base = h('input', { type: 'checkbox', 'data-base': true, checked: S.useBase,
+      onchange: e => act('settings', { useBase: e.target.checked }) });
+    const ta = h('textarea', { class: 'input', placeholder: 'Une question par ligne, les deux options séparées par « | »\nEx : Manger ton chat | Manger ton voisin',
+      oninput: e => (customDraft = e.target.value) });
+    if (customDraft) ta.value = customDraft;
+    const count = h('p', { class: 'hint', 'data-count': true });
+    const save = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+      const list = parseCustom(ta.value);
+      await act('settings', { custom: list });
+      toast(list.length ? `${list.length} question(s) ajoutée(s)` : 'Questions perso vidées');
+    } }, 'Enregistrer mes questions');
+    lobbyEl = h('div', { class: 'card settings' },
+      h('h3', {}, 'Réglages de la partie'),
+      h('label', { class: 'toggle' }, base, `Paquet « Humour noir » (${S.baseCount} questions)`),
+      h('details', { class: 'custom' },
+        h('summary', {}, '+ Ajouter vos propres questions'),
+        h('div', { class: 'stack' }, ta, h('div', { class: 'bar-actions', style: 'justify-content:space-between;align-items:center' }, count, save)),
+      ),
+    );
+    return hostSettings();
+  }
+
+  function gameSwitcher() {
+    return h('div', { class: 'card stack' },
+      h('h3', {}, 'Jeu'),
+      h('div', { class: 'segmented', role: 'radiogroup' }, GAMES.filter(g => g.id).map(g =>
+        h('button', { class: 'seg' + (S.game === g.id ? ' on' : ''), role: 'radio', 'aria-checked': S.game === g.id ? 'true' : 'false',
+          onclick: () => { if (S.game !== g.id) act('settings', { game: g.id }); } }, h('span', { 'aria-hidden': 'true' }, g.art), ' ', g.title))),
+    );
+  }
+
+  function tribunalSettings() {
+    const opts = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']];
+    return h('div', { class: 'card stack' },
+      h('h3', {}, 'Durée de chaque procès'),
+      h('div', { class: 'segmented' }, opts.map(([sec, label]) =>
+        h('button', { class: 'seg' + (S.trialSeconds === sec ? ' on' : ''), onclick: () => act('settings', { trialSeconds: sec }) }, label))),
+      h('p', { class: 'hint' }, 'L\'hôte peut aussi clore les débats plus tôt.'),
+    );
+  }
+
+  function tribunalRules() {
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Acte d\'accusation. '), 'Un joueur est tiré au sort. Les autres écrivent en secret de quoi il est accusé ; une accusation est choisie au hasard.'),
+        h('li', {}, h('b', {}, 'Audience. '), 'L\'accusé se défend dans le chat. Le jury peut l\'interroger, l\'enfoncer… et voter à tout moment.'),
+        h('li', {}, h('b', {}, 'Verdict. '), 'À la fin du temps, les votes sont révélés : coupable ou innocent. En cas d\'égalité, le doute profite à l\'accusé.'),
+      ),
+    );
+  }
+
+  function renderLobby(isHost) {
+    const online = S.players.filter(p => p.connected).length;
+    const host = S.players.find(p => p.isHost);
+    const trib = S.game === 'tribunal';
+    const canStart = trib ? online >= 2 : (S.useBase || S.customCount);
+    let label;
+    if (trib) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Ouvrir la première audience · ${online} joueurs`;
+    else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
+    if (trib) lobbyEl = null;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card invite' },
+        h('span', { class: 'label' }, 'Code du salon'),
+        h('div', { class: 'big-code' }, S.code),
+        h('div', { class: 'link' }, inviteUrl(S.code)),
+        isLocal && !publicUrl && location.hostname === 'localhost'
+          ? h('p', { class: 'banner' }, 'Lien public en préparation… (ça peut prendre 1 à 2 min la 1ʳᵉ fois). Le lien à partager se mettra à jour tout seul.')
+          : null,
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn', onclick: copyInvite }, '🔗  Partager le lien'),
+          h('button', { class: 'btn ghost', onclick: async () => {
+            try { await navigator.clipboard.writeText(S.code); toast('Code copié !'); } catch { toast(S.code); }
+          } }, 'Copier le code'),
+        ),
+      ),
+      playersCard(false),
+      isHost ? gameSwitcher() : null,
+      trib ? tribunalRules() : null,
+      isHost ? (trib ? tribunalSettings() : hostSettings()) : null,
+      trib && Object.keys(S.record || {}).length ? recordCard() : null,
+      isHost
+        ? h('div', { class: 'stack' },
+            h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
+            online < 2 ? h('p', { class: 'hint', style: 'text-align:center' }, 'Envoie le lien à tes potes, ils apparaîtront ici en direct.') : null,
+          )
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, `En attente que ${host ? host.name : 'l\'hôte'} lance « ${gameInfo(S.game).title} »`)),
+    );
+  }
+
+  // --- question ---
+  function renderQuestion(isHost) {
+    lobbyEl = null;
+    const q = S.question;
+    const online = S.players.filter(p => p.connected);
+    const voted = online.filter(p => p.hasVoted).length;
+    const choice = (key, label) => h('button', {
+      class: `choice ${key}${S.myVote === key ? ' selected' : ''}`,
+      'aria-pressed': S.myVote === key ? 'true' : 'false',
+      onclick: () => { if (S.myVote !== key) { S.myVote = key; renderRoom(); act('vote', { choice: key }); } },
+    }, h('span', { class: 'letter' }, key === 'a' ? 'Option A' : 'Option B'), h('span', {}, label));
+
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' },
+        h('h2', { class: 'q-title' }, 'Tu préfères…'),
+        h('div', { class: `choices${S.myVote ? ' has-vote' : ''}` }, choice('a', q.a), h('span', { class: 'or' }, 'OU'), choice('b', q.b)),
+        h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': voted, 'aria-valuemax': online.length },
+          h('div', { style: `width:${online.length ? (voted / online.length) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, S.myVote
+          ? `Vote enregistré (tu peux encore changer d'avis). En attente des autres : ${voted}/${online.length}`
+          : `Fais ton choix — ${voted}/${online.length} ont déjà voté`),
+      ),
+      playersCard(true),
+      isHost && voted < online.length ? h('div', { class: 'bar-actions' },
+        h('button', { class: 'btn ghost small', onclick: () => act('reveal') }, 'Révéler sans attendre les retardataires')) : null,
+    );
+  }
+
+  // --- résultats ---
+  function renderReveal(isHost) {
+    lobbyEl = null;
+    const q = S.question;
+    const { a, b } = S.totals;
+    const total = a + b;
+    const pct = n => (total ? Math.round((n / total) * 100) : 0);
+    const winner = a === b ? null : a > b ? 'a' : 'b';
+    const abstained = S.players.filter(p => !p.vote);
+
+    const resultCard = (key, label, n) => {
+      const voters = S.players.filter(p => p.vote === key);
+      const fill = h('div', { class: 'fill' });
+      requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.height = pct(n) + '%')));
+      return h('div', { class: `result ${key}${winner === key ? ' win' : ''}` },
+        fill,
+        winner === key ? h('span', { class: 'crown' }, 'Majorité') : null,
+        h('div', { class: 'opt' }, label),
+        h('div', { class: 'pct' }, pct(n) + '%'),
+        h('div', { class: 'count' }, `${n} vote${n > 1 ? 's' : ''}`),
+        h('ul', { class: 'players voters' }, voters.length ? voters.map(p => playerChip(p)) : h('li', { class: 'hint' }, 'Personne. Courageux.')),
+      );
+    };
+
+    let verdict;
+    if (!total) verdict = 'Personne n\'a voté…';
+    else if (!winner) verdict = 'Égalité parfaite. Vous êtes tous aussi tordus.';
+    else if (pct(winner === 'a' ? a : b) === 100) verdict = 'Unanimité. Inquiétant.';
+    else verdict = `${pct(winner === 'a' ? a : b)}% ont choisi « ${winner === 'a' ? q.a : q.b} »`;
+
+    return h('div', { class: 'room' },
+      h('h2', { class: 'q-title', style: 'font-size:clamp(22px,4vw,34px)' }, `Tu préfères ${lc(q.a)} ou ${lc(q.b)} ?`),
+      h('div', { class: 'results' }, resultCard('a', q.a, a), resultCard('b', q.b, b)),
+      h('p', { class: 'verdict' }, verdict),
+      abstained.length ? h('p', { class: 'abstain' }, `Pas de vote : ${abstained.map(p => p.name).join(', ')}`) : null,
+      isHost
+        ? h('div', { class: 'bar-actions' },
+            h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Question suivante →'),
+            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour à la salle d\'attente'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va lancer la question suivante')),
+    );
+  }
+
+  // ================== LE TRIBUNAL ==================
+  const byId = id => S.players.find(p => p.id === id);
+  const nameOf = id => (byId(id) || { name: 'Un fantôme' }).name;
+  let clockOffset = 0; // serveur - client
+
+  function accusedBlock(big = true) {
+    const p = byId(S.trial.accusedId) || { id: S.trial.accusedId || 'x', name: 'Accusé·e disparu·e' };
+    return h('div', { class: 'accused' + (big ? ' big' : '') },
+      h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
+      h('div', {},
+        h('span', { class: 'label' }, 'Le peuple contre'),
+        h('div', { class: 'accused-name' }, p.name, p.id === S.you ? ' (toi)' : ''),
+      ),
+    );
+  }
+
+  // --- 1. acte d'accusation ---
+  function renderAccuse(isHost) {
+    lobbyEl = null;
+    const t = S.trial;
+    const amAccused = S.you === t.accusedId;
+    const accusedName = nameOf(t.accusedId);
+    const progress = h('div', { class: 'progress' }, h('div', { style: `width:${t.jurorsCount ? (t.submittedCount / t.jurorsCount) * 100 : 0}%` }));
+    const status = h('p', { class: 'vote-status' }, `${t.submittedCount}/${t.jurorsCount} accusations déposées`);
+
+    let main;
+    if (amAccused) {
+      main = h('div', { class: 'card stack center-text' },
+        accusedBlock(),
+        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,40px)' }, 'Tu passes au banc des accusés.'),
+        h('p', { class: 'hint' }, 'Le jury est en train de rédiger ton acte d\'accusation. Prépare ta défense…'),
+        progress, status,
+      );
+    } else {
+      if (!accuseEl) {
+        const ta = h('textarea', { class: 'input', maxlength: 220, rows: 3, placeholder: 'ex : avoir vendu sa grand-mère sur Leboncoin' });
+        const err = h('p', { class: 'error' });
+        const send = h('button', { class: 'btn accent', type: 'submit' }, 'Déposer l\'accusation');
+        accuseEl = h('form', { class: 'stack', onsubmit: async e => {
+          e.preventDefault(); err.textContent = '';
+          const text = ta.value.trim();
+          if (text.length < 3) { err.textContent = 'Écris une vraie accusation.'; return; }
+          send.disabled = true;
+          try { await api(`/rooms/${ctx.code}/accuse`, { token: ctx.token, text }); toast('Accusation déposée'); }
+          catch (e2) { err.textContent = e2.message; }
+          send.disabled = false;
+        } },
+          h('label', { class: 'field' },
+            h('span', { class: 'label' }, `${accusedName} est accusé·e de…`), ta),
+          err, send,
+        );
+        accuseEl._ta = ta; accuseEl._send = send;
+      }
+      if (S.mySubmission && document.activeElement !== accuseEl._ta && !accuseEl._ta.value) accuseEl._ta.value = S.mySubmission;
+      accuseEl._send.textContent = S.mySubmission ? 'Modifier mon accusation' : 'Déposer l\'accusation';
+      main = h('div', { class: 'card stack' },
+        accusedBlock(),
+        h('h2', { class: 'q-title', style: 'font-size:clamp(24px,4.5vw,38px);text-align:left' }, `De quoi accuses-tu ${accusedName} ?`),
+        h('p', { class: 'hint' }, 'Une des accusations sera tirée au sort. Son auteur restera secret jusqu\'au verdict.'),
+        accuseEl,
+        S.mySubmission ? h('p', { class: 'ok-note' }, '✓ Ton accusation est déposée. Tu peux encore la modifier.') : null,
+        progress, status,
+      );
+    }
+    return h('div', { class: 'room' },
+      main,
+      playersCard(true),
+      isHost ? h('div', { class: 'bar-actions' },
+        h('button', { class: 'btn ghost small', onclick: () => act('close') },
+          t.submittedCount ? 'Ouvrir l\'audience sans attendre' : 'Tirer une accusation au hasard')) : null,
+    );
+  }
+
+  // --- 2. audience (mise à jour sur place) ---
+  function buildTrial(key) {
+    const t0 = S.trial;
+    const amAccused = S.you === t0.accusedId;
+    const timer = h('span', { class: 'timer' }, '—');
+    const caseCard = h('div', { class: 'card case' },
+      h('div', { class: 'case-top' }, h('span', { class: 'label' }, `Affaire n° ${S.round}`), timer),
+      accusedBlock(),
+      h('p', { class: 'charge-intro' }, 'est accusé·e de :'),
+      h('blockquote', { class: 'charge' }, '« ', t0.accusation, ' »'),
+    );
+
+    // vote du jury
+    const btnG = h('button', { class: 'jury-btn guilty', onclick: () => vote('guilty') }, h('span', {}, '🔨'), 'Coupable');
+    const btnI = h('button', { class: 'jury-btn innocent', onclick: () => vote('innocent') }, h('span', {}, '🕊'), 'Innocent');
+    const juryInfo = h('p', { class: 'vote-status' });
+    const hostSlot = h('div', { class: 'bar-actions' });
+    function vote(c) { if (S.myVote === c) return; S.myVote = c; paintVote(); act('jury', { choice: c }); }
+    function paintVote() {
+      btnG.classList.toggle('on', S.myVote === 'guilty'); btnI.classList.toggle('on', S.myVote === 'innocent');
+      btnG.parentElement && btnG.parentElement.classList.toggle('has-vote', !!S.myVote);
+    }
+    const juryCard = amAccused
+      ? h('div', { class: 'card stack center-text' },
+          h('h3', {}, 'Défends-toi !'),
+          h('p', { class: 'hint' }, 'Le jury peut voter à tout moment et changer d\'avis. Les votes restent secrets jusqu\'au verdict.'),
+          juryInfo)
+      : h('div', { class: 'card stack' },
+          h('h3', {}, 'Ton vote (secret)'),
+          h('div', { class: 'jury' }, btnG, btnI),
+          juryInfo);
+
+    // chat
+    const list = h('div', { class: 'chat-list', role: 'log', 'aria-live': 'polite' });
+    const input = h('input', { class: 'input', maxlength: 300, autocomplete: 'off', enterkeyhint: 'send',
+      placeholder: amAccused ? 'Plaide ta cause…' : 'Interroge l\'accusé·e, charge-le…' });
+    const form = h('form', { class: 'chat-form', onsubmit: e => {
+      e.preventDefault();
+      const text = input.value.trim(); if (!text) return;
+      input.value = ''; stick = true;
+      act('chat', { text });
+    } }, input, h('button', { class: 'btn accent small', type: 'submit', 'aria-label': 'Envoyer' }, 'Envoyer'));
+    const chatCard = h('div', { class: 'card chat' },
+      h('div', { class: 'chat-head' }, h('h3', {}, 'Audience'), h('span', { class: 'hint' }, amAccused ? 'Tes messages apparaissent en doré' : 'L\'accusé·e parle en doré')),
+      list, form);
+
+    let lastId = 0, stick = true;
+    list.addEventListener('scroll', () => { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60; });
+
+    function msgNode(m) {
+      if (!m.pid) return h('div', { class: 'msg system' }, m.text);
+      const p = byId(m.pid) || { id: m.pid, name: '???' };
+      const accused = m.pid === S.trial.accusedId;
+      return h('div', { class: 'msg' + (accused ? ' defense' : '') + (m.pid === S.you ? ' mine' : '') },
+        h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
+        h('div', { class: 'bubble' },
+          h('span', { class: 'who' }, p.name, accused ? ' · défense' : ''),
+          h('span', { class: 'txt' }, m.text)),
+      );
+    }
+
+    const el = h('div', { class: 'room' },
+      h('div', { class: 'trial-grid' },
+        h('div', { class: 'trial-side' }, caseCard, juryCard, hostSlot),
+        chatCard,
+      ),
+    );
+
+    function tick() {
+      const left = Math.max(0, Math.ceil((S.trial.endsAt - (Date.now() + clockOffset)) / 1000));
+      timer.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      timer.classList.toggle('urgent', left <= 15);
+    }
+
+    function update(firstMount) {
+      const t = S.trial;
+      // chat incrémental
+      const fresh = t.chat.filter(m => m.id > lastId);
+      if (fresh.length) {
+        const atBottom = stick;
+        fresh.forEach(m => list.append(msgNode(m)));
+        lastId = fresh[fresh.length - 1].id;
+        while (list.children.length > 200) list.firstChild.remove();
+        if (atBottom || firstMount) list.scrollTop = list.scrollHeight;
+      }
+      juryInfo.textContent = `${t.votesCount}/${t.jurorsCount} juré${t.jurorsCount > 1 ? 's ont' : ' a'} voté`;
+      paintVote();
+      hostSlot.replaceChildren(S.hostId === S.you
+        ? h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Clore les débats et rendre le verdict')
+        : '');
+      tick();
+    }
+    return { key, el, update, tick };
+  }
+  setInterval(() => { if (trialView && S && S.phase === 'trial') trialView.tick(); }, 250);
+  // Garde le serveur éveillé sur les hébergeurs gratuits (veille après 15 min sans requête)
+  setInterval(() => { if (live) fetch('/api/config').catch(() => {}); }, 4 * 60 * 1000);
+
+  // --- 3. verdict ---
+  function recordCard() {
+    const rows = Object.entries(S.record || {})
+      .map(([id, r]) => ({ id, ...r, p: byId(id) }))
+      .filter(r => r.p)
+      .sort((x, y) => y.guilty - x.guilty || x.acquitted - y.acquitted);
+    if (!rows.length) return null;
+    return h('div', { class: 'card' },
+      h('div', { class: 'players-head' }, h('h3', {}, 'Casier judiciaire'), h('span', {}, 'condamnations · acquittements')),
+      h('ul', { class: 'record' }, rows.map((r, i) => h('li', {},
+        h('span', { class: 'rank' }, i === 0 && r.guilty ? '🏴‍☠️' : String(i + 1)),
+        avatar(r.p), h('span', { class: 'rname' }, r.p.name),
+        h('span', { class: 'rg' }, `${r.guilty} ✗`), h('span', { class: 'ra' }, `${r.acquitted} ✓`)))),
+    );
+  }
+
+  function renderVerdict(isHost) {
+    lobbyEl = null;
+    const t = S.trial;
+    const { guilty, innocent, isGuilty } = t.result;
+    const accusedName = nameOf(t.accusedId);
+    const jurors = S.players.filter(p => p.id !== t.accusedId);
+    const column = (key, title) => {
+      const ps = jurors.filter(p => p.vote === key);
+      return h('div', { class: `jury-col ${key}` },
+        h('div', { class: 'jc-head' }, h('span', {}, title), h('b', {}, String(ps.length))),
+        h('ul', { class: 'players voters' }, ps.length ? ps.map(p => playerChip(p)) : h('li', { class: 'hint' }, 'Personne')),
+      );
+    };
+    let sub;
+    if (!guilty && !innocent) sub = 'Aucun juré n\'a voté. Relaxé·e faute de preuves.';
+    else if (guilty === innocent) sub = 'Égalité : le doute profite à l\'accusé·e.';
+    else if (isGuilty && !innocent) sub = 'À l\'unanimité. Aucune pitié.';
+    else if (!isGuilty && !guilty) sub = 'Acquitté·e à l\'unanimité. Le jury est clément.';
+    else sub = `${isGuilty ? guilty : innocent} voix contre ${isGuilty ? innocent : guilty}.`;
+
+    const others = (t.allAccusations || []).filter(a => a.pid !== t.authorId);
+    return h('div', { class: 'room' },
+      h('div', { class: 'card verdict-card ' + (isGuilty ? 'guilty' : 'innocent') },
+        h('span', { class: 'label' }, `Affaire n° ${S.round} · ${accusedName}`),
+        h('blockquote', { class: 'charge small' }, '« ', t.accusation, ' »'),
+        h('div', { class: 'stamp' }, isGuilty ? 'Coupable' : 'Innocent·e'),
+        h('p', { class: 'verdict-sub' }, sub),
+        h('p', { class: 'hint' }, t.authorId ? `Acte d'accusation rédigé par ${nameOf(t.authorId)}.` : 'Acte d\'accusation tiré au hasard par le greffe.'),
+      ),
+      h('div', { class: 'jury-cols' }, column('guilty', '🔨 Coupable'), column('innocent', '🕊 Innocent')),
+      others.length ? h('div', { class: 'card stack' },
+        h('h3', {}, 'Les autres chefs d\'accusation proposés'),
+        h('ul', { class: 'other-charges' }, others.map(a => h('li', {}, h('span', { class: 'txt' }, '« ' + a.text + ' »'), h('span', { class: 'by' }, '— ' + nameOf(a.pid))))),
+      ) : null,
+      recordCard(),
+      isHost
+        ? h('div', { class: 'bar-actions' },
+            h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Affaire suivante →'),
+            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour à la salle d\'attente'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va appeler l\'affaire suivante')),
+    );
+  }
+
+  route();
+})();
