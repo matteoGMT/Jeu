@@ -2,6 +2,7 @@
 
 Jeux disponibles, en multijoueur temps réel (salons privés, pseudo sans compte) :
 - **Tu préfères ?** — votes cachés puis révélés.
+- **Qui de nous ?** — chacun écrit ses propositions, tout le monde désigne un joueur ; ceux qui votent avec la majorité gagnent 1 point.
 - **Le Tribunal** — un joueur est accusé d'un crime inventé par les autres, se défend dans le chat, le jury vote coupable / innocent.
 
 L'hôte peut changer de jeu depuis la salle d'attente sans recréer de salon.
@@ -61,6 +62,7 @@ Le catalogue est en haut de `public/app.js` (`GAMES`). Le serveur gère déjà s
 server.js       serveur HTTP + temps réel (Server-Sent Events), salons en mémoire
 questions.js    paquet de questions « Humour noir »
 accusations.js  accusations de secours du Tribunal
+propositions.js propositions surprises de « Qui de nous ? »
 lancer.js + LANCER LE JEU.bat   lanceur double-clic (jeu + lien public)
 public/         index.html, style.css, app.js (interface)
 ```

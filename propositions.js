@@ -1,0 +1,36 @@
+// « Qui de nous… » — propositions surprises ajoutées à celles des joueurs (option de l'hôte).
+// Chaque phrase complète « Qui de nous… ? »
+const PROPOSITIONS = [
+  'finira en prison',
+  'vendrait sa mère pour un iPhone',
+  'survivrait le moins longtemps à une apocalypse zombie',
+  'cache un corps quelque part',
+  'mourra de la façon la plus stupide',
+  'a déjà pleuré devant un dessin animé cette année',
+  'deviendrait dictateur s\'il en avait l\'occasion',
+  'serait le premier mangé lors d\'un crash dans les Andes',
+  'a l\'historique de recherche le plus inquiétant',
+  'finira seul avec 14 chats',
+  'trahirait le groupe pour 500 €',
+  'rirait à un enterrement',
+  'se ferait arnaquer par un prince nigérian',
+  'a déjà menti à la police',
+  'serait le pire parent',
+  'ferait fortune dans une secte',
+  'tomberait amoureux de son psy',
+  'serait le premier à craquer sous la torture',
+  'a des photos qu\'il ne faut surtout pas retrouver',
+  'finira sur un plateau de télé-réalité',
+  'pourrait tuer quelqu\'un et dormir tranquille après',
+  'se perdrait dans son propre quartier',
+  'ghosterait sa propre famille',
+  'serait le plus mauvais otage',
+  'a déjà volé dans un magasin',
+  'oublierait son enfant sur une aire d\'autoroute',
+  'serait banni à vie de Disneyland',
+  'vendrait les organes de ses potes',
+  'ferait le pire témoin dans un procès',
+  'finira ruiné à cause des paris sportifs',
+];
+
+module.exports = { PROPOSITIONS };

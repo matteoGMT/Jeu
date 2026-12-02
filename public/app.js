@@ -10,7 +10,10 @@
     { id: 'tribunal', title: 'Le Tribunal', tag: 'Nouveau', art: '⚖', eyebrow: 'Procès entre potes',
       desc: 'Un pote est accusé d\'un crime inventé par les autres. Il se défend en direct, le jury tranche : coupable ou innocent ?',
       long: 'À chaque affaire, un joueur passe au banc des accusés. Les autres rédigent l\'acte d\'accusation, l\'accusé se défend dans le chat de l\'audience, et le jury vote en secret.' },
-    { id: null, title: 'Qui de nous ?', tag: 'Bientôt', art: '?!', desc: 'Désignez le pote le plus susceptible de… finir en garde à vue.' },
+    { id: 'qui-de-nous', title: 'Qui de nous ?', tag: 'Nouveau', art: '?!', eyebrow: 'Votes entre potes',
+      desc: 'Chacun écrit ses « Qui de nous… », puis tout le monde désigne un pote. Vote avec la majorité pour marquer des points.',
+      long: 'Chacun écrit en secret ses propositions (« …finira en prison »). Ensuite, elles tombent une par une : tout le monde désigne un joueur. Ceux qui votent avec la majorité gagnent 1 point.' },
+    { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
 
@@ -83,7 +86,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (parts[0] === 'tu-preferes' || parts[0] === 'tribunal') return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'tribunal', 'qui-de-nous'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -302,6 +305,11 @@
   function phaseTitle() {
     if (S.phase === 'lobby') return 'Ton groupe';
     if (S.game === 'tribunal') return `Affaire n° ${S.round}`;
+    if (S.game === 'qui-de-nous') {
+      if (S.phase === 'prompts') return 'Propositions';
+      if (S.phase === 'qfinal') return 'Classement final';
+      return `Question ${S.round}/${S.qdn ? S.qdn.total : '?'}`;
+    }
     return `Question ${S.round}`;
   }
 
@@ -362,6 +370,7 @@
       trialView = buildTrial(key);
     } else trialView = null;
     if (!(S.game === 'tribunal' && S.phase === 'accuse')) accuseEl = null;
+    if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
 
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
@@ -370,12 +379,18 @@
       else if (S.phase === 'trial') { body = trialView.el; }
       else body = renderVerdict(isHost);
     }
+    else if (S.game === 'qui-de-nous') {
+      if (S.phase === 'prompts') body = renderPrompts(isHost);
+      else if (S.phase === 'qvote') body = renderQVote(isHost);
+      else if (S.phase === 'qresult') body = renderQResult(isHost);
+      else body = renderQFinal(isHost);
+    }
     else if (S.phase === 'question') body = renderQuestion(isHost);
     else body = renderReveal(isHost);
 
     // garde le focus si quelqu'un est en train d'écrire
     const active = document.activeElement;
-    const keepers = [lobbyEl, accuseEl].filter(Boolean);
+    const keepers = [lobbyEl, accuseEl, promptEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -492,11 +507,13 @@
     const online = S.players.filter(p => p.connected).length;
     const host = S.players.find(p => p.isHost);
     const trib = S.game === 'tribunal';
-    const canStart = trib ? online >= 2 : (S.useBase || S.customCount);
+    const qdn = S.game === 'qui-de-nous';
+    const canStart = trib || qdn ? online >= 2 : (S.useBase || S.customCount);
     let label;
     if (trib) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Ouvrir la première audience · ${online} joueurs`;
+    else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (trib) lobbyEl = null;
+    if (trib || qdn) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -515,7 +532,8 @@
       playersCard(false),
       gameSwitcher(isHost),
       trib ? tribunalRules() : null,
-      isHost ? (trib ? tribunalSettings() : hostSettings()) : null,
+      qdn ? qdnRules() : null,
+      isHost ? (trib ? tribunalSettings() : qdn ? qdnSettings() : hostSettings()) : null,
       trib && Object.keys(S.record || {}).length ? recordCard() : null,
       isHost
         ? h('div', { class: 'stack' },
@@ -824,6 +842,167 @@
             h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Affaire suivante →'),
             h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour à la salle d\'attente'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va appeler l\'affaire suivante')),
+    );
+  }
+
+  // ================== QUI DE NOUS ? ==================
+  let promptEl = null;
+  const qName = id => (S.players.find(p => p.id === id) || { name: '???' }).name;
+
+  function qdnRules() {
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Propositions. '), 'Chacun écrit en secret ses « Qui de nous… » (ex : « …finira en prison »), puis se déclare prêt.'),
+        h('li', {}, h('b', {}, 'Votes. '), 'Les propositions tombent une par une. Chacun désigne un joueur du groupe (même soi-même). Les votes restent cachés jusqu\'au dernier.'),
+        h('li', {}, h('b', {}, 'Points. '), 'Ceux qui ont voté pour la personne la plus désignée gagnent 1 point. Classement à la fin !'),
+      ),
+    );
+  }
+  function qdnSettings() {
+    return h('div', { class: 'card stack' },
+      h('h3', {}, 'Réglages'),
+      h('label', { class: 'toggle' },
+        h('input', { type: 'checkbox', checked: S.qBase, onchange: e => act('settings', { qBase: e.target.checked }) }),
+        'Ajouter 5 propositions surprises (humour noir)'),
+    );
+  }
+
+  function scoreList(scores, highlight = []) {
+    const rows = S.players.map(p => ({ p, pts: scores[p.id] || 0 })).sort((a, b) => b.pts - a.pts);
+    let rank = 0, prev = null;
+    return h('ul', { class: 'record' }, rows.map((r, i) => {
+      if (r.pts !== prev) { rank = i + 1; prev = r.pts; }
+      const medal = r.pts > 0 ? ({ 1: '🥇', 2: '🥈', 3: '🥉' }[rank] || String(rank)) : String(rank);
+      return h('li', { class: highlight.includes(r.p.id) ? 'gain' : '' },
+        h('span', { class: 'rank' }, medal), avatar(r.p), h('span', { class: 'rname' }, r.p.name, r.p.id === S.you ? ' (toi)' : ''),
+        highlight.includes(r.p.id) ? h('span', { class: 'plus' }, '+1') : h('span', {}),
+        h('span', { class: 'pts' }, `${r.pts} pt${r.pts > 1 ? 's' : ''}`));
+    }));
+  }
+
+  // --- 1. propositions ---
+  function renderPrompts(isHost) {
+    lobbyEl = null;
+    const q = S.qdn;
+    const mine = S.myProps || [];
+    const amReady = q.readyIds.includes(S.you);
+    const online = S.players.filter(p => p.connected);
+    const readyCount = online.filter(p => q.readyIds.includes(p.id)).length;
+    if (!promptEl) {
+      const input = h('input', { class: 'input', maxlength: 140, autocomplete: 'off', enterkeyhint: 'done', placeholder: '…finira en prison' });
+      const err = h('p', { class: 'error' });
+      promptEl = h('form', { class: 'stack', onsubmit: async e => {
+        e.preventDefault(); err.textContent = '';
+        const text = input.value.trim(); if (!text) return;
+        try { await api(`/rooms/${ctx.code}/prop-add`, { token: ctx.token, text }); input.value = ''; input.focus(); }
+        catch (e2) { err.textContent = e2.message; }
+      } },
+        h('label', { class: 'field' }, h('span', { class: 'label' }, 'Qui de nous…'),
+          h('div', { class: 'chat-form' }, input, h('button', { class: 'btn accent small', type: 'submit' }, 'Ajouter'))),
+        err);
+    }
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' },
+        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,42px);text-align:left' }, 'Écris tes « Qui de nous… »'),
+        h('p', { class: 'hint' }, 'Tes propositions restent secrètes jusqu\'à leur tirage. Ajoutes-en autant que tu veux, puis clique sur « Je suis prêt ».'),
+        promptEl,
+        mine.length ? h('ul', { class: 'my-props' }, mine.map(x => h('li', {},
+          h('span', {}, 'Qui de nous ', h('b', {}, x.text), ' ?'),
+          h('button', { class: 'del', 'aria-label': 'Supprimer', onclick: () => act('prop-del', { id: x.id }) }, '✕')))) : null,
+        h('div', { class: 'prop-count' }, h('b', {}, String(q.propCount)), ` proposition${q.propCount > 1 ? 's' : ''} au total`, q.surprises ? ' + 5 surprises' : ''),
+        h('button', { class: 'btn block ' + (amReady ? 'ghost' : 'accent'), onclick: () => act('ready', { ready: !amReady }) },
+          amReady ? '✓ Prêt — cliquer pour modifier encore' : 'Je suis prêt'),
+        h('p', { class: 'vote-status' }, `${readyCount}/${online.length} prêts`),
+      ),
+      playersCard(true),
+      isHost ? h('div', { class: 'bar-actions' },
+        h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Lancer les votes sans attendre')) : null,
+    );
+  }
+
+  // --- 2. vote ---
+  function renderQVote(isHost) {
+    lobbyEl = null;
+    const q = S.qdn;
+    const online = S.players.filter(p => p.connected);
+    const voted = online.filter(p => p.hasVoted).length;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' },
+        h('h2', { class: 'q-title qdn-q' }, 'Qui de nous ', h('em', {}, q.current.text), ' ?'),
+        h('div', { class: 'target-grid' + (S.myVote ? ' has-vote' : '') }, S.players.filter(p => p.connected || S.myVote === p.id).map(p =>
+          h('button', { class: 'target' + (S.myVote === p.id ? ' on' : ''), 'aria-pressed': S.myVote === p.id ? 'true' : 'false',
+            onclick: () => { if (S.myVote !== p.id) { S.myVote = p.id; renderRoom(); act('qvote', { target: p.id }); } } },
+            h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
+            h('span', {}, p.name, p.id === S.you ? ' (toi)' : '')))),
+        h('div', { class: 'progress' }, h('div', { style: `width:${online.length ? (voted / online.length) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, S.myVote ? `Vote enregistré (modifiable). ${voted}/${online.length} ont voté` : `${voted}/${online.length} ont voté`),
+      ),
+      playersCard(true),
+      isHost && voted < online.length ? h('div', { class: 'bar-actions' },
+        h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Révéler sans attendre les retardataires')) : null,
+    );
+  }
+
+  // --- 3. résultat ---
+  function renderQResult(isHost) {
+    lobbyEl = null;
+    const q = S.qdn;
+    const { counts, winners, gained, max } = q.result;
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const rows = S.players.map(p => ({ p, n: counts[p.id] || 0, voters: S.players.filter(v => v.vote === p.id) }))
+      .filter(r => r.n > 0).sort((a, b) => b.n - a.n);
+    let headline;
+    if (!winners.length) headline = 'Personne n\'a voté…';
+    else if (winners.length === 1) headline = `C'est ${qName(winners[0])} !`;
+    else headline = `Égalité : ${winners.map(qName).join(' et ')}`;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text qdn-result' },
+        h('p', { class: 'hint' }, 'Qui de nous ', q.current.text, ' ?'),
+        winners.length === 1 ? h('span', { class: 'avatar winner-av', style: `background:${colorFor(winners[0])}` }, qName(winners[0])[0].toUpperCase()) : null,
+        h('div', { class: 'verdict' }, headline),
+        max ? h('p', { class: 'hint' }, `${max} vote${max > 1 ? 's' : ''} sur ${total}`) : null,
+        h('p', { class: 'hint' }, q.current.surprise ? 'Proposition surprise' : `Proposition de ${qName(q.current.authorId)}`),
+      ),
+      h('div', { class: 'card stack' },
+        h('h3', {}, 'Les votes'),
+        h('ul', { class: 'qbars' }, rows.map(r => h('li', { class: winners.includes(r.p.id) ? 'win' : '' },
+          h('div', { class: 'qbar-top' }, avatar(r.p), h('b', {}, r.p.name), h('span', { class: 'n' }, String(r.n))),
+          h('div', { class: 'qbar' }, h('div', { style: `width:${total ? (r.n / total) * 100 : 0}%` })),
+          h('small', {}, 'désigné·e par ', r.voters.map(v => v.name).join(', '))))),
+      ),
+      h('div', { class: 'card' },
+        h('div', { class: 'players-head' }, h('h3', {}, 'Scores'), h('span', {}, gained.length ? `+1 pour ${gained.map(qName).join(', ')}` : 'Aucun point cette fois')),
+        scoreList(q.scores, gained),
+      ),
+      isHost
+        ? h('div', { class: 'bar-actions' },
+            h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
+              q.remaining ? `Question suivante → (${q.remaining} restante${q.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'),
+            q.remaining ? h('button', { class: 'btn ghost', onclick: () => act('close') }, 'Terminer maintenant') : null)
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va passer à la suite')),
+    );
+  }
+
+  // --- 4. classement final ---
+  function renderQFinal(isHost) {
+    lobbyEl = null;
+    const scores = S.qdn.scores;
+    const best = Math.max(0, ...S.players.map(p => scores[p.id] || 0));
+    const champs = S.players.filter(p => best > 0 && (scores[p.id] || 0) === best);
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text qdn-result' },
+        h('span', { class: 'label' }, 'Fin de partie'),
+        h('div', { class: 'trophy' }, '🏆'),
+        h('div', { class: 'verdict' }, champs.length ? `${champs.map(p => p.name).join(' & ')} ${champs.length > 1 ? 'gagnent' : 'gagne'} !` : 'Aucun point marqué'),
+        champs.length ? h('p', { class: 'hint' }, `${best} point${best > 1 ? 's' : ''} — le plus en phase avec le groupe.`) : null,
+      ),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(scores)),
+      isHost
+        ? h('div', { class: 'bar-actions' },
+            h('button', { class: 'btn accent', onclick: () => act('next') }, 'Rejouer (nouvelles propositions)'),
+            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour au groupe'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte choisit la suite')),
     );
   }
 

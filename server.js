@@ -7,7 +7,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { QUESTIONS } = require('./questions');
 const { ACCUSATIONS } = require('./accusations');
-const GAMES = ['tu-preferes', 'tribunal'];
+const { PROPOSITIONS } = require('./propositions');
+const GAMES = ['tu-preferes', 'tribunal', 'qui-de-nous'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -81,6 +82,9 @@ function createRoom(game) {
     record: new Map(),       // id -> { guilty, acquitted } (casier judiciaire)
     accusedQueue: [],
     msgSeq: 0,
+    // Qui de nous ?
+    qBase: true,             // ajouter des propositions surprises
+    q: null,
     lastActivity: Date.now(),
   };
   rooms.set(room.code, room);
@@ -112,6 +116,7 @@ function nextQuestion(room) {
 
 function checkProgress(room) {
   if (room.game === 'tribunal') return tribunalCheckSubmissions(room);
+  if (room.game === 'qui-de-nous') return qdnCheck(room);
   return checkAllVoted(room);
 }
 
@@ -208,10 +213,88 @@ function tribunalState(room) {
   };
 }
 
+// ---------- Qui de nous ? ----------
+const QDN_SURPRISES = 5;
+let propSeq = 0;
+
+function qdnStart(room) {
+  room.q = { props: [], ready: new Set(), deck: [], current: null, votes: new Map(), scores: new Map(), result: null, total: 0 };
+  room.round = 0;
+  room.phase = 'prompts';
+}
+
+function qdnCheck(room) {
+  const q = room.q; if (!q) return;
+  const online = connectedPlayers(room);
+  if (room.phase === 'prompts') {
+    if (online.length && q.props.length && online.every(p => q.ready.has(p.id))) qdnBegin(room);
+  } else if (room.phase === 'qvote') {
+    if (online.length && online.every(p => q.votes.has(p.id))) qdnReveal(room);
+  }
+}
+
+function qdnBegin(room) {
+  const q = room.q;
+  let deck = shuffle(q.props);
+  if (room.qBase || !deck.length) {
+    const extra = shuffle(PROPOSITIONS).slice(0, deck.length ? QDN_SURPRISES : 10)
+      .map(text => ({ id: ++propSeq, pid: null, text }));
+    deck = shuffle([...deck, ...extra]);
+  }
+  q.deck = deck;
+  q.total = deck.length;
+  room.round = 0;
+  qdnNext(room);
+}
+
+function qdnNext(room) {
+  const q = room.q;
+  if (!q.deck.length) { room.phase = 'qfinal'; q.current = null; return; }
+  q.current = q.deck.pop();
+  q.votes = new Map();
+  q.result = null;
+  room.round += 1;
+  room.phase = 'qvote';
+}
+
+function qdnReveal(room) {
+  const q = room.q;
+  const counts = {};
+  for (const target of q.votes.values()) counts[target] = (counts[target] || 0) + 1;
+  const max = Math.max(0, ...Object.values(counts));
+  const winners = max ? Object.keys(counts).filter(id => counts[id] === max) : [];
+  const gained = [];
+  for (const [voter, target] of q.votes) {
+    if (winners.includes(target)) { q.scores.set(voter, (q.scores.get(voter) || 0) + 1); gained.push(voter); }
+  }
+  q.result = { counts, winners, gained, max };
+  room.phase = 'qresult';
+}
+
+function qdnState(room, forId) {
+  const q = room.q;
+  if (!q) return null;
+  const showAuthor = room.phase === 'qresult';
+  return {
+    propCount: q.props.length,
+    readyIds: [...q.ready],
+    surprises: room.qBase,
+    current: q.current ? { text: q.current.text, authorId: showAuthor ? q.current.pid : null, surprise: showAuthor ? !q.current.pid : null } : null,
+    votesCount: q.votes.size,
+    result: room.phase === 'qresult' ? q.result : null,
+    scores: Object.fromEntries(q.scores),
+    remaining: q.deck.length,
+    total: q.total,
+  };
+}
+
 function publicState(room) {
   const revealed = room.phase === 'reveal' || room.phase === 'verdict';
   const trib = room.game === 'tribunal' && room.t;
-  const voteMap = trib ? (room.phase === 'accuse' ? room.t.submissions : room.t.votes) : room.votes;
+  const qdn = room.game === 'qui-de-nous' && room.q;
+  let voteMap = trib ? (room.phase === 'accuse' ? room.t.submissions : room.t.votes) : room.votes;
+  if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
+  const revealedQ = room.phase === 'qresult';
   const players = [...room.players.values()]
     .sort((x, y) => x.joinedAt - y.joinedAt)
     .map(p => ({
@@ -220,7 +303,7 @@ function publicState(room) {
       connected: isConnected(p),
       isHost: p.id === room.hostId,
       hasVoted: voteMap.has(p.id),
-      vote: revealed && !(trib && room.phase === 'accuse') ? (voteMap.get(p.id) || null) : null, // votes cachés avant la révélation
+      vote: (revealed && !(trib && room.phase === 'accuse')) || revealedQ ? (voteMap.get(p.id) || null) : null, // votes cachés avant la révélation
     }));
   let totals = null;
   if (room.phase === 'reveal') {
@@ -241,6 +324,8 @@ function publicState(room) {
     baseCount: QUESTIONS.length,
     trialSeconds: room.trialSeconds,
     trial: room.game === 'tribunal' ? tribunalState(room) : null,
+    qdn: room.game === 'qui-de-nous' ? qdnState(room) : null,
+    qBase: room.qBase,
     record: Object.fromEntries(room.record),
     serverNow: Date.now(),
   };
@@ -255,7 +340,12 @@ function broadcast(room) {
       myVote = room.t.votes.get(p.id) || null;
       mySubmission = room.t.submissions.get(p.id) || null;
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, mySubmission })}\n\n`;
+    let myProps = null;
+    if (room.game === 'qui-de-nous' && room.q) {
+      myVote = room.q.votes.get(p.id) || null;
+      myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
+    }
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, mySubmission, myProps })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -381,6 +471,7 @@ async function handleApi(req, res, url) {
       if (GAMES.includes(body.game) && room.phase === 'lobby') room.game = body.game;
       if (Number.isFinite(body.trialSeconds)) room.trialSeconds = Math.max(30, Math.min(600, Math.round(body.trialSeconds)));
       if (typeof body.useBase === 'boolean') room.useBase = body.useBase;
+      if (typeof body.qBase === 'boolean') room.qBase = body.qBase;
       if (Array.isArray(body.custom)) {
         room.custom = body.custom.slice(0, 100)
           .map(q => ({ a: String(q?.a || '').trim().slice(0, 140), b: String(q?.b || '').trim().slice(0, 140) }))
@@ -394,6 +485,13 @@ async function handleApi(req, res, url) {
     case 'next': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (action === 'start' && room.phase !== 'lobby') return json(res, 200, { ok: true });
+      if (room.game === 'qui-de-nous') {
+        if (connectedPlayers(room).length < 2) return json(res, 409, { error: 'Il faut au moins 2 joueurs.' });
+        if (action === 'start' || room.phase === 'qfinal' || !room.q) qdnStart(room);
+        else if (room.phase === 'qresult') qdnNext(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'tribunal') {
         if (connectedPlayers(room).length < 2) return json(res, 409, { error: 'Il faut au moins 2 joueurs pour un procès.' });
         tribunalStartRound(room);
@@ -444,8 +542,47 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Qui de nous ? ---
+    case 'prop-add': {
+      if (room.game !== 'qui-de-nous' || room.phase !== 'prompts') return json(res, 409, { error: "Ce n'est plus le moment." });
+      let text = String(body.text || '').replace(/\s+/g, ' ').trim()
+        .replace(/^qui de nous( est le plus susceptible de| est la plus susceptible de)?\s*/i, '').replace(/\s*\?+$/, '').slice(0, 140);
+      if (text.length < 3) return json(res, 400, { error: 'Proposition trop courte.' });
+      if (room.q.props.filter(x => x.pid === p.id).length >= 15) return json(res, 409, { error: 'Maximum 15 propositions par joueur.' });
+      room.q.props.push({ id: ++propSeq, pid: p.id, text });
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'prop-del': {
+      if (room.game !== 'qui-de-nous' || room.phase !== 'prompts') return json(res, 409, { error: "Ce n'est plus le moment." });
+      room.q.props = room.q.props.filter(x => !(x.id === body.id && x.pid === p.id));
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ready': {
+      if (room.game !== 'qui-de-nous' || room.phase !== 'prompts') return json(res, 409, { error: "Ce n'est plus le moment." });
+      body.ready ? room.q.ready.add(p.id) : room.q.ready.delete(p.id);
+      qdnCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'qvote': {
+      if (room.game !== 'qui-de-nous' || room.phase !== 'qvote') return json(res, 409, { error: 'Le vote est clos.' });
+      if (!room.players.has(body.target)) return json(res, 400, { error: 'Joueur inconnu' });
+      room.q.votes.set(p.id, body.target);
+      qdnCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     case 'close': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
+      if (room.game === 'qui-de-nous' && room.q) {
+        if (room.phase === 'prompts') qdnBegin(room);
+        else if (room.phase === 'qvote') qdnReveal(room);
+        else if (room.phase === 'qresult') room.phase = 'qfinal';
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.phase === 'accuse') tribunalOpenTrial(room);
       else if (room.phase === 'trial') tribunalVerdict(room);
       broadcast(room);
@@ -460,7 +597,7 @@ async function handleApi(req, res, url) {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       clearTrialTimer(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.t = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.t = null; room.q = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }

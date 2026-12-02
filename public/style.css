@@ -394,3 +394,45 @@ details.custom[open] summary { margin-bottom: 10px; }
 .resume small { color: var(--muted); }
 .resume .cta { font-size: 22px; color: var(--b); }
 .resume-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--b); box-shadow: 0 0 0 6px rgba(198,244,50,.15); animation: pulse 1.6s ease-in-out infinite; }
+
+/* =================== Qui de nous ? =================== */
+.my-props { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.my-props li { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--surface-2); }
+.my-props li span { flex: 1; color: var(--muted); }
+.my-props li b { color: var(--text); font-weight: 600; }
+.my-props .del { appearance: none; border: 0; cursor: pointer; width: 34px; height: 34px; border-radius: 10px; background: transparent; color: var(--muted); font-size: 15px; }
+.my-props .del:hover { background: var(--a-soft); color: var(--a); }
+.prop-count { color: var(--muted); }
+.prop-count b { font-family: var(--display); font-size: 28px; color: var(--b); margin-right: 4px; }
+
+.qdn-q { font-size: clamp(26px, 5vw, 46px); }
+.qdn-q em { font-style: normal; color: var(--b); }
+.target-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.target {
+  appearance: none; cursor: pointer; display: grid; justify-items: center; gap: 10px;
+  padding: 18px 10px; border-radius: 18px; background: var(--bg); border: 2px solid var(--line);
+  font-weight: 600; font-size: 16px; transition: all .15s;
+}
+.target .avatar { width: 52px; height: 52px; font-size: 22px; }
+.target:hover { border-color: var(--muted); transform: translateY(-2px); }
+.target.on { border-color: var(--b); background: var(--b-soft); }
+.target-grid.has-vote .target:not(.on) { opacity: .5; }
+
+.qdn-result { gap: 10px; }
+.winner-av { width: 84px; height: 84px; font-size: 38px; box-shadow: 0 0 0 6px var(--b-soft); animation: pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.trophy { font-size: 64px; line-height: 1; animation: pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.qbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.qbars li { display: grid; gap: 6px; }
+.qbar-top { display: flex; align-items: center; gap: 10px; }
+.qbar-top .n { margin-left: auto; font-family: var(--display); font-weight: 800; font-size: 22px; }
+.qbar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.qbar > div { height: 100%; background: var(--muted); border-radius: 99px; }
+.qbars li.win .qbar > div { background: var(--b); }
+.qbars li.win .n { color: var(--b); }
+.qbars small { color: var(--muted); }
+.record li.gain { outline: 1px solid rgba(198, 244, 50, .4); }
+.record .plus { color: var(--b); font-weight: 800; }
+.record .pts { font-weight: 700; min-width: 52px; text-align: right; }
+@media (max-width: 680px) {
+  .target-grid { grid-template-columns: repeat(2, 1fr); }
+}
