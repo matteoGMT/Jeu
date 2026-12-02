@@ -13,6 +13,9 @@
     { id: 'qui-de-nous', title: 'Qui de nous ?', tag: 'Nouveau', art: '?!', eyebrow: 'Votes entre potes',
       desc: 'Chacun écrit ses « Qui de nous… », puis tout le monde désigne un pote. Vote avec la majorité pour marquer des points.',
       long: 'Chacun écrit en secret ses propositions (« …finira en prison »). Ensuite, elles tombent une par une : tout le monde désigne un joueur. Ceux qui votent avec la majorité gagnent 1 point.' },
+    { id: 'meilleure-reponse', title: 'Meilleure Réponse', tag: 'Nouveau', art: 'Q?', eyebrow: 'Le juge tranche',
+      desc: 'Un juge pose une question, les autres répondent en secret. Il choisit sa réponse préférée sans savoir qui l\'a écrite.',
+      long: 'À chaque manche, un joueur devient le juge et pose une question. Les autres y répondent en secret. Le juge découvre les réponses de façon anonyme et choisit sa préférée : son auteur gagne 1 point.' },
     { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
@@ -86,7 +89,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'tribunal', 'qui-de-nous'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'tribunal', 'qui-de-nous', 'meilleure-reponse'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -304,10 +307,11 @@
 
   function phaseTitle() {
     if (S.phase === 'lobby') return 'Ton groupe';
+    if (S.phase === 'final') return 'Résultats finaux';
+    if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
     if (S.game === 'tribunal') return `Affaire n° ${S.round}`;
     if (S.game === 'qui-de-nous') {
       if (S.phase === 'prompts') return 'Propositions';
-      if (S.phase === 'qfinal') return 'Classement final';
       return `Question ${S.round}/${S.qdn ? S.qdn.total : '?'}`;
     }
     return `Question ${S.round}`;
@@ -322,6 +326,11 @@
     act('lobby', { game: id });
   }
 
+  function finishGame() {
+    if (!window.confirm('Finir la partie et afficher les résultats finaux pour tout le groupe ?')) return;
+    act('finish');
+  }
+
   function buildHead() {
     const online = S.players.filter(p => p.connected);
     const isHost = S.hostId === S.you;
@@ -333,6 +342,7 @@
           h('h1', {}, phaseTitle()),
         ),
         h('div', { class: 'head-actions' },
+          showSwitch && S.phase !== 'final' ? h('button', { class: 'btn ghost small', onclick: finishGame }, '🏁 Finir le jeu') : null,
           showSwitch ? h('button', { class: 'btn ghost small', 'aria-expanded': switchOpen ? 'true' : 'false', onclick: toggleSwitch }, '🎮 Changer de jeu') : null,
           h('div', { class: 'code-pill' },
             h('strong', {}, S.code),
@@ -371,9 +381,17 @@
     } else trialView = null;
     if (!(S.game === 'tribunal' && S.phase === 'accuse')) accuseEl = null;
     if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
+    if (!(S.game === 'meilleure-reponse' && jEl && jEl._key === `${S.phase}:${S.round}`)) jEl = null;
 
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
+    else if (S.phase === 'final') body = renderFinal(isHost);
+    else if (S.game === 'meilleure-reponse') {
+      if (S.phase === 'jask') body = renderJAsk(isHost);
+      else if (S.phase === 'janswer') body = renderJAnswer(isHost);
+      else if (S.phase === 'jpick') body = renderJPick(isHost);
+      else body = renderJResult(isHost);
+    }
     else if (S.game === 'tribunal') {
       if (S.phase === 'accuse') body = renderAccuse(isHost);
       else if (S.phase === 'trial') { body = trialView.el; }
@@ -383,14 +401,14 @@
       if (S.phase === 'prompts') body = renderPrompts(isHost);
       else if (S.phase === 'qvote') body = renderQVote(isHost);
       else if (S.phase === 'qresult') body = renderQResult(isHost);
-      else body = renderQFinal(isHost);
+      else body = renderFinal(isHost);
     }
     else if (S.phase === 'question') body = renderQuestion(isHost);
     else body = renderReveal(isHost);
 
     // garde le focus si quelqu'un est en train d'écrire
     const active = document.activeElement;
-    const keepers = [lobbyEl, accuseEl, promptEl].filter(Boolean);
+    const keepers = [lobbyEl, accuseEl, promptEl, jEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -508,12 +526,14 @@
     const host = S.players.find(p => p.isHost);
     const trib = S.game === 'tribunal';
     const qdn = S.game === 'qui-de-nous';
-    const canStart = trib || qdn ? online >= 2 : (S.useBase || S.customCount);
+    const jg = S.game === 'meilleure-reponse';
+    const canStart = trib || qdn || jg ? online >= 2 : (S.useBase || S.customCount);
     let label;
     if (trib) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Ouvrir la première audience · ${online} joueurs`;
+    else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (trib || qdn) lobbyEl = null;
+    if (trib || qdn || jg) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -533,6 +553,7 @@
       gameSwitcher(isHost),
       trib ? tribunalRules() : null,
       qdn ? qdnRules() : null,
+      jg ? jugeRules() : null,
       isHost ? (trib ? tribunalSettings() : qdn ? qdnSettings() : hostSettings()) : null,
       trib && Object.keys(S.record || {}).length ? recordCard() : null,
       isHost
@@ -984,26 +1005,251 @@
     );
   }
 
-  // --- 4. classement final ---
-  function renderQFinal(isHost) {
+  // ================== MEILLEURE RÉPONSE ==================
+  let jEl = null;
+  const isJuge = () => S.juge && S.juge.askerId === S.you;
+  const jugeName = () => qName(S.juge.askerId);
+
+  function jugeRules() {
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Question. '), 'À tour de rôle, un joueur devient le juge et pose une question (ou en tire une au hasard).'),
+        h('li', {}, h('b', {}, 'Réponses. '), 'Les autres répondent en secret. Personne ne voit les réponses des autres, pas même le juge.'),
+        h('li', {}, h('b', {}, 'Verdict. '), 'Quand tout le monde a répondu, le juge découvre les réponses anonymes et choisit sa préférée : son auteur gagne 1 point.'),
+      ),
+    );
+  }
+
+  function jQuestionCard(extra) {
+    return h('div', { class: 'card stack j-question' },
+      h('div', { class: 'j-asker' }, avatar(byId(S.juge.askerId) || { id: S.juge.askerId, name: '?' }), h('span', {}, h('span', { class: 'label' }, 'Question du juge'), h('b', {}, jugeName()))),
+      h('h2', { class: 'q-title j-q' }, S.juge.question),
+      extra || null,
+    );
+  }
+
+  function textForm({ placeholder, button, action, extraButtons, initial, maxlength = 200 }) {
+    const ta = h('textarea', { class: 'input', rows: 2, maxlength, placeholder });
+    if (initial) ta.value = initial;
+    const err = h('p', { class: 'error' });
+    const send = h('button', { class: 'btn accent', type: 'submit' }, button);
+    const form = h('form', { class: 'stack', onsubmit: async e => {
+      e.preventDefault(); err.textContent = '';
+      const text = ta.value.trim(); if (!text) { err.textContent = 'Écris quelque chose.'; return; }
+      send.disabled = true;
+      try { await api(`/rooms/${ctx.code}/${action}`, { token: ctx.token, text }); }
+      catch (e2) { err.textContent = e2.message; }
+      send.disabled = false;
+    } }, ta, err, h('div', { class: 'bar-actions', style: 'justify-content:flex-start' }, send, extraButtons || null));
+    form._ta = ta; form._send = send;
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+    return form;
+  }
+
+  function writersCard() {
+    const j = S.juge;
+    const writers = S.players.filter(p => p.connected && p.id !== j.askerId);
+    return h('div', { class: 'card' },
+      h('div', { class: 'players-head' }, h('h3', {}, 'Joueurs'), h('span', {}, `${j.answersCount}/${j.writersCount} ont répondu`)),
+      h('ul', { class: 'players' }, S.players.map(p => {
+        const done = j.answeredIds.includes(p.id);
+        return h('li', { class: ['player', p.id === S.you && 'me', !p.connected && 'off', done && 'voted'].filter(Boolean).join(' ') },
+          avatar(p), h('span', {}, p.name), p.id === j.askerId ? h('span', { class: 'badge' }, '⚖ juge') : null,
+          p.id === S.you ? h('span', { class: 'badge' }, '(toi)') : null, done ? h('span', { class: 'check' }, '✓') : null);
+      })),
+      writers.length === 0 ? h('p', { class: 'hint' }, 'Personne pour répondre…') : null,
+    );
+  }
+
+  // --- 1. le juge pose la question ---
+  function renderJAsk(isHost) {
     lobbyEl = null;
-    const scores = S.qdn.scores;
-    const best = Math.max(0, ...S.players.map(p => scores[p.id] || 0));
-    const champs = S.players.filter(p => best > 0 && (scores[p.id] || 0) === best);
+    const juge = byId(S.juge.askerId);
+    if (isJuge()) {
+      if (!jEl) {
+        jEl = textForm({ placeholder: 'ex : La pire phrase à dire à un enterrement', button: 'Poser la question', action: 'jquestion',
+          extraButtons: h('button', { class: 'btn ghost', type: 'button', onclick: () => act('jquestion', { random: true }) }, '🎲 Question au hasard') });
+        jEl._key = `${S.phase}:${S.round}`;
+      }
+      return h('div', { class: 'room' },
+        h('div', { class: 'card stack' },
+          h('span', { class: 'eyebrow' }, '⚖ Tu es le juge de cette manche'),
+          h('h2', { class: 'q-title', style: 'text-align:left;font-size:clamp(26px,5vw,42px)' }, 'Pose ta question'),
+          h('p', { class: 'hint' }, 'Les autres vont y répondre en secret. Tu choisiras ensuite ta réponse préférée, sans savoir qui l\'a écrite.'),
+          jEl),
+        playersCard(false));
+    }
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text' },
+        juge ? h('span', { class: 'avatar winner-av', style: `background:${colorFor(juge.id)}` }, juge.name[0].toUpperCase()) : null,
+        h('h2', { class: 'q-title', style: 'font-size:clamp(24px,4.5vw,36px)' }, `${juge ? juge.name : 'Le juge'} prépare sa question`),
+        h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'Prépare ton meilleur humour noir'))),
+      playersCard(false),
+      isHost && juge && !juge.connected ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Le juge est parti : question au hasard')) : null,
+    );
+  }
+
+  // --- 2. réponses secrètes ---
+  function renderJAnswer(isHost) {
+    lobbyEl = null;
+    const j = S.juge;
+    let main;
+    if (isJuge()) {
+      main = jQuestionCard(h('div', { class: 'stack' },
+        h('div', { class: 'progress' }, h('div', { style: `width:${j.writersCount ? (j.answersCount / j.writersCount) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, `${j.answersCount}/${j.writersCount} réponses reçues — tu les découvriras quand tout le monde aura fini.`)));
+    } else {
+      if (!jEl) {
+        jEl = textForm({ placeholder: 'Ta réponse…', button: 'Envoyer ma réponse', action: 'janswer', initial: S.myAnswer || '' });
+        jEl._key = `${S.phase}:${S.round}`;
+      }
+      jEl._send.textContent = S.myAnswer ? 'Modifier ma réponse' : 'Envoyer ma réponse';
+      main = jQuestionCard(h('div', { class: 'stack' },
+        jEl,
+        S.myAnswer ? h('p', { class: 'ok-note' }, '✓ Réponse envoyée. Tu peux encore la modifier.') : null,
+        h('p', { class: 'vote-status' }, `${j.answersCount}/${j.writersCount} ont répondu`)));
+    }
+    return h('div', { class: 'room' }, main, writersCard(),
+      isHost && j.answersCount && j.answersCount < j.writersCount ? h('div', { class: 'bar-actions' },
+        h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Passer au choix sans attendre les retardataires')) : null);
+  }
+
+  // --- 3. le juge choisit ---
+  function renderJPick(isHost) {
+    lobbyEl = null;
+    const j = S.juge;
+    const juge = byId(j.askerId);
+    const canPick = isJuge() || (isHost && (!juge || !juge.connected));
+    return h('div', { class: 'room' },
+      jQuestionCard(h('p', { class: 'hint' }, canPick ? 'Choisis ta réponse préférée. Les auteurs restent secrets jusqu\'à ton choix.' : `${jugeName()} lit les réponses et choisit sa préférée…`)),
+      h('div', { class: 'answers' }, j.list.map((a, i) => h(canPick ? 'button' : 'div', {
+        class: 'answer' + (canPick ? ' pickable' : '') + (a.id === S.myAnswerId ? ' mine' : ''),
+        onclick: canPick ? () => act('jpick', { id: a.id }) : null,
+      }, h('span', { class: 'ans-n' }, String(i + 1)), h('span', { class: 'ans-t' }, a.text),
+         a.id === S.myAnswerId && !canPick ? h('span', { class: 'ans-mine' }, 'ta réponse') : null,
+         canPick ? h('span', { class: 'ans-cta' }, 'Choisir') : null))),
+    );
+  }
+
+  // --- 4. résultat de la manche ---
+  function renderJResult(isHost) {
+    lobbyEl = null;
+    const j = S.juge;
+    const w = j.winner;
+    const winner = byId(w.pid) || { id: w.pid, name: '???' };
     return h('div', { class: 'room' },
       h('div', { class: 'card stack center-text qdn-result' },
-        h('span', { class: 'label' }, 'Fin de partie'),
-        h('div', { class: 'trophy' }, '🏆'),
-        h('div', { class: 'verdict' }, champs.length ? `${champs.map(p => p.name).join(' & ')} ${champs.length > 1 ? 'gagnent' : 'gagne'} !` : 'Aucun point marqué'),
-        champs.length ? h('p', { class: 'hint' }, `${best} point${best > 1 ? 's' : ''} — le plus en phase avec le groupe.`) : null,
+        h('p', { class: 'hint' }, `${jugeName()} a demandé : « ${j.question} »`),
+        h('blockquote', { class: 'charge win-answer' }, '« ', w.text, ' »'),
+        h('span', { class: 'avatar winner-av', style: `background:${colorFor(winner.id)}` }, winner.name[0].toUpperCase()),
+        h('div', { class: 'verdict' }, `${winner.name} gagne 1 point !`),
       ),
-      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(scores)),
+      h('div', { class: 'card stack' },
+        h('h3', {}, 'Toutes les réponses'),
+        h('ul', { class: 'other-charges' }, j.list.map(a => h('li', { class: a.id === w.id ? 'win' : '' },
+          h('span', { class: 'txt' }, '« ' + a.text + ' »'), h('span', { class: 'by' }, '— ' + qName(a.pid) + (a.id === w.id ? ' 🏆' : ''))))),
+      ),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores'), h('span', {}, `+1 pour ${winner.name}`)), scoreList(j.scores, [w.pid])),
       isHost
-        ? h('div', { class: 'bar-actions' },
-            h('button', { class: 'btn accent', onclick: () => act('next') }, 'Rejouer (nouvelles propositions)'),
-            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour au groupe'))
-        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte choisit la suite')),
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Manche suivante →'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte lance la manche suivante')),
     );
+  }
+
+  // ================== RÉSULTATS FINAUX (tous les jeux) ==================
+  function finalActions(isHost) {
+    return isHost
+      ? h('div', { class: 'bar-actions' },
+          h('button', { class: 'btn accent', onclick: () => act('start') }, 'Rejouer'),
+          h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour au groupe · changer de jeu'))
+      : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte choisit la suite'));
+  }
+
+  function podium(scores, unit = 'point') {
+    const best = Math.max(0, ...S.players.map(p => scores[p.id] || 0));
+    const champs = S.players.filter(p => best > 0 && (scores[p.id] || 0) === best);
+    return h('div', { class: 'card stack center-text qdn-result' },
+      h('span', { class: 'label' }, `Fin de partie · ${gameInfo(S.game).title}`),
+      h('div', { class: 'trophy' }, '🏆'),
+      h('div', { class: 'verdict' }, champs.length ? `${champs.map(p => p.name).join(' & ')} ${champs.length > 1 ? 'gagnent' : 'gagne'} !` : 'Aucun point marqué'),
+      champs.length ? h('p', { class: 'hint' }, `${best} ${unit}${best > 1 ? 's' : ''}`) : null,
+    );
+  }
+
+  function emptyFinal(msg) {
+    return h('div', { class: 'card stack center-text' }, h('div', { class: 'trophy' }, '🏁'), h('div', { class: 'verdict' }, 'Partie terminée'), h('p', { class: 'hint' }, msg));
+  }
+
+  function renderFinal(isHost) {
+    lobbyEl = null;
+    const F = S.final || {};
+    let parts = [];
+    if (S.game === 'tu-preferes') {
+      const rounds = F.rounds || [];
+      if (!rounds.length) parts.push(emptyFinal('Aucune question jouée.'));
+      else {
+        // stats : qui est le plus souvent dans la minorité
+        const minority = {}, played = {};
+        rounds.forEach(r => {
+          const maj = r.a === r.b ? null : (r.a > r.b ? 'a' : 'b');
+          Object.entries(r.votes || {}).forEach(([pid, v]) => { played[pid] = (played[pid] || 0) + 1; if (maj && v !== maj) minority[pid] = (minority[pid] || 0) + 1; });
+        });
+        const ranked = S.players.filter(p => played[p.id]).map(p => ({ p, m: minority[p.id] || 0, n: played[p.id] })).sort((x, y) => y.m - x.m);
+        const topM = ranked.length ? ranked[0].m : 0;
+        const tops = topM > 0 ? ranked.filter(r => r.m === topM) : [];
+        const allTied = tops.length > 1 && tops.length === ranked.length;
+        const weird = tops.length === 1 ? tops[0] : null;
+        const sheep = [...ranked].sort((x, y) => x.m - y.m)[0];
+        parts.push(h('div', { class: 'card stack center-text qdn-result' },
+          h('span', { class: 'label' }, `Fin de partie · ${rounds.length} question${rounds.length > 1 ? 's' : ''}`),
+          h('div', { class: 'trophy' }, '😈'),
+          h('div', { class: 'verdict' }, weird ? `${weird.p.name} est le plus tordu du groupe`
+            : allTied ? 'Égalité parfaite : vous êtes tous aussi tordus.'
+            : tops.length ? `${tops.map(r => r.p.name).join(' et ')} sont les plus tordus du groupe`
+            : 'Vous pensez tous pareil. Inquiétant.'),
+          weird ? h('p', { class: 'hint' }, `Dans la minorité ${weird.m} fois sur ${weird.n}.`) : null,
+          sheep && weird && sheep.p.id !== weird.p.id ? h('p', { class: 'hint' }, `🐑 Le mouton : ${sheep.p.name} (toujours avec la majorité ou presque)`) : null));
+        parts.push(h('div', { class: 'card' },
+          h('div', { class: 'players-head' }, h('h3', {}, 'Fois dans la minorité'), h('span', {}, 'plus c\'est haut, plus c\'est grave')),
+          h('ul', { class: 'record' }, ranked.map((r, i) => h('li', {}, h('span', { class: 'rank' }, String(i + 1)), avatar(r.p), h('span', { class: 'rname' }, r.p.name), h('span', {}), h('span', { class: 'pts' }, `${r.m}/${r.n}`))))));
+        parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Récap des questions'),
+          h('ul', { class: 'recap' }, rounds.map(r => {
+            const t = r.a + r.b, pa = t ? Math.round(r.a / t * 100) : 0;
+            return h('li', {},
+              h('div', { class: 'recap-q' }, h('span', { class: r.a >= r.b ? 'w' : '' }, r.question.a), h('small', {}, ' ou '), h('span', { class: r.b >= r.a ? 'w' : '' }, r.question.b)),
+              h('div', { class: 'split' }, h('div', { class: 'sa', style: `width:${pa}%` }), h('div', { class: 'sb', style: `width:${t ? 100 - pa : 0}%` })),
+              h('small', { class: 'hint' }, `${pa}% / ${t ? 100 - pa : 0}%`));
+          }))));
+      }
+    } else if (S.game === 'tribunal') {
+      const cases = F.cases || [];
+      parts.push(cases.length ? h('div', { class: 'card stack center-text qdn-result' },
+        h('span', { class: 'label' }, `Fin de session · ${cases.length} affaire${cases.length > 1 ? 's' : ''}`),
+        h('div', { class: 'trophy' }, '⚖'),
+        h('div', { class: 'verdict' }, `${cases.filter(c => c.isGuilty).length} condamnation${cases.filter(c => c.isGuilty).length > 1 ? 's' : ''}, ${cases.filter(c => !c.isGuilty).length} acquittement${cases.filter(c => !c.isGuilty).length > 1 ? 's' : ''}`))
+        : emptyFinal('Aucune affaire jugée.'));
+      const rc = recordCard(); if (rc) parts.push(rc);
+      if (cases.length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les affaires'),
+        h('ul', { class: 'other-charges' }, cases.map(c => h('li', {},
+          h('span', { class: 'txt' }, h('b', {}, `${qName(c.accusedId)} — ${c.isGuilty ? 'COUPABLE' : 'innocent·e'}`), ` (${c.guilty}–${c.innocent})`),
+          h('span', { class: 'by' }, '« ' + c.accusation + ' »'))))));
+    } else if (S.game === 'qui-de-nous') {
+      parts.push(podium(F.scores || {}));
+      parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
+      if ((F.history || []).length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Le verdict du groupe'),
+        h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
+          h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
+          h('span', { class: 'by' }, x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne'))))));
+    } else if (S.game === 'meilleure-reponse') {
+      parts.push(podium(F.scores || {}));
+      parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
+      if ((F.history || []).length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les meilleures réponses'),
+        h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
+          h('span', { class: 'by' }, `${qName(x.askerId)} : « ${x.question} »`),
+          h('span', { class: 'txt' }, h('b', {}, '« ' + x.answer + ' »'), ' — ' + qName(x.winnerId)))))));
+    }
+    return h('div', { class: 'room' }, ...parts, finalActions(isHost));
   }
 
   route();

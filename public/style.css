@@ -436,3 +436,35 @@ details.custom[open] summary { margin-bottom: 10px; }
 @media (max-width: 680px) {
   .target-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* =================== Meilleure Réponse =================== */
+.j-asker { display: flex; align-items: center; gap: 12px; }
+.j-asker > span { display: grid; }
+.j-q { text-align: left; font-size: clamp(26px, 5vw, 44px); color: var(--b); }
+.answers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.answer {
+  appearance: none; text-align: left; display: flex; align-items: flex-start; gap: 14px; position: relative;
+  padding: 20px; border-radius: 18px; background: var(--surface); border: 2px solid var(--line);
+  font-family: var(--display); font-weight: 600; font-size: 20px; line-height: 1.25; animation: pop .35s ease both;
+}
+.answer.pickable { cursor: pointer; transition: border-color .15s, transform .15s; }
+.answer.pickable:hover { border-color: var(--b); transform: translateY(-2px); }
+.answer.mine { border-style: dashed; }
+.ans-n { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--muted); font-family: var(--body); font-size: 14px; }
+.ans-t { flex: 1; word-break: break-word; }
+.ans-mine, .ans-cta { position: absolute; right: 12px; bottom: 10px; font-family: var(--body); font-size: 12px; font-weight: 600; color: var(--muted); }
+.ans-cta { color: var(--b); opacity: 0; transition: opacity .15s; }
+.answer.pickable:hover .ans-cta, .answer.pickable:focus-visible .ans-cta { opacity: 1; }
+.win-answer { border: 0; padding: 0; color: var(--b); font-size: clamp(24px, 4.5vw, 38px); }
+.other-charges li.win { outline: 1px solid rgba(198, 244, 50, .45); }
+
+/* =================== Résultats finaux =================== */
+.recap { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.recap li { display: grid; gap: 6px; }
+.recap-q { font-weight: 600; }
+.recap-q span { color: var(--muted); }
+.recap-q span.w { color: var(--text); }
+.split { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--surface-2); }
+.split .sa { background: var(--a); }
+.split .sb { background: var(--b); }
+@media (hover: none) { .ans-cta { opacity: 1; } }

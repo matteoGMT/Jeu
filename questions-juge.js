@@ -1,0 +1,30 @@
+// « Meilleure Réponse » — questions tirées au hasard si le juge n'a pas d'idée.
+const JUGE_QUESTIONS = [
+  'La pire phrase à dire à un enterrement',
+  'Ce que ta grand-mère cache vraiment dans sa cave',
+  'Le nom de la prochaine pandémie',
+  'La pire excuse pour arriver en retard à son propre mariage',
+  'Ce qu\'il ne faut jamais écrire sur une tombe',
+  'Le pire cadeau pour un enfant de 6 ans',
+  'Ce que Hitler aurait posté sur Instagram',
+  'La raison secrète de la chute de l\'Empire romain',
+  'Le pire slogan pour une agence de pompes funèbres',
+  'Ce que tu dirais à la police pour expliquer le corps dans ton coffre',
+  'Le pire métier à exercer en enfer',
+  'Ce que contient vraiment le testament de ton grand-père',
+  'Le titre du prochain film d\'horreur sur ta famille',
+  'La pire chose à crier dans un avion',
+  'Ce que les dinosaures ont dit juste avant la météorite',
+  'Le pire nom pour un bébé',
+  'Ce que Dieu regrette le plus d\'avoir créé',
+  'La pire réponse à « Tu m\'aimes ? »',
+  'Le pire conseil à donner à un ado',
+  'Ce que tu ferais avec 24 h à vivre et 10 € en poche',
+  'La pire spécialité de restaurant à Tchernobyl',
+  'Ce qu\'on trouve dans l\'historique de recherche du pape',
+  'La pire chose à entendre de son chirurgien pendant l\'opération',
+  'La vraie raison pour laquelle ton ex t\'a quitté',
+  'Le pire thème pour une soirée déguisée',
+];
+
+module.exports = { JUGE_QUESTIONS };
