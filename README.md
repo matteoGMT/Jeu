@@ -1,4 +1,4 @@
-# Soirée Sombre — mini-jeux entre potes
+# Le cours est boring nan ? — mini-jeux entre potes
 
 Jeux disponibles, en multijoueur temps réel (salons privés, pseudo sans compte) :
 - **Tu préfères ?** — votes cachés puis révélés.

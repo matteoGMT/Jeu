@@ -1,4 +1,4 @@
-/* Soirée Sombre — client */
+/* Le cours est boring nan ? — client */
 (() => {
   'use strict';
 
@@ -110,12 +110,12 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    $app.replaceChildren(
+    $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`)), h('span', { class: 'cta' }, '→')) : null,
       h('section', { class: 'hero' },
         h('span', { class: 'eyebrow' }, '● Mini-jeux entre potes'),
-        h('h1', {}, 'Des jeux ', h('em', {}, 'pas très moraux'), ' pour vos soirées.'),
+        h('h1', {}, 'Des jeux ', h('em', {}, 'pas très moraux'), ' pour quand le cours est trop long.'),
         h('p', {}, 'Crée un groupe, envoie le lien à tes amis, puis enchaînez les jeux sans jamais réinviter personne. Pas de compte, juste un pseudo.'),
         joinBar,
       ),
@@ -136,7 +136,7 @@
         h('div', {}, h('b', {}, '3'), h('p', {}, 'Tout le monde vote en secret, puis les choix sont révélés.')),
       ),
       h('p', { class: 'disclaimer' }, 'Humour noir assumé — à jouer entre adultes consentants.'),
-    );
+    ].filter(Boolean));
   }
 
   // ---------- créer / rejoindre ----------

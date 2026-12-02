@@ -657,3 +657,6 @@ details.custom[open] summary { margin-bottom: 10px; }
 .ra-q { text-align: left; font-size: clamp(24px, 4.6vw, 40px); color: var(--b); }
 .answer.voted { border-color: var(--b); background: var(--b-soft); }
 .answer.voted .ans-cta { opacity: 1; }
+.brand-name em { font-style: normal; color: var(--a); }
+.brand-mark { background: var(--b); font-size: 22px; }
+@media (max-width: 420px) { .brand-name { font-size: 16px; } }

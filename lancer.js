@@ -15,7 +15,7 @@ function open(url) {
   exec(cmd);
 }
 
-console.log('\n☠  Soirée Sombre — démarrage…');
+console.log('\n🥱  Le cours est boring nan ? — démarrage…');
 
 // 1. Le jeu démarre dans ce même programme et s'ouvre immédiatement
 const game = require('./server.js');
