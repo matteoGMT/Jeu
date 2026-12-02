@@ -6,11 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { QUESTIONS } = require('./questions');
-const { ACCUSATIONS } = require('./accusations');
 const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
-const GAMES = ['tu-preferes', 'tribunal', 'qui-de-nous', 'meilleure-reponse', 'proces'];
-const createProces = require('./proces/logique');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -53,7 +51,7 @@ function readBody(req) {
     let size = 0; const chunks = [];
     req.on('data', c => {
       size += c.length;
-      if (size > 400000) { reject(new Error('too big')); req.destroy(); return; }
+      if (size > 50000) { reject(new Error('too big')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -70,7 +68,7 @@ function createRoom(game) {
     code: makeCode(),
     game: GAMES.includes(game) ? game : 'tu-preferes',
     hostId: null,
-    phase: 'lobby',          // lobby | question | reveal  (tribunal : lobby | accuse | trial | verdict)
+    phase: 'lobby',          // lobby | question | reveal | prompts | qvote | qresult | qcourt | jask… | final
     round: 0,
     players: new Map(),      // id -> { id, token, name, conns:Set, lastSeen, joinedAt }
     votes: new Map(),        // id -> 'a' | 'b'
@@ -79,16 +77,10 @@ function createRoom(game) {
     deck: [],
     question: null,
     history: [],             // derniers résultats
-    // Tribunal
-    trialSeconds: 120,
-    t: null,                 // état de l'affaire en cours
-    record: new Map(),       // id -> { guilty, acquitted } (casier judiciaire)
-    accusedQueue: [],
     msgSeq: 0,
     // Qui de nous ?
     qBase: true,             // ajouter des propositions surprises
     q: null,
-    trialHistory: [],        // affaires de la partie en cours
     j: null,                 // Meilleure Réponse
     lastActivity: Date.now(),
   };
@@ -120,10 +112,8 @@ function nextQuestion(room) {
 }
 
 function checkProgress(room) {
-  if (room.game === 'tribunal') return tribunalCheckSubmissions(room);
-  if (room.game === 'qui-de-nous') return qdnCheck(room);
+  if (room.game === 'qui-de-nous') { courtCheck(room); return qdnCheck(room); }
   if (room.game === 'meilleure-reponse') return jugeCheck(room);
-  if (room.game === 'proces') return PR.onPresenceChange(room);
   return checkAllVoted(room);
 }
 
@@ -139,86 +129,6 @@ function reveal(room) {
   const b = [...room.votes.values()].filter(v => v === 'b').length;
   room.history.push({ round: room.round, question: room.question, a, b, votes: Object.fromEntries(room.votes) });
   if (room.history.length > 200) room.history.shift();
-}
-
-// ---------- Tribunal ----------
-function clearTrialTimer(room) { if (room.t && room.t.timer) { clearTimeout(room.t.timer); room.t.timer = null; } }
-
-function systemMsg(room, text) {
-  room.t.chat.push({ id: ++room.msgSeq, pid: null, text, ts: Date.now() });
-}
-
-function tribunalStartRound(room) {
-  clearTrialTimer(room);
-  const online = connectedPlayers(room);
-  let accusedId = null;
-  while (!accusedId) {
-    if (!room.accusedQueue.length) room.accusedQueue = shuffle(online.map(p => p.id));
-    const id = room.accusedQueue.pop();
-    const p = room.players.get(id);
-    if (p && isConnected(p)) accusedId = id;
-  }
-  room.round += 1;
-  room.phase = 'accuse';
-  room.t = { accusedId, submissions: new Map(), accusation: null, authorId: null, chat: [], votes: new Map(), endsAt: null, timer: null, result: null };
-}
-
-function tribunalCheckSubmissions(room) {
-  if (room.phase !== 'accuse' || !room.t) return;
-  const jurors = connectedPlayers(room).filter(p => p.id !== room.t.accusedId);
-  if (jurors.length && jurors.every(p => room.t.submissions.has(p.id))) tribunalOpenTrial(room);
-}
-
-function tribunalOpenTrial(room) {
-  const t = room.t;
-  const subs = [...t.submissions.entries()];
-  if (subs.length) {
-    const [authorId, text] = subs[crypto.randomInt(subs.length)];
-    t.accusation = text; t.authorId = authorId;
-  } else {
-    t.accusation = ACCUSATIONS[crypto.randomInt(ACCUSATIONS.length)]; t.authorId = null;
-  }
-  room.phase = 'trial';
-  t.endsAt = Date.now() + room.trialSeconds * 1000;
-  clearTrialTimer(room);
-  t.timer = setTimeout(() => {
-    if (room.phase === 'trial' && room.t === t) { tribunalVerdict(room); broadcast(room); }
-  }, room.trialSeconds * 1000 + 300);
-  const accused = room.players.get(t.accusedId);
-  systemMsg(room, `L'audience est ouverte. ${accused ? accused.name : "L'accusé·e"} a la parole pour se défendre.`);
-}
-
-function tribunalVerdict(room) {
-  const t = room.t;
-  clearTrialTimer(room);
-  let guilty = 0, innocent = 0;
-  for (const v of t.votes.values()) v === 'guilty' ? guilty++ : innocent++;
-  const isGuilty = guilty > innocent;
-  t.result = { guilty, innocent, isGuilty };
-  const rec = room.record.get(t.accusedId) || { guilty: 0, acquitted: 0 };
-  isGuilty ? rec.guilty++ : rec.acquitted++;
-  room.record.set(t.accusedId, rec);
-  room.trialHistory.push({ round: room.round, accusedId: t.accusedId, accusation: t.accusation, authorId: t.authorId, guilty, innocent, isGuilty });
-  room.phase = 'verdict';
-}
-
-function tribunalState(room) {
-  const t = room.t;
-  if (!t) return null;
-  const jurors = connectedPlayers(room).filter(p => p.id !== t.accusedId);
-  const done = room.phase === 'verdict';
-  return {
-    accusedId: t.accusedId,
-    accusation: room.phase === 'accuse' ? null : t.accusation,
-    authorId: done ? t.authorId : null,
-    submittedCount: t.submissions.size,
-    jurorsCount: jurors.length,
-    votesCount: t.votes.size,
-    endsAt: t.endsAt,
-    chat: t.chat,
-    result: done ? t.result : null,
-    allAccusations: done ? [...t.submissions.entries()].map(([pid, text]) => ({ pid, text })) : null,
-  };
 }
 
 // ---------- Qui de nous ? ----------
@@ -276,10 +186,123 @@ function qdnReveal(room) {
     if (winners.includes(target)) { q.scores.set(voter, (q.scores.get(voter) || 0) + 1); gained.push(voter); }
   }
   q.result = { counts, winners, gained, max };
+  q.result.contest = contestCheck(room);
   q.history = q.history || [];
   q.history.push({ text: q.current.text, winners });
+  q.court = null;
   room.phase = 'qresult';
 }
+
+// ---------- Contestation : le tribunal de « Qui de nous ? » ----------
+const COURT_DEBATE_S = 120;
+const COURT_VOTE_S = 40;
+const JUDGE_WEIGHT = 5;
+
+function contestCheck(room) {
+  const q = room.q, r = q.result;
+  if (r.winners.length !== 1) return { possible: false, reason: 'Égalité : personne ne peut contester.' };
+  const accusedId = r.winners[0];
+  const accused = room.players.get(accusedId);
+  if (!accused || !isConnected(accused)) return { possible: false, reason: "La personne désignée n'est plus là." };
+  const others = connectedPlayers(room).map(p => p.id).filter(id => id !== accusedId);
+  const forHim = others.filter(id => q.votes.get(id) === accusedId);
+  const notForHim = others.filter(id => q.votes.get(id) !== accusedId);
+  if (!notForHim.length) return { possible: false, reason: 'Tout le monde a voté pour toi : impossible de contester !' };
+  if (others.length < 3) return { possible: false, reason: 'Il faut au moins 4 joueurs pour ouvrir un tribunal.' };
+  if (!forHim.length) return { possible: false, reason: "Personne d'autre n'a voté pour toi : pas de procureur possible." };
+  return { possible: true, accusedId };
+}
+
+function clearCourtTimer(room) { const c = room.q && room.q.court; if (c && c.timer) { clearTimeout(c.timer); c.timer = null; } }
+function courtTimer(room, seconds, fn) {
+  const c = room.q.court;
+  clearCourtTimer(room);
+  c.endsAt = Date.now() + seconds * 1000;
+  c.timer = setTimeout(() => { if (room.q && room.q.court === c) { fn(); broadcast(room); } }, seconds * 1000 + 300);
+}
+function courtSys(c, text) { c.chat.push({ id: ++c.seq, pid: null, text, ts: Date.now() }); }
+
+function openCourt(room) {
+  const q = room.q;
+  const accusedId = q.result.contest.accusedId;
+  const others = connectedPlayers(room).map(p => p.id).filter(id => id !== accusedId);
+  const forHim = shuffle(others.filter(id => q.votes.get(id) === accusedId));
+  const notForHim = shuffle(others.filter(id => q.votes.get(id) !== accusedId));
+  const procId = forHim[0];          // le procureur a voté pour l'accusé·e
+  const avocatId = notForHim[0];     // l'avocat·e n'a PAS voté pour l'accusé·e
+  const rest = others.filter(id => id !== procId && id !== avocatId);
+  const judgeId = rest[crypto.randomInt(rest.length)]; // juge au hasard parmi les autres
+  q.court = { accusedId, judgeId, procId, avocatId, stage: 'debat', chat: [], seq: 0, votes: new Map(), endsAt: null, timer: null, result: null };
+  const n = id => room.players.get(id).name;
+  courtSys(q.court, `⚖️ ${n(accusedId)} conteste ! « Qui de nous ${q.current.text} ? »`);
+  courtSys(q.court, `Juge : ${n(judgeId)} · Procureur : ${n(procId)} · Avocat·e : ${n(avocatId)}. L'audience est ouverte.`);
+  room.phase = 'qcourt';
+  courtTimer(room, COURT_DEBATE_S, () => courtOpenVote(room));
+}
+
+function courtVoters(room) {
+  const c = room.q.court;
+  return connectedPlayers(room).filter(p => ![c.accusedId, c.procId, c.avocatId].includes(p.id));
+}
+
+function courtOpenVote(room) {
+  const c = room.q.court;
+  if (c.stage !== 'debat') return;
+  c.stage = 'vote';
+  courtSys(c, '🗳 Les débats sont clos. Le juge (5 points) et le public (1 point chacun) votent.');
+  courtTimer(room, COURT_VOTE_S, () => courtVerdict(room));
+  courtCheck(room);
+}
+
+function courtCheck(room) {
+  const c = room.q && room.q.court;
+  if (room.phase !== 'qcourt' || !c || c.stage !== 'vote') return;
+  const v = courtVoters(room);
+  if (!v.length || v.every(p => c.votes.has(p.id))) courtVerdict(room);
+}
+
+function courtVerdict(room) {
+  const q = room.q, c = q.court;
+  if (c.stage === 'verdict') return;
+  clearCourtTimer(room);
+  c.endsAt = null;
+  let guiltyPts = 0, innocentPts = 0, pubG = 0, pubI = 0;
+  for (const [id, v] of c.votes) {
+    const w = id === c.judgeId ? JUDGE_WEIGHT : 1;
+    if (v === 'coupable') guiltyPts += w; else innocentPts += w;
+    if (id !== c.judgeId) { if (v === 'coupable') pubG++; else pubI++; }
+  }
+  const guilty = guiltyPts > innocentPts; // égalité : le doute profite à l'accusé·e
+  const changes = {};
+  const add = (id, n) => { if (!id) return; q.scores.set(id, (q.scores.get(id) || 0) + n); changes[id] = (changes[id] || 0) + n; };
+  if (guilty) add(c.procId, 1);
+  else {
+    q.result.gained.forEach(id => add(id, -1)); // la désignation est annulée : les points de la majorité sautent
+    add(c.avocatId, 1);
+    add(c.accusedId, 1);
+  }
+  c.result = { guilty, guiltyPts, innocentPts, judgeVote: c.votes.get(c.judgeId) || null, pubG, pubI, changes };
+  c.stage = 'verdict';
+  const last = q.history[q.history.length - 1];
+  if (last) last.court = guilty ? 'confirmé' : 'acquitté';
+  courtSys(c, guilty ? `🔨 COUPABLE (${guiltyPts} contre ${innocentPts}). La désignation est confirmée.` : `🕊 NON COUPABLE (${innocentPts} contre ${guiltyPts}). La désignation est annulée !`);
+}
+
+function courtState(room) {
+  const c = room.q && room.q.court;
+  if (!c) return null;
+  const done = c.stage === 'verdict';
+  return {
+    accusedId: c.accusedId, judgeId: c.judgeId, procId: c.procId, avocatId: c.avocatId,
+    stage: c.stage, chat: c.chat, endsAt: c.endsAt,
+    voterIds: courtVoters(room).map(p => p.id),
+    votedIds: [...c.votes.keys()],
+    votes: done ? Object.fromEntries(c.votes) : null,
+    result: c.result,
+    judgeWeight: JUDGE_WEIGHT,
+  };
+}
+
 
 function qdnState(room, forId) {
   const q = room.q;
@@ -291,7 +314,8 @@ function qdnState(room, forId) {
     surprises: room.qBase,
     current: q.current ? { text: q.current.text, authorId: showAuthor ? q.current.pid : null, surprise: showAuthor ? !q.current.pid : null } : null,
     votesCount: q.votes.size,
-    result: room.phase === 'qresult' ? q.result : null,
+    result: room.phase === 'qresult' || room.phase === 'qcourt' ? q.result : null,
+    court: room.phase === 'qcourt' ? courtState(room) : null,
     scores: Object.fromEntries(q.scores),
     remaining: q.deck.length,
     total: q.total,
@@ -365,9 +389,7 @@ function jugeState(room) {
 function finalState(room) {
   switch (room.game) {
     case 'tu-preferes': return { rounds: room.history };
-    case 'tribunal': return { cases: room.trialHistory };
     case 'qui-de-nous': return room.q ? { scores: Object.fromEntries(room.q.scores), history: room.q.history || [] } : { scores: {}, history: [] };
-    case 'proces': return PR.finalState(room);
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
   }
   return null;
@@ -375,23 +397,20 @@ function finalState(room) {
 
 function publicState(room) {
   const revealed = room.phase === 'reveal' || room.phase === 'verdict';
-  const trib = room.game === 'tribunal' && room.t;
   const qdn = room.game === 'qui-de-nous' && room.q;
-  let voteMap = trib ? (room.phase === 'accuse' ? room.t.submissions : room.t.votes) : room.votes;
+  let voteMap = room.votes;
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
-  if (room.game === 'proces') voteMap = new Map(room.pr && room.pr.trial && room.phase === 'proces' && room.pr.trial.stage === 'vote' ? Object.keys(room.pr.trial.votes).map(id => [id, true]) : []);
   const revealedQ = room.phase === 'qresult';
   const players = [...room.players.values()]
     .sort((x, y) => x.joinedAt - y.joinedAt)
     .map(p => ({
       id: p.id,
       name: p.name,
-      look: p.look || null,
       connected: isConnected(p),
       isHost: p.id === room.hostId,
       hasVoted: voteMap.has(p.id),
-      vote: (revealed && !(trib && room.phase === 'accuse')) || revealedQ ? (voteMap.get(p.id) || null) : null, // votes cachés avant la révélation
+      vote: revealed || revealedQ ? (voteMap.get(p.id) || null) : null, // votes cachés avant la révélation
     }));
   let totals = null;
   if (room.phase === 'reveal') {
@@ -410,58 +429,32 @@ function publicState(room) {
     useBase: room.useBase,
     customCount: room.custom.length,
     baseCount: QUESTIONS.length,
-    trialSeconds: room.trialSeconds,
-    trial: room.game === 'tribunal' ? tribunalState(room) : null,
     qdn: room.game === 'qui-de-nous' ? qdnState(room) : null,
     juge: room.game === 'meilleure-reponse' ? jugeState(room) : null,
     final: room.phase === 'final' ? finalState(room) : null,
-    proces: room.game === 'proces' ? PR.publicState(room) : null,
     qBase: room.qBase,
-    record: Object.fromEntries(room.record),
     serverNow: Date.now(),
   };
-}
-
-function emit(room, event, data) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const p of room.players.values()) for (const res of p.conns) res.write(payload);
-}
-const PR = createProces({ broadcast: r => broadcast(r), emit, connectedPlayers, isConnected });
-
-const LOOK = {
-  color: ['#ff6b5b', '#ffb547', '#c6f432', '#4ade80', '#2dd4bf', '#7cc4ff', '#a78bfa', '#ff7ad9', '#f5f0e6', '#8b7355'],
-  pattern: ['uni', 'rayures', 'pois', 'carreaux', 'zigzag'],
-  accessory: ['aucun', 'melon', 'lunettes', 'noeud', 'moustache', 'couronne', 'bonnet'],
-  expression: ['content', 'fache', 'choque', 'malin', 'blase'],
-};
-function cleanLook(l) {
-  if (!l || typeof l !== 'object') return null;
-  const out = {};
-  for (const k of Object.keys(LOOK)) out[k] = LOOK[k].includes(l[k]) ? l[k] : LOOK[k][0];
-  return out;
 }
 
 function broadcast(room) {
   room.lastActivity = Date.now();
   const state = publicState(room);
   for (const p of room.players.values()) {
-    let myVote = room.votes.get(p.id) || null, mySubmission = null;
-    if (room.game === 'tribunal' && room.t) {
-      myVote = room.t.votes.get(p.id) || null;
-      mySubmission = room.t.submissions.get(p.id) || null;
-    }
+    let myVote = room.votes.get(p.id) || null;
     let myAnswer = null, myAnswerId = null;
     if (room.game === 'meilleure-reponse' && room.j) {
       myAnswer = room.j.answers.get(p.id) || null;
       const mine = room.j.list.find(x => x.pid === p.id);
       myAnswerId = mine ? mine.id : null;
     }
-    let myProps = null;
+    let myProps = null, myCourtVote = null;
     if (room.game === 'qui-de-nous' && room.q) {
       myVote = room.q.votes.get(p.id) || null;
+      if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, mySubmission, myProps, myAnswer, myAnswerId, procesMe: room.game === 'proces' ? PR.privateState(room, p.id) : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -490,7 +483,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearTrialTimer(room); PR.clear(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -520,7 +513,6 @@ async function handleApi(req, res, url) {
     if (!name) return json(res, 400, { error: 'Choisis un pseudo.' });
     const room = createRoom(body.game);
     const p = addPlayer(room, name);
-    p.look = cleanLook(body.look);
     return json(res, 200, { code: room.code, playerId: p.id, token: p.token });
   }
 
@@ -530,13 +522,6 @@ async function handleApi(req, res, url) {
   if (!room) return json(res, 404, { error: "Ce groupe n'existe pas (ou plus)." });
 
   // Infos publiques (avant de rejoindre)
-  // Image d'une carte perso (servie à part pour ne pas alourdir l'état temps réel)
-  if (req.method === 'GET' && action === 'img') {
-    const img = PR.cardImage(room, String(parts[4] || ''));
-    if (!img) return json(res, 404, { error: 'Image introuvable' });
-    res.writeHead(200, { 'Content-Type': img.type, 'Cache-Control': 'public, max-age=86400' });
-    return res.end(img.data);
-  }
   if (req.method === 'GET' && !action) {
     const token = url.searchParams.get('token');
     return json(res, 200, {
@@ -581,7 +566,6 @@ async function handleApi(req, res, url) {
     const taken = [...room.players.values()].some(p => p.name.toLowerCase() === name.toLowerCase());
     if (taken) return json(res, 409, { error: 'Ce pseudo est déjà pris dans ce groupe.' });
     const p = addPlayer(room, name);
-    p.look = cleanLook(body.look);
     broadcast(room);
     return json(res, 200, { code: room.code, playerId: p.id, token: p.token });
   }
@@ -594,7 +578,6 @@ async function handleApi(req, res, url) {
     case 'settings': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (GAMES.includes(body.game) && room.phase === 'lobby') room.game = body.game;
-      if (Number.isFinite(body.trialSeconds)) room.trialSeconds = Math.max(30, Math.min(600, Math.round(body.trialSeconds)));
       if (typeof body.useBase === 'boolean') room.useBase = body.useBase;
       if (typeof body.qBase === 'boolean') room.qBase = body.qBase;
       if (Array.isArray(body.custom)) {
@@ -608,16 +591,9 @@ async function handleApi(req, res, url) {
     }
     case 'start':
     case 'next': {
-      const prJudge = action === 'next' && room.game === 'proces' && room.pr && room.pr.trial && room.pr.trial.judgeId === p.id;
-      if (!isHost && !prJudge) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
+      if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (action === 'start' && room.phase !== 'lobby' && room.phase !== 'final') return json(res, 200, { ok: true });
       const fresh = action === 'start' || room.phase === 'final';
-      if (room.game === 'proces') {
-        const err = fresh ? PR.start(room) : PR.next(room, isHost, p.id);
-        if (err) return json(res, 409, { error: err });
-        broadcast(room);
-        return json(res, 200, { ok: true });
-      }
       if (room.game === 'meilleure-reponse') {
         if (connectedPlayers(room).length < 2) return json(res, 409, { error: 'Il faut au moins 2 joueurs.' });
         if (fresh || !room.j) jugeStart(room);
@@ -628,14 +604,7 @@ async function handleApi(req, res, url) {
       if (room.game === 'qui-de-nous') {
         if (connectedPlayers(room).length < 2) return json(res, 409, { error: 'Il faut au moins 2 joueurs.' });
         if (action === 'start' || room.phase === 'final' || !room.q) qdnStart(room);
-        else if (room.phase === 'qresult') qdnNext(room);
-        broadcast(room);
-        return json(res, 200, { ok: true });
-      }
-      if (room.game === 'tribunal') {
-        if (connectedPlayers(room).length < 2) return json(res, 409, { error: 'Il faut au moins 2 joueurs pour un procès.' });
-        if (fresh) room.trialHistory = [];
-        tribunalStartRound(room);
+        else if (room.phase === 'qresult' || room.phase === 'qcourt') { clearCourtTimer(room); qdnNext(room); }
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -652,41 +621,10 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
-    // --- Tribunal ---
-    case 'accuse': {
-      if (room.game !== 'tribunal' || room.phase !== 'accuse') return json(res, 409, { error: "Ce n'est plus le moment d'accuser." });
-      if (p.id === room.t.accusedId) return json(res, 403, { error: "Tu ne peux pas t'accuser toi-même." });
-      const text = unquote(String(body.text || '').replace(/\s+/g, ' ')).slice(0, 220);
-      if (text.length < 3) return json(res, 400, { error: 'Écris une vraie accusation.' });
-      room.t.submissions.set(p.id, text);
-      tribunalCheckSubmissions(room);
-      broadcast(room);
-      return json(res, 200, { ok: true });
-    }
-    case 'chat': {
-      if (room.game !== 'tribunal' || room.phase !== 'trial') return json(res, 409, { error: "L'audience est fermée." });
-      const text = String(body.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
-      if (!text) return json(res, 400, { error: 'Message vide' });
-      const now = Date.now();
-      if (p.lastMsg && now - p.lastMsg < 500) return json(res, 429, { error: 'Doucement, maître !' });
-      p.lastMsg = now;
-      room.t.chat.push({ id: ++room.msgSeq, pid: p.id, text, ts: now });
-      if (room.t.chat.length > 200) room.t.chat.splice(0, room.t.chat.length - 200);
-      broadcast(room);
-      return json(res, 200, { ok: true });
-    }
-    case 'jury': {
-      if (room.game !== 'tribunal' || room.phase !== 'trial') return json(res, 409, { error: 'Le vote est clos.' });
-      if (p.id === room.t.accusedId) return json(res, 403, { error: "L'accusé·e ne vote pas." });
-      if (body.choice !== 'guilty' && body.choice !== 'innocent') return json(res, 400, { error: 'Choix invalide' });
-      room.t.votes.set(p.id, body.choice);
-      broadcast(room);
-      return json(res, 200, { ok: true });
-    }
     // --- Finir le jeu (tous les jeux) ---
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      if (room.phase !== 'lobby') { clearTrialTimer(room); PR.clear(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -751,6 +689,50 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Tribunal de contestation (Qui de nous ?) ---
+    case 'contest': {
+      if (room.game !== 'qui-de-nous' || room.phase !== 'qresult') return json(res, 409, { error: "Ce n'est pas le moment." });
+      const ct = contestCheck(room); // revérifie (quelqu'un a pu partir)
+      room.q.result.contest = ct;
+      if (!ct.possible) { broadcast(room); return json(res, 409, { error: ct.reason }); }
+      if (p.id !== ct.accusedId) return json(res, 403, { error: 'Seule la personne désignée peut contester.' });
+      openCourt(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'court-chat': {
+      const c = room.q && room.q.court;
+      if (room.phase !== 'qcourt' || !c || c.stage === 'verdict') return json(res, 409, { error: "L'audience est levée." });
+      const text = String(body.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
+      if (!text) return json(res, 400, { error: 'Message vide' });
+      const now = Date.now();
+      if (p.courtLast && now - p.courtLast < 400) return json(res, 429, { error: 'Doucement !' });
+      p.courtLast = now;
+      c.chat.push({ id: ++c.seq, pid: p.id, text, ts: now });
+      if (c.chat.length > 200) c.chat.splice(0, c.chat.length - 200);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'court-next': {
+      const c = room.q && room.q.court;
+      if (room.phase !== 'qcourt' || !c) return json(res, 409, { error: 'Pas de tribunal.' });
+      const judge = room.players.get(c.judgeId);
+      if (!(p.id === c.judgeId || (isHost && (!judge || !isConnected(judge))))) return json(res, 403, { error: 'Seul le juge fait avancer le procès.' });
+      if (c.stage === 'debat') courtOpenVote(room);
+      else if (c.stage === 'vote') courtVerdict(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'court-ballot': {
+      const c = room.q && room.q.court;
+      if (room.phase !== 'qcourt' || !c || c.stage !== 'vote') return json(res, 409, { error: 'Le vote est clos.' });
+      if ([c.accusedId, c.procId, c.avocatId].includes(p.id)) return json(res, 403, { error: "L'accusé·e, le procureur et l'avocat·e ne votent pas." });
+      if (!['coupable', 'innocent'].includes(body.choice)) return json(res, 400, { error: 'Choix invalide' });
+      c.votes.set(p.id, body.choice);
+      courtCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     case 'close': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (room.game === 'meilleure-reponse' && room.j) {
@@ -762,13 +744,10 @@ async function handleApi(req, res, url) {
       if (room.game === 'qui-de-nous' && room.q) {
         if (room.phase === 'prompts') qdnBegin(room);
         else if (room.phase === 'qvote') qdnReveal(room);
-        else if (room.phase === 'qresult') room.phase = 'final';
+        else if (room.phase === 'qresult' || room.phase === 'qcourt') { clearCourtTimer(room); room.phase = 'final'; }
         broadcast(room);
         return json(res, 200, { ok: true });
       }
-      if (room.phase === 'accuse') tribunalOpenTrial(room);
-      else if (room.phase === 'trial') tribunalVerdict(room);
-      broadcast(room);
       return json(res, 200, { ok: true });
     }
     case 'reveal': {
@@ -778,9 +757,9 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearTrialTimer(room); PR.clear(room); room.pr = null;
+      clearCourtTimer(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.t = null; room.q = null; room.j = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -793,26 +772,8 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
-    case 'look': {
-      const look = cleanLook(body.look);
-      if (!look) return json(res, 400, { error: 'Apparence invalide' });
-      p.look = look;
-      broadcast(room);
-      return json(res, 200, { ok: true });
-    }
-    default: {
-      if (action && action.startsWith('pr-')) {
-        if (room.game !== 'proces') return json(res, 409, { error: "Ce n'est pas le bon jeu." });
-        const r = PR.action(room, p, action, body, isHost);
-        if (!r) return json(res, 404, { error: 'Action inconnue' });
-        const [status, msg] = r;
-        if (status === 204) { res.writeHead(204); return res.end(); }
-        if (status !== 200) return json(res, status, { error: msg || 'Refusé' });
-        broadcast(room);
-        return json(res, 200, { ok: true, rev: room.prDeck ? room.prDeck.rev : undefined });
-      }
+    default:
       return json(res, 404, { error: 'Action inconnue' });
-    }
   }
 }
 

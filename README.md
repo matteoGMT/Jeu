@@ -2,9 +2,8 @@
 
 Jeux disponibles, en multijoueur temps réel (salons privés, pseudo sans compte) :
 - **Tu préfères ?** — votes cachés puis révélés.
-- **Qui de nous ?** — chacun écrit ses propositions, tout le monde désigne un joueur ; ceux qui votent avec la majorité gagnent 1 point.
+- **Qui de nous ?** — chacun écrit ses propositions, tout le monde désigne un joueur ; ceux qui votent avec la majorité gagnent 1 point. La personne désignée peut **contester** (dès 4 joueurs, sauf unanimité) : tribunal avec juge au hasard (vote ×5), procureur (a voté pour elle), avocat·e (n'a pas voté pour elle) et public (vote ×1). Acquittée : la majorité perd son point, l'accusé·e et l'avocat·e gagnent +1. Condamnée : le procureur gagne +1.
 - **Meilleure Réponse** — un juge pose une question, les autres répondent en secret ; il choisit la meilleure réponse anonyme, son auteur gagne 1 point.
-- **Le Tribunal** — un joueur est accusé d'un crime inventé par les autres, se défend dans le chat, le jury vote coupable / innocent.
 
 L'hôte peut changer de jeu à tout moment sans réinviter personne, et « 🏁 Finir le jeu » affiche les résultats finaux de chaque jeu.
 
@@ -62,40 +61,9 @@ Le catalogue est en haut de `public/app.js` (`GAMES`). Le serveur gère déjà s
 ```
 server.js       serveur HTTP + temps réel (Server-Sent Events), salons en mémoire
 questions.js    paquet de questions « Humour noir »
-accusations.js  accusations de secours du Tribunal
 propositions.js propositions surprises de « Qui de nous ? »
 questions-juge.js questions au hasard de « Meilleure Réponse »
 lancer.js + LANCER LE JEU.bat   lanceur double-clic (jeu + lien public)
 public/         index.html, style.css, app.js (interface)
 ```
 
----
-
-## « Objection, Moufle ! » — procès absurde (5ᵉ jeu)
-
-Jeu de procès humoristique inspiré des mécaniques des jeux de tribunal improvisé, avec une identité 100 % originale (mascottes « moufles » dessinées en SVG, cartes et textes écrits pour ce projet).
-
-### Fichiers
-```
-proces/logique.js   règles, rôles, étapes, minuteurs, validation des actions (serveur)
-proces/contenu.js   cartes de preuve, accusations, peines
-public/proces.js    interface (lobby, salle d'audience, résumé, résultats)
-public/proces.css   styles du jeu
-public/moufle.js    générateur des personnages (couleur, motif, accessoire, expression)
-```
-
-### Ajouter des cartes
-Dans `proces/contenu.js`, ajoute une ligne dans `CARTES` :
-```js
-['objet', '🥄', 'Une cuillère tordue', 'Retrouvée sous le canapé.'],
-```
-Catégories : `objet`, `photo`, `lieu`, `temoignage`, `document`, `evenement`, `presse`.
-Sans toucher au code : dans la salle d'attente, l'hôte clique sur **Éditer le paquet perso** (titre, description, catégorie, emoji, image PNG/JPEG/WebP/GIF ≤ 5 Mo, compressée automatiquement).
-
-### Ajouter un rôle
-1. `proces/logique.js` : ajoute la clé dans `OPTIONAL_ORDER` (et `VOTER_ROLES` s'il vote), puis gère ses actions dans `action()`.
-2. `public/proces.js` : ajoute sa description dans `ROLE_INFO` et son panneau dans `view()`.
-
-### Stockage
-Les salons et le paquet perso vivent dans la mémoire du serveur (pas de base de données) : c'est du vrai multijoueur à distance, mais tout est effacé si le serveur redémarre. Utilise **Exporter / Importer** dans l'éditeur pour garder ton paquet perso.
-Pour un stockage permanent, il faudrait ajouter une base (ex. Postgres gratuit sur Render ou Supabase) : ce n'est **pas** implémenté.

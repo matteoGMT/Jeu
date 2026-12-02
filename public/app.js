@@ -7,18 +7,12 @@
     { id: 'tu-preferes', title: 'Tu préfères ?', tag: 'Disponible', art: 'A/B', eyebrow: 'Humour noir',
       desc: 'Deux options horribles, un seul choix. Les votes restent cachés jusqu\'à ce que tout le monde ait répondu.',
       long: 'Deux options atroces. Chacun vote en secret. Quand tout le monde a répondu, on découvre qui a choisi quoi.' },
-    { id: 'tribunal', title: 'Le Tribunal', tag: 'Nouveau', art: '⚖', eyebrow: 'Procès entre potes',
-      desc: 'Un pote est accusé d\'un crime inventé par les autres. Il se défend en direct, le jury tranche : coupable ou innocent ?',
-      long: 'À chaque affaire, un joueur passe au banc des accusés. Les autres rédigent l\'acte d\'accusation, l\'accusé se défend dans le chat de l\'audience, et le jury vote en secret.' },
     { id: 'qui-de-nous', title: 'Qui de nous ?', tag: 'Nouveau', art: '?!', eyebrow: 'Votes entre potes',
-      desc: 'Chacun écrit ses « Qui de nous… », puis tout le monde désigne un pote. Vote avec la majorité pour marquer des points.',
-      long: 'Chacun écrit en secret ses propositions (« …finira en prison »). Ensuite, elles tombent une par une : tout le monde désigne un joueur. Ceux qui votent avec la majorité gagnent 1 point.' },
+      desc: 'Chacun écrit ses « Qui de nous… », tout le monde désigne un pote… et la victime peut contester devant le tribunal !',
+      long: 'Chacun écrit en secret ses propositions (« …finira en prison »). Elles tombent une par une : tout le monde désigne un joueur, et ceux qui votent avec la majorité gagnent 1 point. La personne désignée peut contester : un tribunal s\'ouvre avec juge, procureur, avocat et public.' },
     { id: 'meilleure-reponse', title: 'Meilleure Réponse', tag: 'Nouveau', art: 'Q?', eyebrow: 'Le juge tranche',
       desc: 'Un juge pose une question, les autres répondent en secret. Il choisit sa réponse préférée sans savoir qui l\'a écrite.',
       long: 'À chaque manche, un joueur devient le juge et pose une question. Les autres y répondent en secret. Le juge découvre les réponses de façon anonyme et choisit sa préférée : son auteur gagne 1 point.' },
-    { id: 'proces', title: 'Objection, Moufle !', tag: 'Nouveau', art: '🧤', eyebrow: 'Grand procès absurde',
-      desc: 'Juge, procureur, avocat, témoins, journaliste… Des procès absurdes à coups de preuves improbables. Dès 3 joueurs.',
-      long: 'Incarnez des moufles dans un tribunal complètement absurde. Le procureur accuse, la défense contre-attaque avec des cartes de preuve improbables, témoins et journaliste s\'en mêlent, le jury vote et le juge tranche. Les rôles tournent à chaque procès.' },
     { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
@@ -68,10 +62,8 @@
   const COLORS = ['#ff4d3d', '#c6f432', '#ffb547', '#7cc4ff', '#ff7ad9', '#a78bfa', '#4ade80', '#fb923c', '#f472b6', '#2dd4bf'];
   function colorFor(id) { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0; return COLORS[n % COLORS.length]; }
   function avatar(p) {
-    if (S && S.game === 'proces' && window.ProcesUI) return window.ProcesUI.mouf(p, 30);
     return h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase());
   }
-  const myLook = () => { let l = store.get('ss:look'); if (!l && window.Moufle) { l = window.Moufle.random(); store.set('ss:look', l); } return l; };
   // Lien public (tunnel) fourni par le lanceur quand on joue depuis son ordi
   const isLocal = /^(localhost|127\.|192\.168\.|10\.|172\.)/.test(location.hostname);
   let publicUrl = null;
@@ -96,7 +88,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'tribunal', 'qui-de-nous', 'meilleure-reponse', 'proces'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -161,7 +153,7 @@
       if (!name) return (createErr.textContent = 'Choisis un pseudo.');
       createBtn.disabled = true;
       try {
-        const r = await api('/rooms', { name, game: G.id, look: myLook() });
+        const r = await api('/rooms', { name, game: G.id });
         store.set('ss:name', name);
         store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
         location.hash = '#/salon/' + r.code;
@@ -174,7 +166,7 @@
       if (!name) return (joinErr.textContent = 'Choisis un pseudo.');
       joinBtn.disabled = true;
       try {
-        const r = await api(`/rooms/${code}/join`, { name, look: myLook() });
+        const r = await api(`/rooms/${code}/join`, { name });
         store.set('ss:name', name);
         store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
         location.hash = '#/salon/' + r.code;
@@ -235,7 +227,7 @@
       const n = name.value.trim(); if (!n) return (err.textContent = 'Choisis un pseudo.');
       btn.disabled = true;
       try {
-        const r = await api(`/rooms/${code}/join`, { name: n, look: myLook() });
+        const r = await api(`/rooms/${code}/join`, { name: n });
         store.set('ss:name', n);
         store.set(sessionKey(code), { token: r.token, playerId: r.playerId });
         connect(code, { token: r.token, playerId: r.playerId });
@@ -265,7 +257,6 @@
     S = null; lobbyEl = null; customDraft = null; connBanner = null;
     const es = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(session.token)}`);
     live = es;
-    es.addEventListener('react', e => { try { window.ProcesUI && window.ProcesUI.react(JSON.parse(e.data)); } catch {} });
     es.addEventListener('state', e => {
       connBanner = null;
       S = JSON.parse(e.data);
@@ -310,18 +301,16 @@
   function confirmLeave() { return window.confirm('Quitter le groupe ?'); }
 
   let shell = null;
-  let procView = null;    // salle d'audience d'« Objection, Moufle ! »       // { head, banner } du rendu courant
-  let trialView = null;   // salle d'audience montée (mise à jour sur place)
-  let accuseEl = null;    // formulaire d'accusation conservé
+  let courtView = null;   // tribunal de « Qui de nous ? » (mis à jour sur place)
+  let lastPhase = null;   // pour déclencher l'animation d'entrée au tribunal
 
   function phaseTitle() {
     if (S.phase === 'lobby') return 'Ton groupe';
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
-    if (S.game === 'tribunal') return `Affaire n° ${S.round}`;
-    if (S.game === 'proces') return `Procès ${S.round}/${S.proces ? S.proces.rounds : '?'}`;
     if (S.game === 'qui-de-nous') {
       if (S.phase === 'prompts') return 'Propositions';
+      if (S.phase === 'qcourt') return '⚖️ Le tribunal';
       return `Question ${S.round}/${S.qdn ? S.qdn.total : '?'}`;
     }
     return `Question ${S.round}`;
@@ -378,51 +367,39 @@
     const head = buildHead();
     const banner = h('div', { class: 'banner', hidden: !connBanner }, connBanner || '');
 
-    // Salle d'audience : mise à jour sur place pour ne pas perdre le message en cours d'écriture
-    const prT = S.game === 'proces' && S.phase === 'proces' && S.proces && S.proces.trial;
-    if (prT && prT.stage !== 'resume') {
+    // Animation d'entrée au tribunal (une fois, quand la contestation commence)
+    const inCourt = S.game === 'qui-de-nous' && S.phase === 'qcourt' && S.qdn && S.qdn.court;
+    if (inCourt && lastPhase && lastPhase !== 'qcourt') courtIntro();
+    lastPhase = S.phase;
+
+    // Tribunal : mis à jour sur place pour ne pas perdre le message en cours d'écriture
+    if (inCourt) {
       const key = `${S.code}:${S.round}`;
-      if (procView && procView.key === key && shell && document.contains(procView.el)) {
+      if (courtView && courtView.key === key && shell && document.contains(courtView.el)) {
         shell.head.replaceWith(head); shell.banner.replaceWith(banner);
         shell = { head, banner };
-        procView.update();
+        courtView.update();
         return;
       }
-      procView = window.ProcesUI.view(key);
-    } else procView = null;
-    if (S.game === 'tribunal' && S.phase === 'trial') {
-      const key = `${S.code}:${S.round}`;
-      if (trialView && trialView.key === key && shell && document.contains(trialView.el)) {
-        shell.head.replaceWith(head); shell.banner.replaceWith(banner);
-        shell = { head, banner };
-        trialView.update();
-        return;
-      }
-      trialView = buildTrial(key);
-    } else trialView = null;
-    if (!(S.game === 'tribunal' && S.phase === 'accuse')) accuseEl = null;
+      courtView = buildCourt(key);
+    } else courtView = null;
     if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
     if (!(S.game === 'meilleure-reponse' && jEl && jEl._key === `${S.phase}:${S.round}`)) jEl = null;
 
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
-    else if (S.game === 'proces') body = procView ? procView.el : window.ProcesUI.resume();
     else if (S.game === 'meilleure-reponse') {
       if (S.phase === 'jask') body = renderJAsk(isHost);
       else if (S.phase === 'janswer') body = renderJAnswer(isHost);
       else if (S.phase === 'jpick') body = renderJPick(isHost);
       else body = renderJResult(isHost);
     }
-    else if (S.game === 'tribunal') {
-      if (S.phase === 'accuse') body = renderAccuse(isHost);
-      else if (S.phase === 'trial') { body = trialView.el; }
-      else body = renderVerdict(isHost);
-    }
     else if (S.game === 'qui-de-nous') {
       if (S.phase === 'prompts') body = renderPrompts(isHost);
       else if (S.phase === 'qvote') body = renderQVote(isHost);
       else if (S.phase === 'qresult') body = renderQResult(isHost);
+      else if (S.phase === 'qcourt') body = courtView.el;
       else body = renderFinal(isHost);
     }
     else if (S.phase === 'question') body = renderQuestion(isHost);
@@ -430,7 +407,7 @@
 
     // garde le focus si quelqu'un est en train d'écrire
     const active = document.activeElement;
-    const keepers = [lobbyEl, accuseEl, promptEl, jEl].filter(Boolean);
+    const keepers = [lobbyEl, promptEl, jEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -440,8 +417,7 @@
       !me ? h('p', { class: 'hint' }, 'Tu as été retiré du groupe.') : null,
     ));
     shell = { head, banner };
-    if (trialView) trialView.update(true);
-    if (procView) procView.update();
+    if (courtView) courtView.update(true);
 
     if (keep && document.contains(keep.el)) {
       keep.el.focus({ preventScroll: true });
@@ -523,43 +499,17 @@
     );
   }
 
-  function tribunalSettings() {
-    const opts = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']];
-    return h('div', { class: 'card stack' },
-      h('h3', {}, 'Durée de chaque procès'),
-      h('div', { class: 'segmented' }, opts.map(([sec, label]) =>
-        h('button', { class: 'seg' + (S.trialSeconds === sec ? ' on' : ''), onclick: () => act('settings', { trialSeconds: sec }) }, label))),
-      h('p', { class: 'hint' }, 'L\'hôte peut aussi clore les débats plus tôt.'),
-    );
-  }
-
-  function tribunalRules() {
-    return h('div', { class: 'card rules' },
-      h('h3', {}, 'Comment ça marche'),
-      h('ol', {},
-        h('li', {}, h('b', {}, 'Acte d\'accusation. '), 'Un joueur est tiré au sort. Les autres écrivent en secret de quoi il est accusé ; une accusation est choisie au hasard.'),
-        h('li', {}, h('b', {}, 'Audience. '), 'L\'accusé se défend dans le chat. Le jury peut l\'interroger, l\'enfoncer… et voter à tout moment.'),
-        h('li', {}, h('b', {}, 'Verdict. '), 'À la fin du temps, les votes sont révélés : coupable ou innocent. En cas d\'égalité, le doute profite à l\'accusé.'),
-      ),
-    );
-  }
-
   function renderLobby(isHost) {
     const online = S.players.filter(p => p.connected).length;
     const host = S.players.find(p => p.isHost);
-    const trib = S.game === 'tribunal';
     const qdn = S.game === 'qui-de-nous';
     const jg = S.game === 'meilleure-reponse';
-    const pr = S.game === 'proces';
-    const canStart = pr ? online >= 3 : trib || qdn || jg ? online >= 2 : (S.useBase || S.customCount);
+    const canStart = qdn || jg ? online >= 2 : (S.useBase || S.customCount);
     let label;
-    if (pr) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `⚖️ Ouvrir le premier procès · ${online} joueurs`;
-    else
-    if (trib) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Ouvrir la première audience · ${online} joueurs`;
-    else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
+    if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (trib || qdn || jg || pr) lobbyEl = null;
+    if (qdn || jg) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -577,12 +527,9 @@
       ),
       playersCard(false),
       gameSwitcher(isHost),
-      trib ? tribunalRules() : null,
       qdn ? qdnRules() : null,
       jg ? jugeRules() : null,
-      ...(pr ? window.ProcesUI.lobbyParts() : []),
-      isHost && !pr ? (trib ? tribunalSettings() : qdn ? qdnSettings() : hostSettings()) : null,
-      trib && Object.keys(S.record || {}).length ? recordCard() : null,
+      isHost ? (qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -663,236 +610,13 @@
     );
   }
 
-  // ================== LE TRIBUNAL ==================
+  // ================== OUTILS ==================
   const byId = id => S.players.find(p => p.id === id);
   const nameOf = id => (byId(id) || { name: 'Un fantôme' }).name;
   let clockOffset = 0; // serveur - client
 
-  function accusedBlock(big = true) {
-    const p = byId(S.trial.accusedId) || { id: S.trial.accusedId || 'x', name: 'Accusé·e disparu·e' };
-    return h('div', { class: 'accused' + (big ? ' big' : '') },
-      h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
-      h('div', {},
-        h('span', { class: 'label' }, 'Le peuple contre'),
-        h('div', { class: 'accused-name' }, p.name, p.id === S.you ? ' (toi)' : ''),
-      ),
-    );
-  }
-
-  // --- 1. acte d'accusation ---
-  function renderAccuse(isHost) {
-    lobbyEl = null;
-    const t = S.trial;
-    const amAccused = S.you === t.accusedId;
-    const accusedName = nameOf(t.accusedId);
-    const progress = h('div', { class: 'progress' }, h('div', { style: `width:${t.jurorsCount ? (t.submittedCount / t.jurorsCount) * 100 : 0}%` }));
-    const status = h('p', { class: 'vote-status' }, `${t.submittedCount}/${t.jurorsCount} accusations déposées`);
-
-    let main;
-    if (amAccused) {
-      main = h('div', { class: 'card stack center-text' },
-        accusedBlock(),
-        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,40px)' }, 'Tu passes au banc des accusés.'),
-        h('p', { class: 'hint' }, 'Le jury est en train de rédiger ton acte d\'accusation. Prépare ta défense…'),
-        progress, status,
-      );
-    } else {
-      if (!accuseEl) {
-        const ta = h('textarea', { class: 'input', maxlength: 220, rows: 3, placeholder: 'ex : avoir vendu sa grand-mère sur Leboncoin' });
-        const err = h('p', { class: 'error' });
-        const send = h('button', { class: 'btn accent', type: 'submit' }, 'Déposer l\'accusation');
-        accuseEl = h('form', { class: 'stack', onsubmit: async e => {
-          e.preventDefault(); err.textContent = '';
-          const text = ta.value.trim();
-          if (text.length < 3) { err.textContent = 'Écris une vraie accusation.'; return; }
-          send.disabled = true;
-          try { await api(`/rooms/${ctx.code}/accuse`, { token: ctx.token, text }); toast('Accusation déposée'); }
-          catch (e2) { err.textContent = e2.message; }
-          send.disabled = false;
-        } },
-          h('label', { class: 'field' },
-            h('span', { class: 'label' }, `${accusedName} est accusé·e de…`), ta),
-          err, send,
-        );
-        accuseEl._ta = ta; accuseEl._send = send;
-      }
-      if (S.mySubmission && document.activeElement !== accuseEl._ta && !accuseEl._ta.value) accuseEl._ta.value = S.mySubmission;
-      accuseEl._send.textContent = S.mySubmission ? 'Modifier mon accusation' : 'Déposer l\'accusation';
-      main = h('div', { class: 'card stack' },
-        accusedBlock(),
-        h('h2', { class: 'q-title', style: 'font-size:clamp(24px,4.5vw,38px);text-align:left' }, `De quoi accuses-tu ${accusedName} ?`),
-        h('p', { class: 'hint' }, 'Une des accusations sera tirée au sort. Son auteur restera secret jusqu\'au verdict.'),
-        accuseEl,
-        S.mySubmission ? h('p', { class: 'ok-note' }, '✓ Ton accusation est déposée. Tu peux encore la modifier.') : null,
-        progress, status,
-      );
-    }
-    return h('div', { class: 'room' },
-      main,
-      playersCard(true),
-      isHost ? h('div', { class: 'bar-actions' },
-        h('button', { class: 'btn ghost small', onclick: () => act('close') },
-          t.submittedCount ? 'Ouvrir l\'audience sans attendre' : 'Tirer une accusation au hasard')) : null,
-    );
-  }
-
-  // --- 2. audience (mise à jour sur place) ---
-  function buildTrial(key) {
-    const t0 = S.trial;
-    const amAccused = S.you === t0.accusedId;
-    const timer = h('span', { class: 'timer' }, '—');
-    const caseCard = h('div', { class: 'card case' },
-      h('div', { class: 'case-top' }, h('span', { class: 'label' }, `Affaire n° ${S.round}`), timer),
-      accusedBlock(),
-      h('p', { class: 'charge-intro' }, 'est accusé·e de :'),
-      h('blockquote', { class: 'charge' }, '« ', t0.accusation, ' »'),
-    );
-
-    // vote du jury
-    const btnG = h('button', { class: 'jury-btn guilty', onclick: () => vote('guilty') }, h('span', {}, '🔨'), 'Coupable');
-    const btnI = h('button', { class: 'jury-btn innocent', onclick: () => vote('innocent') }, h('span', {}, '🕊'), 'Innocent');
-    const juryInfo = h('p', { class: 'vote-status' });
-    const hostSlot = h('div', { class: 'bar-actions' });
-    function vote(c) { if (S.myVote === c) return; S.myVote = c; paintVote(); act('jury', { choice: c }); }
-    function paintVote() {
-      btnG.classList.toggle('on', S.myVote === 'guilty'); btnI.classList.toggle('on', S.myVote === 'innocent');
-      btnG.parentElement && btnG.parentElement.classList.toggle('has-vote', !!S.myVote);
-    }
-    const juryCard = amAccused
-      ? h('div', { class: 'card stack center-text' },
-          h('h3', {}, 'Défends-toi !'),
-          h('p', { class: 'hint' }, 'Le jury peut voter à tout moment et changer d\'avis. Les votes restent secrets jusqu\'au verdict.'),
-          juryInfo)
-      : h('div', { class: 'card stack' },
-          h('h3', {}, 'Ton vote (secret)'),
-          h('div', { class: 'jury' }, btnG, btnI),
-          juryInfo);
-
-    // chat
-    const list = h('div', { class: 'chat-list', role: 'log', 'aria-live': 'polite' });
-    const input = h('input', { class: 'input', maxlength: 300, autocomplete: 'off', enterkeyhint: 'send',
-      placeholder: amAccused ? 'Plaide ta cause…' : 'Interroge l\'accusé·e, charge-le…' });
-    const form = h('form', { class: 'chat-form', onsubmit: e => {
-      e.preventDefault();
-      const text = input.value.trim(); if (!text) return;
-      input.value = ''; stick = true;
-      act('chat', { text });
-    } }, input, h('button', { class: 'btn accent small', type: 'submit', 'aria-label': 'Envoyer' }, 'Envoyer'));
-    const chatCard = h('div', { class: 'card chat' },
-      h('div', { class: 'chat-head' }, h('h3', {}, 'Audience'), h('span', { class: 'hint' }, amAccused ? 'Tes messages apparaissent en doré' : 'L\'accusé·e parle en doré')),
-      list, form);
-
-    let lastId = 0, stick = true;
-    list.addEventListener('scroll', () => { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60; });
-
-    function msgNode(m) {
-      if (!m.pid) return h('div', { class: 'msg system' }, m.text);
-      const p = byId(m.pid) || { id: m.pid, name: '???' };
-      const accused = m.pid === S.trial.accusedId;
-      return h('div', { class: 'msg' + (accused ? ' defense' : '') + (m.pid === S.you ? ' mine' : '') },
-        h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
-        h('div', { class: 'bubble' },
-          h('span', { class: 'who' }, p.name, accused ? ' · défense' : ''),
-          h('span', { class: 'txt' }, m.text)),
-      );
-    }
-
-    const el = h('div', { class: 'room' },
-      h('div', { class: 'trial-grid' },
-        h('div', { class: 'trial-side' }, caseCard, juryCard, hostSlot),
-        chatCard,
-      ),
-    );
-
-    function tick() {
-      const left = Math.max(0, Math.ceil((S.trial.endsAt - (Date.now() + clockOffset)) / 1000));
-      timer.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      timer.classList.toggle('urgent', left <= 15);
-    }
-
-    function update(firstMount) {
-      const t = S.trial;
-      // chat incrémental
-      const fresh = t.chat.filter(m => m.id > lastId);
-      if (fresh.length) {
-        const atBottom = stick;
-        fresh.forEach(m => list.append(msgNode(m)));
-        lastId = fresh[fresh.length - 1].id;
-        while (list.children.length > 200) list.firstChild.remove();
-        if (atBottom || firstMount) list.scrollTop = list.scrollHeight;
-      }
-      juryInfo.textContent = `${t.votesCount}/${t.jurorsCount} juré${t.jurorsCount > 1 ? 's ont' : ' a'} voté`;
-      paintVote();
-      hostSlot.replaceChildren(S.hostId === S.you
-        ? h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Clore les débats et rendre le verdict')
-        : '');
-      tick();
-    }
-    return { key, el, update, tick };
-  }
-  setInterval(() => { if (trialView && S && S.phase === 'trial') trialView.tick(); }, 250);
-  setInterval(() => { if (procView && S && S.phase === 'proces') procView.tick(); }, 250);
   // Garde le serveur éveillé sur les hébergeurs gratuits (veille après 15 min sans requête)
   setInterval(() => { if (live) fetch('/api/config').catch(() => {}); }, 4 * 60 * 1000);
-
-  // --- 3. verdict ---
-  function recordCard() {
-    const rows = Object.entries(S.record || {})
-      .map(([id, r]) => ({ id, ...r, p: byId(id) }))
-      .filter(r => r.p)
-      .sort((x, y) => y.guilty - x.guilty || x.acquitted - y.acquitted);
-    if (!rows.length) return null;
-    return h('div', { class: 'card' },
-      h('div', { class: 'players-head' }, h('h3', {}, 'Casier judiciaire'), h('span', {}, 'condamnations · acquittements')),
-      h('ul', { class: 'record' }, rows.map((r, i) => h('li', {},
-        h('span', { class: 'rank' }, i === 0 && r.guilty ? '🏴‍☠️' : String(i + 1)),
-        avatar(r.p), h('span', { class: 'rname' }, r.p.name),
-        h('span', { class: 'rg' }, `${r.guilty} ✗`), h('span', { class: 'ra' }, `${r.acquitted} ✓`)))),
-    );
-  }
-
-  function renderVerdict(isHost) {
-    lobbyEl = null;
-    const t = S.trial;
-    const { guilty, innocent, isGuilty } = t.result;
-    const accusedName = nameOf(t.accusedId);
-    const jurors = S.players.filter(p => p.id !== t.accusedId);
-    const column = (key, title) => {
-      const ps = jurors.filter(p => p.vote === key);
-      return h('div', { class: `jury-col ${key}` },
-        h('div', { class: 'jc-head' }, h('span', {}, title), h('b', {}, String(ps.length))),
-        h('ul', { class: 'players voters' }, ps.length ? ps.map(p => playerChip(p)) : h('li', { class: 'hint' }, 'Personne')),
-      );
-    };
-    let sub;
-    if (!guilty && !innocent) sub = 'Aucun juré n\'a voté. Relaxé·e faute de preuves.';
-    else if (guilty === innocent) sub = 'Égalité : le doute profite à l\'accusé·e.';
-    else if (isGuilty && !innocent) sub = 'À l\'unanimité. Aucune pitié.';
-    else if (!isGuilty && !guilty) sub = 'Acquitté·e à l\'unanimité. Le jury est clément.';
-    else sub = `${isGuilty ? guilty : innocent} voix contre ${isGuilty ? innocent : guilty}.`;
-
-    const others = (t.allAccusations || []).filter(a => a.pid !== t.authorId);
-    return h('div', { class: 'room' },
-      h('div', { class: 'card verdict-card ' + (isGuilty ? 'guilty' : 'innocent') },
-        h('span', { class: 'label' }, `Affaire n° ${S.round} · ${accusedName}`),
-        h('blockquote', { class: 'charge small' }, '« ', t.accusation, ' »'),
-        h('div', { class: 'stamp' }, isGuilty ? 'Coupable' : 'Innocent·e'),
-        h('p', { class: 'verdict-sub' }, sub),
-        h('p', { class: 'hint' }, t.authorId ? `Acte d'accusation rédigé par ${nameOf(t.authorId)}.` : 'Acte d\'accusation tiré au hasard par le greffe.'),
-      ),
-      h('div', { class: 'jury-cols' }, column('guilty', '🔨 Coupable'), column('innocent', '🕊 Innocent')),
-      others.length ? h('div', { class: 'card stack' },
-        h('h3', {}, 'Les autres chefs d\'accusation proposés'),
-        h('ul', { class: 'other-charges' }, others.map(a => h('li', {}, h('span', { class: 'txt' }, '« ' + a.text + ' »'), h('span', { class: 'by' }, '— ' + nameOf(a.pid))))),
-      ) : null,
-      recordCard(),
-      isHost
-        ? h('div', { class: 'bar-actions' },
-            h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Affaire suivante →'),
-            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour à la salle d\'attente'))
-        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va appeler l\'affaire suivante')),
-    );
-  }
 
   // ================== QUI DE NOUS ? ==================
   let promptEl = null;
@@ -905,6 +629,7 @@
         h('li', {}, h('b', {}, 'Propositions. '), 'Chacun écrit en secret ses « Qui de nous… » (ex : « …finira en prison »), puis se déclare prêt.'),
         h('li', {}, h('b', {}, 'Votes. '), 'Les propositions tombent une par une. Chacun désigne un joueur du groupe (même soi-même). Les votes restent cachés jusqu\'au dernier.'),
         h('li', {}, h('b', {}, 'Points. '), 'Ceux qui ont voté pour la personne la plus désignée gagnent 1 point. Classement à la fin !'),
+        h('li', {}, h('b', {}, 'Contestation. '), 'La personne désignée peut contester (sauf si tout le monde a voté pour elle, et dès 4 joueurs). Un tribunal s\'ouvre : un juge au hasard, un procureur qui a voté pour elle, un·e avocat·e qui n\'a pas voté pour elle, et le public. Le juge vaut 5 points, chaque membre du public 1.'),
       ),
     );
   }
@@ -1013,6 +738,7 @@
         max ? h('p', { class: 'hint' }, `${max} vote${max > 1 ? 's' : ''} sur ${total}`) : null,
         h('p', { class: 'hint' }, q.current.surprise ? 'Proposition surprise' : `Proposition de ${qName(q.current.authorId)}`),
       ),
+      contestBlock(),
       h('div', { class: 'card stack' },
         h('h3', {}, 'Les votes'),
         h('ul', { class: 'qbars' }, rows.map(r => h('li', { class: winners.includes(r.p.id) ? 'win' : '' },
@@ -1032,6 +758,204 @@
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va passer à la suite')),
     );
   }
+
+  // ================== TRIBUNAL DE CONTESTATION (Qui de nous ?) ==================
+  const COURT_ROLES = {
+    juge: { emoji: '⚖️', label: 'Juge', hint: c => `Tu présides. Fais parler chacun, puis clos les débats. Ton vote vaut ${c.judgeWeight} points !` },
+    procureur: { emoji: '👉', label: 'Procureur', hint: () => 'Tu as voté pour l\'accusé·e : prouve que le groupe avait raison !' },
+    avocat: { emoji: '🛡️', label: 'Avocat·e', hint: () => 'Tu n\'as pas voté pour l\'accusé·e : défends-le·la et fais annuler la désignation !' },
+    accuse: { emoji: '😰', label: 'Accusé·e', hint: () => 'Défends-toi ! Si tu es acquitté·e, la majorité perd son point et toi et ton avocat·e en gagnez un.' },
+    public: { emoji: '👥', label: 'Public', hint: () => 'Commente les débats. Au vote, ta voix vaut 1 point.' },
+  };
+  function courtRole(c, id) {
+    if (id === c.judgeId) return 'juge';
+    if (id === c.procId) return 'procureur';
+    if (id === c.avocatId) return 'avocat';
+    if (id === c.accusedId) return 'accuse';
+    return 'public';
+  }
+
+  function courtIntro() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = S.qdn.court;
+    document.getElementById('court-intro')?.remove();
+    const el = h('div', { id: 'court-intro', 'aria-hidden': 'true' },
+      h('div', { class: 'door left' }), h('div', { class: 'door right' }),
+      h('div', { class: 'ci-content' },
+        h('div', { class: 'ci-gavel' }, '🔨'),
+        h('div', { class: 'ci-title' }, 'OBJECTION !'),
+        h('div', { class: 'ci-sub' }, `${qName(c.accusedId)} conteste le verdict`),
+        h('div', { class: 'ci-sub2' }, 'Le tribunal se réunit…')));
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 3400); // l'animation ne bloque jamais le jeu (pointer-events: none)
+  }
+
+  function contestBlock() {
+    const q = S.qdn, ct = q.result.contest || {};
+    const accusedId = q.result.winners.length === 1 ? q.result.winners[0] : null;
+    if (!accusedId) return null;
+    const mine = accusedId === S.you;
+    if (!ct.possible) {
+      return h('div', { class: 'card contest-card off' }, h('span', {}, '⚖️ '), h('span', {}, mine ? ct.reason : `${qName(accusedId)} ne peut pas contester : ${(ct.reason || '').replace(/^Tout le monde a voté pour toi : /, 'unanimité, ').replace(' !', '.')}`));
+    }
+    if (mine) {
+      return h('div', { class: 'card contest-card' },
+        h('div', { class: 'stack' },
+          h('h3', {}, 'Tu n\'es pas d\'accord ?'),
+          h('p', { class: 'hint' }, 'Conteste : un tribunal s\'ouvre. Si tu es acquitté·e, ceux qui ont voté pour toi perdent leur point, et toi et ton avocat·e gagnez +1. Sinon, le procureur gagne +1.')),
+        h('button', { class: 'btn contest-btn', onclick: () => act('contest') }, '⚖️ CONTESTER !'));
+    }
+    return h('div', { class: 'card contest-card' }, h('span', { class: 'dots' }, `⚖️ ${qName(accusedId)} peut contester devant le tribunal`));
+  }
+
+  function bigAvatar(p, size) {
+    return h('span', { class: 'avatar', style: `background:${colorFor(p.id)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px` }, (p.name[0] || '?').toUpperCase());
+  }
+
+  function buildCourt(key) {
+    const scene = h('div', { class: 'court-scene' });
+    const stageBar = h('div', { class: 'court-stagebar' });
+    const panel = h('div', { class: 'court-panel' });
+    const list = h('div', { class: 'chat-list' });
+    const input = h('input', { class: 'input', maxlength: 300, autocomplete: 'off', enterkeyhint: 'send', placeholder: 'Prends la parole…' });
+    const form = h('form', { class: 'chat-form', onsubmit: async e => {
+      e.preventDefault();
+      const text = input.value.trim(); if (!text) return;
+      try { await api(`/rooms/${ctx.code}/court-chat`, { token: ctx.token, text }); input.value = ''; stick = true; }
+      catch (x) { toast(x.message); }
+    } }, input, h('button', { class: 'btn accent small', type: 'submit' }, 'Envoyer'));
+    const chat = h('div', { class: 'card chat court-chatbox' }, h('h3', {}, '💬 Les débats'), list, form);
+    let lastId = 0, stick = true;
+    list.addEventListener('scroll', () => { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60; });
+
+    const el = h('div', { class: 'room courtroom' }, stageBar, scene, h('div', { class: 'court-bottom' }, panel, chat));
+
+    function lastMsg(id) {
+      const c = S.qdn.court;
+      for (let i = c.chat.length - 1; i >= 0; i--) {
+        const m = c.chat[i];
+        if (m.pid === id) return Date.now() + clockOffset - m.ts < 8000 ? m.text : null;
+      }
+      return null;
+    }
+
+    function character(id, size, plate) {
+      const c = S.qdn.court;
+      const p = byId(id) || { id: id || 'x', name: '???', connected: false };
+      const said = lastMsg(id);
+      const voted = c.stage === 'vote' && c.votedIds.includes(id);
+      const vote = c.votes ? c.votes[id] : null;
+      return h('div', { class: 'char' + (id === S.you ? ' me' : '') + (p.connected === false ? ' off' : '') },
+        said ? h('div', { class: 'bubble-say' }, said.length > 90 ? said.slice(0, 88) + '…' : said) : null,
+        h('div', { class: 'char-av' }, bigAvatar(p, size), voted ? h('span', { class: 'char-badge' }, '✓') : null,
+          vote ? h('span', { class: 'char-badge ' + vote }, vote === 'coupable' ? '🔨' : '🕊') : null),
+        h('span', { class: 'char-name' }, p.name + (id === S.you ? ' (toi)' : '')),
+        plate ? h('span', { class: 'plate' }, plate) : null);
+    }
+
+    function renderScene() {
+      const c = S.qdn.court;
+      const pub = S.players.filter(p => ![c.judgeId, c.procId, c.avocatId, c.accusedId].includes(p.id) && p.connected);
+      scene.replaceChildren(
+        h('div', { class: 'bench' },
+          h('div', { class: 'bench-seal' }, '⚖'),
+          character(c.judgeId, 70, `⚖️ Juge · vote ×${c.judgeWeight}`),
+          h('div', { class: 'bench-front' }, h('span', { class: 'gavel' }, '🔨'))),
+        h('div', { class: 'floor' },
+          h('div', { class: 'desk proc' }, character(c.procId, 56, '👉 Procureur'), h('div', { class: 'desk-top' })),
+          h('div', { class: 'bar' },
+            character(c.accusedId, 64, '😰 À la barre'),
+            h('div', { class: 'bar-rail' }),
+            h('p', { class: 'bar-charge' }, 'Qui de nous ', h('b', {}, S.qdn.current.text), ' ?')),
+          h('div', { class: 'desk avocat' }, character(c.avocatId, 56, '🛡️ Avocat·e'), h('div', { class: 'desk-top' }))),
+        h('div', { class: 'balustrade' }),
+        h('div', { class: 'gallery' },
+          h('span', { class: 'label' }, `👥 Public · ${pub.length} voix à 1 point`),
+          h('div', { class: 'gallery-row' }, pub.length ? pub.map(p => character(p.id, 40)) : h('span', { class: 'hint' }, 'Personne dans le public'))),
+      );
+    }
+
+    function tickTimer() {
+      const c = S.qdn.court;
+      const t = stageBar.querySelector('.timer');
+      if (!t) return;
+      if (!c.endsAt) { t.hidden = true; return; }
+      const left = Math.max(0, Math.ceil((c.endsAt - (Date.now() + clockOffset)) / 1000));
+      t.hidden = false;
+      t.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      t.classList.toggle('urgent', left <= 15);
+    }
+
+    function renderPanel() {
+      const c = S.qdn.court;
+      const role = courtRole(c, S.you);
+      const R = COURT_ROLES[role];
+      const judgeAbsent = !(byId(c.judgeId) || {}).connected;
+      const canDrive = S.you === c.judgeId || (S.hostId === S.you && judgeAbsent);
+      const steps = [['debat', 'Débats'], ['vote', 'Vote'], ['verdict', 'Verdict']];
+      const idx = steps.findIndex(s => s[0] === c.stage);
+      stageBar.replaceChildren(
+        h('div', { class: 'stepper' }, steps.map(([k, l], i) => h('span', { class: 'step' + (i < idx ? ' done' : '') + (i === idx ? ' now' : '') }, h('i', {}, String(i + 1)), l))),
+        h('div', { class: 'court-meta' }, h('span', { class: 'my-role' }, `Ton rôle : ${R.emoji} ${R.label}`), h('span', { class: 'timer' })));
+      const parts = [];
+      if (c.stage !== 'verdict') parts.push(h('div', { class: 'card role-card role-' + role }, h('b', {}, `${R.emoji} Tu es ${R.label.toLowerCase()}`), h('span', {}, R.hint(c))));
+      if (c.stage === 'debat') {
+        if (canDrive) parts.push(h('button', { class: 'btn accent block', onclick: () => act('court-next') }, '🗳 Clore les débats et passer au vote'));
+        else parts.push(h('p', { class: 'hint' }, `Le juge ${qName(c.judgeId)} ouvrira le vote. Sinon, il s'ouvre à la fin du temps.`));
+      } else if (c.stage === 'vote') {
+        const voter = c.voterIds.includes(S.you);
+        const w = S.you === c.judgeId ? c.judgeWeight : 1;
+        parts.push(h('div', { class: 'card stack center-text' },
+          h('h3', {}, voter ? `Ton vote (vaut ${w} point${w > 1 ? 's' : ''})` : 'Le juge et le public votent…'),
+          voter ? h('div', { class: 'jury' + (S.myCourtVote ? ' has-vote' : '') },
+            h('button', { class: 'jury-btn guilty' + (S.myCourtVote === 'coupable' ? ' on' : ''), onclick: () => { S.myCourtVote = 'coupable'; act('court-ballot', { choice: 'coupable' }); update(); } }, h('span', {}, '🔨'), 'Coupable'),
+            h('button', { class: 'jury-btn innocent' + (S.myCourtVote === 'innocent' ? ' on' : ''), onclick: () => { S.myCourtVote = 'innocent'; act('court-ballot', { choice: 'innocent' }); update(); } }, h('span', {}, '🕊'), 'Non coupable')) : null,
+          h('p', { class: 'vote-status' }, `${c.votedIds.length}/${c.voterIds.length} ont voté · votes secrets jusqu'au verdict`),
+          canDrive ? h('button', { class: 'btn ghost small', onclick: () => act('court-next') }, 'Clore le vote maintenant') : null));
+      } else {
+        const r = c.result;
+        const changes = Object.entries(r.changes || {});
+        parts.push(h('div', { class: 'card verdict-card ' + (r.guilty ? 'guilty' : 'innocent') },
+          h('div', { class: 'stamp' }, r.guilty ? 'Coupable' : 'Acquitté·e'),
+          h('p', { class: 'verdict-sub' }, r.guilty ? `La désignation de ${qName(c.accusedId)} est confirmée.` : `La désignation de ${qName(c.accusedId)} est annulée !`),
+          h('div', { class: 'tally' },
+            h('div', { class: 'tg' }, h('b', {}, String(r.guiltyPts)), 'pts coupable'),
+            h('div', { class: 'ti' }, h('b', {}, String(r.innocentPts)), 'pts non coupable')),
+          h('p', { class: 'hint' }, `Juge : ${r.judgeVote ? (r.judgeVote === 'coupable' ? '🔨 coupable' : '🕊 non coupable') + ` (×${c.judgeWeight})` : 'n\'a pas voté'} · Public : ${r.pubG} coupable, ${r.pubI} non coupable${r.guiltyPts === r.innocentPts ? ' · égalité : le doute profite à l\'accusé·e' : ''}`),
+          changes.length ? h('div', { class: 'chips', style: 'justify-content:center' }, changes.map(([id, n]) => h('span', { class: 'pt-chip ' + (n > 0 ? 'up' : 'down') }, `${qName(id)} ${n > 0 ? '+' : ''}${n}`))) : null));
+        parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores')), scoreList(S.qdn.scores, changes.filter(([, n]) => n > 0).map(([id]) => id))));
+        parts.push(S.hostId === S.you
+          ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
+              S.qdn.remaining ? `Question suivante → (${S.qdn.remaining} restante${S.qdn.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
+          : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va passer à la suite')));
+      }
+      panel.replaceChildren(...parts);
+    }
+
+    function update() {
+      const c = S.qdn.court;
+      renderScene();
+      renderPanel();
+      tickTimer();
+      const fresh = c.chat.filter(m => m.id > lastId);
+      if (fresh.length) {
+        fresh.forEach(m => {
+          if (!m.pid) { list.append(h('div', { class: 'msg system' }, m.text)); return; }
+          const p = byId(m.pid) || { id: m.pid, name: '???' };
+          const R = COURT_ROLES[courtRole(c, m.pid)];
+          list.append(h('div', { class: 'msg court-' + courtRole(c, m.pid) + (m.pid === S.you ? ' mine' : '') },
+            avatar(p), h('div', { class: 'bubble' }, h('span', { class: 'who' }, `${p.name} · ${R.emoji} ${R.label}`), h('span', { class: 'txt' }, m.text))));
+        });
+        lastId = fresh[fresh.length - 1].id;
+        if (stick) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+      }
+      form.style.display = c.stage === 'verdict' ? 'none' : '';
+    }
+
+    function tick() { if (S && S.qdn && S.qdn.court) { tickTimer(); renderScene(); } }
+    return { key, el, update, tick };
+  }
+  setInterval(() => { if (courtView && S && S.phase === 'qcourt') courtView.tick(); }, 1000);
 
   // ================== MEILLEURE RÉPONSE ==================
   let jEl = null;
@@ -1213,9 +1137,7 @@
     lobbyEl = null;
     const F = S.final || {};
     let parts = [];
-    if (S.game === 'proces') {
-      parts.push(...window.ProcesUI.final());
-    } else if (S.game === 'tu-preferes') {
+    if (S.game === 'tu-preferes') {
       const rounds = F.rounds || [];
       if (!rounds.length) parts.push(emptyFinal('Aucune question jouée.'));
       else {
@@ -1252,25 +1174,13 @@
               h('small', { class: 'hint' }, `${pa}% / ${t ? 100 - pa : 0}%`));
           }))));
       }
-    } else if (S.game === 'tribunal') {
-      const cases = F.cases || [];
-      parts.push(cases.length ? h('div', { class: 'card stack center-text qdn-result' },
-        h('span', { class: 'label' }, `Fin de session · ${cases.length} affaire${cases.length > 1 ? 's' : ''}`),
-        h('div', { class: 'trophy' }, '⚖'),
-        h('div', { class: 'verdict' }, `${cases.filter(c => c.isGuilty).length} condamnation${cases.filter(c => c.isGuilty).length > 1 ? 's' : ''}, ${cases.filter(c => !c.isGuilty).length} acquittement${cases.filter(c => !c.isGuilty).length > 1 ? 's' : ''}`))
-        : emptyFinal('Aucune affaire jugée.'));
-      const rc = recordCard(); if (rc) parts.push(rc);
-      if (cases.length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les affaires'),
-        h('ul', { class: 'other-charges' }, cases.map(c => h('li', {},
-          h('span', { class: 'txt' }, h('b', {}, `${qName(c.accusedId)} — ${c.isGuilty ? 'COUPABLE' : 'innocent·e'}`), ` (${c.guilty}–${c.innocent})`),
-          h('span', { class: 'by' }, '« ' + c.accusation + ' »'))))));
     } else if (S.game === 'qui-de-nous') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
       if ((F.history || []).length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Le verdict du groupe'),
         h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
           h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
-          h('span', { class: 'by' }, x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne'))))));
+          h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '')))))));
     } else if (S.game === 'meilleure-reponse') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
@@ -1281,16 +1191,6 @@
     }
     return h('div', { class: 'room' }, ...parts, finalActions(isHost));
   }
-
-  // Pont pour les modules de jeu séparés (public/proces.js)
-  window.SS = {
-    h, api, toast, store, colorFor, gameInfo,
-    act: (a, b) => act(a, b),
-    renderRoom: () => renderRoom(),
-    get S() { return S; },
-    get ctx() { return ctx; },
-    get clockOffset() { return clockOffset; },
-  };
 
   route();
 })();

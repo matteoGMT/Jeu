@@ -468,3 +468,153 @@ details.custom[open] summary { margin-bottom: 10px; }
 .split .sa { background: var(--a); }
 .split .sb { background: var(--b); }
 @media (hover: none) { .ans-cta { opacity: 1; } }
+
+/* =================== Contestation & tribunal (Qui de nous ?) =================== */
+:root { --wood: #7a4a2a; --wood-dark: #4e2d18; --wood-light: #a8693c; }
+.contest-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  border-color: rgba(245, 196, 81, .5); background: linear-gradient(135deg, rgba(245, 196, 81, .12), transparent 60%), var(--surface); }
+.contest-card.off { color: var(--muted); border-color: var(--line); background: var(--surface); justify-content: flex-start; font-size: 15px; }
+.contest-card .stack { flex: 1 1 260px; }
+.contest-btn { background: var(--gold); color: #1d1a22; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: .04em;
+  min-height: 60px; padding: 0 28px; box-shadow: 0 5px 0 #9a6f1d; animation: wiggle 2.4s ease-in-out infinite; }
+.contest-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #9a6f1d; }
+@keyframes wiggle { 0%, 86%, 100% { transform: rotate(0); } 90% { transform: rotate(-3deg) scale(1.04); } 95% { transform: rotate(3deg) scale(1.04); } }
+
+/* --- intro --- */
+#court-intro { position: fixed; inset: 0; z-index: 80; pointer-events: none; overflow: hidden; }
+#court-intro .door { position: absolute; top: 0; bottom: 0; width: 50.5%;
+  background: repeating-linear-gradient(90deg, var(--wood-dark) 0 6px, var(--wood) 6px 60px, var(--wood-light) 60px 64px, var(--wood) 64px 120px);
+  box-shadow: inset 0 0 80px rgba(0,0,0,.6); }
+#court-intro .door.left { left: 0; animation: doorL 3.3s cubic-bezier(.7, 0, .3, 1) forwards; }
+#court-intro .door.right { right: 0; animation: doorR 3.3s cubic-bezier(.7, 0, .3, 1) forwards; }
+#court-intro .door.left::after, #court-intro .door.right::after { content: ''; position: absolute; top: 50%; width: 14px; height: 70px; border-radius: 8px; background: var(--gold); transform: translateY(-50%); }
+#court-intro .door.left::after { right: 22px; }
+#court-intro .door.right::after { left: 22px; }
+@keyframes doorL { 0% { transform: translateX(-100%); } 18%, 62% { transform: translateX(0); } 100% { transform: translateX(-102%); } }
+@keyframes doorR { 0% { transform: translateX(100%); } 18%, 62% { transform: translateX(0); } 100% { transform: translateX(102%); } }
+.ci-content { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; animation: ciFade 3.3s forwards; }
+.ci-gavel { font-size: 84px; transform-origin: 80% 80%; animation: gavel 3.3s ease forwards; }
+.ci-title { font-family: var(--display); font-weight: 800; font-size: clamp(56px, 14vw, 140px); color: var(--gold); line-height: .9;
+  text-shadow: 0 6px 0 #6b4a12, 0 0 40px rgba(245, 196, 81, .5); animation: slam 3.3s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+.ci-sub { font-family: var(--display); font-weight: 800; font-size: clamp(20px, 4vw, 34px); color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,.5); }
+.ci-sub2 { color: #f7e7c4; font-size: 18px; }
+@keyframes ciFade { 0%, 12% { opacity: 0; } 20%, 60% { opacity: 1; } 70%, 100% { opacity: 0; } }
+@keyframes slam { 0%, 14% { transform: scale(3) rotate(-8deg); opacity: 0; } 24% { transform: scale(1) rotate(-4deg); opacity: 1; } 100% { transform: scale(1) rotate(-4deg); } }
+@keyframes gavel { 0%, 20% { transform: rotate(-40deg); } 26% { transform: rotate(20deg); } 32% { transform: rotate(-30deg); } 38% { transform: rotate(18deg); } 44%, 100% { transform: rotate(0); } }
+
+/* --- salle d'audience --- */
+.courtroom { gap: 16px; }
+.court-stagebar { display: grid; gap: 10px; }
+.court-stagebar .stepper { display: flex; gap: 6px; flex-wrap: wrap; }
+.court-stagebar .step { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
+.court-stagebar .step i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); font-style: normal; font-size: 12px; }
+.court-stagebar .step.done { color: var(--text); }
+.court-stagebar .step.done i { background: var(--ok); color: var(--bg); }
+.court-stagebar .step.now { background: var(--gold); color: #1d1a22; border-color: var(--gold); }
+.court-stagebar .step.now i { background: #1d1a22; color: var(--gold); }
+.court-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.my-role { color: var(--muted); font-size: 14px; font-weight: 600; }
+
+.court-scene { position: relative; display: grid; gap: 0; padding: 18px 16px 16px; border-radius: 24px; overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,.0) 0 62%, rgba(0,0,0,.25) 62%),
+    repeating-linear-gradient(90deg, #2a1a10 0 2px, #3a2416 2px 90px),
+    #3a2416;
+  border: 1px solid #5c3a22; box-shadow: inset 0 0 80px rgba(0,0,0,.55); }
+.court-scene::before { content: ''; position: absolute; inset: 0 0 auto; height: 6px; background: var(--gold); opacity: .7; }
+
+.char { position: relative; display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 64px; }
+.char.off { opacity: .45; }
+.char-av { position: relative; }
+.char-av .avatar { box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 3px rgba(255,255,255,.12); }
+.char.me .char-av .avatar { box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 3px var(--b); }
+.char-badge { position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--ok); color: var(--bg); font-size: 13px; font-weight: 800; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+.char-badge.coupable { background: var(--a); }
+.char-badge.innocent { background: var(--b); }
+.char-name { font-weight: 700; font-size: 14px; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.4); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plate { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 6px;
+  background: linear-gradient(#f7d77a, #c9952f); color: #3a2410; box-shadow: 0 2px 0 rgba(0,0,0,.35); white-space: nowrap; }
+.bubble-say { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 3;
+  width: max-content; max-width: 200px; padding: 8px 12px; border-radius: 14px; background: #fff; color: #1d1a22;
+  font-size: 13px; font-weight: 600; line-height: 1.3; box-shadow: 0 4px 14px rgba(0,0,0,.35); animation: pop .25s ease both; }
+.bubble-say::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 7px solid transparent; border-top-color: #fff; }
+
+/* estrade du juge, surélevée au centre */
+.bench { position: relative; justify-self: center; display: grid; justify-items: center; padding: 44px 34px 0; min-width: 260px; z-index: 1; }
+.bench-seal { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, #c9952f); color: #4e2d18; font-size: 20px; box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.bench .char { z-index: 2; margin-bottom: -10px; }
+.bench .bubble-say { bottom: auto; top: 50%; left: auto; right: calc(100% + 12px); transform: translateY(-50%); }
+.bench .bubble-say::after { top: 50%; left: 100%; transform: translateY(-50%); border-top-color: transparent; border-left-color: #fff; }
+.bench-front { position: relative; width: 100%; min-width: 300px; height: 64px; margin-top: 6px; border-radius: 12px 12px 4px 4px;
+  background: linear-gradient(180deg, var(--wood-light) 0 10px, var(--wood) 10px, var(--wood-dark)); box-shadow: 0 10px 0 rgba(0,0,0,.3), inset 0 -8px 0 rgba(0,0,0,.2); }
+.bench-front::before { content: ''; position: absolute; inset: 18px 30% 14px; border: 2px solid rgba(255,255,255,.12); border-radius: 6px; }
+.gavel { position: absolute; right: 18px; top: -18px; font-size: 30px; transform: rotate(-20deg); }
+
+/* procureur à gauche, accusé à la barre au centre, avocat à droite */
+.floor { display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: end; gap: 12px; margin-top: 26px; }
+.desk { display: grid; justify-items: center; }
+.desk .char { margin-bottom: -6px; z-index: 1; }
+.desk-top { width: 100%; max-width: 200px; height: 46px; border-radius: 8px 8px 3px 3px;
+  background: linear-gradient(180deg, var(--wood-light) 0 8px, var(--wood) 8px, var(--wood-dark)); box-shadow: 0 6px 0 rgba(0,0,0,.3); }
+.desk.proc .desk-top { box-shadow: 0 6px 0 rgba(0,0,0,.3), inset 0 -4px 0 rgba(255, 77, 61, .7); }
+.desk.avocat .desk-top { box-shadow: 0 6px 0 rgba(0,0,0,.3), inset 0 -4px 0 rgba(124, 196, 255, .8); }
+.bar { display: grid; justify-items: center; gap: 0; }
+.bar .char { z-index: 1; margin-bottom: -4px; }
+.bar-rail { width: 150px; height: 34px; border: 6px solid var(--wood-light); border-bottom: 0; border-radius: 10px 10px 0 0;
+  background: repeating-linear-gradient(90deg, transparent 0 18px, var(--wood) 18px 24px); }
+.bar-charge { margin: 10px 0 0; padding: 6px 12px; border-radius: 10px; background: rgba(0,0,0,.35); color: #f7e7c4; font-size: 14px; text-align: center; max-width: 260px; }
+.bar-charge b { color: var(--gold); }
+
+.balustrade { height: 22px; margin: 22px -16px 14px; background:
+  repeating-linear-gradient(90deg, transparent 0 22px, var(--wood-light) 22px 30px),
+  linear-gradient(180deg, var(--wood-light) 0 6px, transparent 6px); border-bottom: 5px solid var(--wood-dark); }
+.gallery { display: grid; gap: 14px; justify-items: center; }
+.gallery .label { color: #e7d3b0; }
+.gallery-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 18px; padding-top: 30px; }
+
+.court-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.court-panel { display: grid; gap: 14px; }
+.role-card { display: grid; gap: 4px; }
+.role-card span { color: var(--muted); }
+.role-card.role-juge { border-color: rgba(245, 196, 81, .45); }
+.role-card.role-procureur { border-color: rgba(255, 77, 61, .45); }
+.role-card.role-avocat { border-color: rgba(124, 196, 255, .45); }
+.role-card.role-accuse { border-color: rgba(255, 122, 217, .45); }
+.court-chatbox { height: min(520px, 70dvh); grid-template-rows: auto 1fr auto; }
+.msg.court-juge .bubble { background: var(--gold-soft); border: 1px solid rgba(245, 196, 81, .4); }
+.msg.court-procureur .who { color: var(--a); }
+.msg.court-avocat .who { color: #7cc4ff; }
+.msg.court-accuse .who { color: #ff7ad9; }
+.tally { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.tally > div { display: grid; justify-items: center; min-width: 110px; padding: 10px; border-radius: 14px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
+.tally b { font-family: var(--display); font-size: 32px; }
+.tally .tg b { color: var(--a); }
+.tally .ti b { color: var(--b); }
+.pt-chip { padding: 5px 12px; border-radius: 99px; font-weight: 700; font-size: 14px; }
+.pt-chip.up { background: var(--b-soft); color: var(--b); }
+.pt-chip.down { background: var(--a-soft); color: var(--a); }
+
+@media (max-width: 820px) {
+  .court-bottom { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .court-scene { padding: 14px 8px 12px; }
+  .bench { min-width: 0; padding: 40px 10px 0; }
+  .bench-front { min-width: 220px; height: 50px; }
+  .bench .bubble-say { top: auto; right: auto; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+  .bench .bubble-say::after { top: 100%; left: 50%; transform: translateX(-50%); border-left-color: transparent; border-top-color: #fff; }
+  .floor { gap: 4px; margin-top: 20px; }
+  .char { min-width: 0; }
+  .char-name { font-size: 12px; max-width: 90px; }
+  .plate { font-size: 9px; padding: 2px 6px; }
+  .bar-rail { width: 90px; }
+  .bar-charge { font-size: 12px; }
+  .bubble-say { max-width: 140px; font-size: 12px; }
+  .contest-btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .contest-btn { animation: none; } }
+.court-panel .verdict-card { grid-template-columns: minmax(0, 1fr); }
+.court-panel .verdict-card > * { max-width: 100%; overflow-wrap: anywhere; }
+.court-panel .stamp { font-size: clamp(30px, 5.5vw, 54px); margin: 10px 0 6px; }
