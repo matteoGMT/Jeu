@@ -51,9 +51,6 @@ Sur l'offre gratuite, le serveur s'endort après ~15 min d'inactivité : la prem
 - Fichier `questions.js` : une ligne par question `{ a: '…', b: '…' }`.
 - Ou en jeu : dans la salle d'attente, l'hôte ouvre **+ Ajouter vos propres questions** (une par ligne, `option A | option B`).
 
-## Modifier les accusations de secours (Tribunal)
-Fichier `accusations.js` : utilisées quand personne n'a écrit d'accusation. Même règle que pour les questions (guillemets doubles si apostrophe).
-
 ## Ajouter un jeu plus tard
 Le catalogue est en haut de `public/app.js` (`GAMES`). Le serveur gère déjà salons, joueurs et temps réel ; un nouveau jeu = une nouvelle vue côté client + ses actions dans `server.js`.
 
