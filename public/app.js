@@ -16,6 +16,9 @@
     { id: 'imposteur', title: 'L\'Imposteur', tag: 'Nouveau', art: '🕵', eyebrow: 'Bluff +18',
       desc: 'Tout le monde a le même mot sulfureux… sauf un. Indices, soupçons, vote : démasquez l\'imposteur. Dès 3 joueurs.',
       long: 'Tout le monde reçoit le même mot (Hitler, Gueule de bois, Crématorium…), sauf l\'imposteur qui reçoit un mot proche, sans savoir qu\'il est l\'imposteur. Chacun donne un indice à tour de rôle, puis on vote pour le démasquer.' },
+    { id: 'reponses', title: 'Réponses Anonymes', tag: 'Nouveau', art: '🎭', eyebrow: 'Qui a écrit ça ?!',
+      desc: 'Chacun pose ses questions, tout le monde répond anonymement, on vote pour la meilleure réponse… et on découvre qui l\'a écrite.',
+      long: 'En début de partie, chacun écrit en secret les questions qu\'il veut poser au groupe. Elles tombent une par une : tout le monde répond anonymement, vote pour la meilleure réponse, puis on découvre qui a écrit quoi.' },
     { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
@@ -91,7 +94,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -311,6 +314,7 @@
     if (S.phase === 'lobby') return 'Ton groupe';
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
+    if (S.game === 'reponses') return { aw: 'Vos questions', aa: `Question ${S.round} · réponses`, av: `Question ${S.round} · vote`, ar: `Question ${S.round} · révélation` }[S.phase] || `Question ${S.round}`;
     if (S.game === 'imposteur') return { iclue: `Manche ${S.round} · indices`, ivote: `Manche ${S.round} · vote`, iguess: 'Dernière chance', iresult: `Manche ${S.round}` }[S.phase] || `Manche ${S.round}`;
     if (S.game === 'qui-de-nous') {
       if (S.phase === 'prompts') return 'Propositions';
@@ -393,6 +397,12 @@
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
+    else if (S.game === 'reponses') {
+      if (S.phase === 'aw') body = renderAWrite(isHost);
+      else if (S.phase === 'aa') body = renderAAnswer(isHost);
+      else if (S.phase === 'av') body = renderAVote(isHost);
+      else body = renderAReveal(isHost);
+    }
     else if (S.game === 'imposteur') {
       if (S.phase === 'iclue') body = renderIClue(isHost);
       else if (S.phase === 'ivote') body = renderIVote(isHost);
@@ -419,7 +429,8 @@
     const active = document.activeElement;
     if (!(S.game === 'imposteur' && ['iclue', 'iguess'].includes(S.phase))) imEl = null;
     if (!(S.game === 'imposteur' && S.phase === 'lobby')) imSetEl = null;
-    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl].filter(Boolean);
+    if (!(S.game === 'reponses' && raEl && raEl._key === (S.phase === 'aw' ? 'aw' : `aa:${S.round}`))) raEl = null;
+    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -517,13 +528,15 @@
     const qdn = S.game === 'qui-de-nous';
     const jg = S.game === 'meilleure-reponse';
     const im = S.game === 'imposteur';
-    const canStart = im ? online >= 3 : qdn || jg ? online >= 2 : (S.useBase || S.customCount);
+    const ra = S.game === 'reponses';
+    const canStart = im || ra ? online >= 3 : qdn || jg ? online >= 2 : (S.useBase || S.customCount);
     let label;
-    if (im) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🕵️ Distribuer les mots · ${online} joueurs`;
+    if (ra) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🎭 Écrire les questions · ${online} joueurs`;
+    else if (im) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🕵️ Distribuer les mots · ${online} joueurs`;
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im) lobbyEl = null;
+    if (qdn || jg || im || ra) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -544,7 +557,8 @@
       qdn ? qdnRules() : null,
       jg ? jugeRules() : null,
       im ? imRules() : null,
-      isHost ? (im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      ra ? raRules() : null,
+      isHost ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -979,6 +993,136 @@
   }
   setInterval(() => { if (courtView && S && S.phase === 'qcourt') courtView.tick(); }, 1000);
 
+  // ================== RÉPONSES ANONYMES ==================
+  let raEl = null;
+
+  function raRules() {
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Questions. '), 'Chacun écrit en secret les questions qu\'il veut poser au groupe, puis se déclare prêt.'),
+        h('li', {}, h('b', {}, 'Réponses. '), 'Les questions tombent une par une. Tout le monde répond anonymement.'),
+        h('li', {}, h('b', {}, 'Vote. '), 'Les réponses s\'affichent sans nom. Chacun vote pour la meilleure (pas la sienne).'),
+        h('li', {}, h('b', {}, 'Révélation. '), 'On découvre qui a écrit quoi, et qui a posé la question. Chaque vote reçu = 1 point.'),
+      ),
+    );
+  }
+  function raSettings() {
+    return h('div', { class: 'card stack' }, h('h3', {}, 'Réglages'),
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!(S.ra || {}).surprises, onchange: e => act('settings', { raBase: e.target.checked }) }),
+        'Ajouter 3 questions surprises (humour noir)'));
+  }
+
+  function raForm(key, { placeholder, button, action, multiline, initial, after }) {
+    if (raEl && raEl._key === key) return raEl;
+    const field = multiline ? h('textarea', { class: 'input', rows: 2, maxlength: 200, placeholder }) : h('input', { class: 'input', maxlength: 160, autocomplete: 'off', placeholder });
+    if (initial) field.value = initial;
+    const send = h('button', { class: 'btn accent small', type: 'submit' }, button);
+    raEl = h('form', { class: multiline ? 'stack' : 'chat-form', onsubmit: async e => {
+      e.preventDefault();
+      const text = field.value.trim(); if (!text) return;
+      send.disabled = true;
+      try { await api(`/rooms/${ctx.code}/${action}`, { token: ctx.token, text }); if (after) after(field); }
+      catch (x) { toast(x.message); }
+      send.disabled = false;
+    } }, field, send);
+    if (multiline) field.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); raEl.requestSubmit(); } });
+    raEl._key = key; raEl._send = send;
+    return raEl;
+  }
+
+  function renderAWrite(isHost) {
+    lobbyEl = null;
+    const R = S.ra, me = S.raMe || {};
+    const mine = me.myProps || [];
+    const amReady = R.readyIds.includes(S.you);
+    const online = S.players.filter(p => p.connected);
+    const readyCount = online.filter(p => R.readyIds.includes(p.id)).length;
+    const form = raForm('aw', { placeholder: 'ex : Quel est ton pire souvenir de soirée ?', button: 'Ajouter', action: 'ra-add', after: f => { f.value = ''; f.focus(); } });
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' },
+        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,42px);text-align:left' }, 'Écris tes questions'),
+        h('p', { class: 'hint' }, 'Elles restent secrètes jusqu\'à leur tirage. Tout le monde y répondra anonymement. Ajoutes-en autant que tu veux (10 max).'),
+        form,
+        mine.length ? h('ul', { class: 'my-props' }, mine.map(x => h('li', {}, h('span', {}, h('b', {}, x.text)),
+          h('button', { class: 'del', 'aria-label': 'Supprimer', onclick: () => act('ra-del', { id: x.id }) }, '✕')))) : null,
+        h('div', { class: 'prop-count' }, h('b', {}, String(R.propCount)), ` question${R.propCount > 1 ? 's' : ''} au total`, R.surprises ? ' + 3 surprises' : ''),
+        h('button', { class: 'btn block ' + (amReady ? 'ghost' : 'accent'), onclick: () => act('ra-ready', { ready: !amReady }) }, amReady ? '✓ Prêt — cliquer pour modifier encore' : 'Je suis prêt'),
+        h('p', { class: 'vote-status' }, `${readyCount}/${online.length} prêts`)),
+      playersCard(true),
+      isHost ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Commencer sans attendre')) : null);
+  }
+
+  function raQuestionCard(extra) {
+    const R = S.ra;
+    return h('div', { class: 'card stack ra-question' },
+      h('div', { class: 'players-head' }, h('span', { class: 'label' }, `Question ${S.round}/${R.total}`), R.endsAt ? h('span', { class: 'timer', 'data-ends': String(R.endsAt) }, '⏱') : null),
+      h('h2', { class: 'q-title ra-q' }, R.question),
+      extra || null);
+  }
+
+  function renderAAnswer(isHost) {
+    lobbyEl = null;
+    const R = S.ra, me = S.raMe || {};
+    const online = S.players.filter(p => p.connected);
+    const done = R.answeredIds.length;
+    const form = raForm(`aa:${S.round}`, { placeholder: 'Ta réponse (anonyme)…', button: 'Envoyer', action: 'ra-answer', multiline: true, initial: me.myAnswer || '' });
+    form._send.textContent = me.myAnswer ? 'Modifier ma réponse' : 'Envoyer ma réponse';
+    return h('div', { class: 'room' },
+      raQuestionCard(h('div', { class: 'stack' }, form,
+        me.myAnswer ? h('p', { class: 'ok-note' }, '✓ Réponse envoyée (anonyme). Tu peux encore la modifier.') : null,
+        h('div', { class: 'progress' }, h('div', { style: `width:${online.length ? (done / online.length) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, `${done}/${online.length} ont répondu`))),
+      playersCard(true),
+      isHost && done && done < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Passer au vote sans attendre les retardataires')) : null);
+  }
+
+  function renderAVote(isHost) {
+    lobbyEl = null;
+    const R = S.ra, me = S.raMe || {};
+    return h('div', { class: 'room' },
+      raQuestionCard(h('p', { class: 'hint' }, 'Vote pour la meilleure réponse. Les auteurs restent secrets jusqu\'à la fin du vote.')),
+      h('div', { class: 'answers' }, R.list.map((a, i) => {
+        const mine = a.id === me.myAnswerId;
+        return h(mine ? 'div' : 'button', {
+          class: 'answer' + (mine ? ' mine' : ' pickable') + (me.myVote === a.id ? ' voted' : ''),
+          onclick: mine ? null : () => { me.myVote = a.id; renderRoom(); act('ra-vote', { id: a.id }); },
+        }, h('span', { class: 'ans-n' }, String(i + 1)), h('span', { class: 'ans-t' }, a.text),
+          mine ? h('span', { class: 'ans-mine' }, 'ta réponse') : h('span', { class: 'ans-cta' }, me.myVote === a.id ? '✓ ton vote' : 'Voter'));
+      })),
+      h('p', { class: 'vote-status' }, `${R.votedIds.length}/${R.voterCount} ont voté`),
+      isHost && R.votedIds.length < R.voterCount ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Révéler sans attendre')) : null);
+  }
+
+  function renderAReveal(isHost) {
+    lobbyEl = null;
+    const R = S.ra;
+    const { counts, gains, bestIds } = R.result;
+    const voters = id => Object.entries(R.votes || {}).filter(([, a]) => a === id).map(([v]) => qName(v));
+    const sorted = R.list.slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+    const best = R.list.filter(a => bestIds.includes(a.id));
+    const g = Object.entries(gains);
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text qdn-result' },
+        h('p', { class: 'hint' }, R.question),
+        best.length ? h('blockquote', { class: 'charge win-answer' }, '« ', best[0].text, ' »') : h('div', { class: 'verdict' }, 'Aucun vote…'),
+        best.length ? h('div', { class: 'verdict' }, best.length === 1 ? `Écrit par ${qName(best[0].pid)} !` : `Égalité : ${best.map(a => qName(a.pid)).join(' et ')}`) : null,
+        h('p', { class: 'hint' }, R.surpriseQ ? 'Question surprise' : `Question posée par ${qName(R.askerId)}`)),
+      h('div', { class: 'card stack' }, h('h3', {}, 'Toutes les réponses… et leurs auteurs'),
+        h('ul', { class: 'qbars' }, sorted.map(a => {
+          const n = counts[a.id] || 0, p = byId(a.pid) || { id: a.pid, name: '???' };
+          return h('li', { class: bestIds.includes(a.id) ? 'win' : '' },
+            h('div', { class: 'qbar-top' }, avatar(p), h('span', {}, h('b', {}, p.name), ' : « ', a.text, ' »'), h('span', { class: 'n' }, String(n))),
+            h('div', { class: 'qbar' }, h('div', { style: `width:${R.list.length ? (n / Math.max(1, ...Object.values(counts))) * 100 : 0}%` })),
+            n ? h('small', {}, 'votes de ', voters(a.id).join(', ')) : h('small', {}, 'aucun vote'));
+        }))),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores'), h('span', {}, '1 vote reçu = 1 point')), scoreList(R.scores, g.map(([id]) => id), Object.fromEntries(g))),
+      isHost
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
+            R.remaining ? `Question suivante → (${R.remaining} restante${R.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte passe à la suite')));
+  }
+
   // ================== L'IMPOSTEUR ==================
   let imEl = null;       // champ de saisie conservé (indice / devinette)
   let imSetEl = null;    // réglages de l'hôte conservés
@@ -1400,6 +1544,13 @@
         h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
           h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
           h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '') + (x.newWinners ? ' → nouveau coupable : ' + (x.newWinners.map(qName).join(', ') || 'personne') : '')))))));
+    } else if (S.game === 'reponses') {
+      parts.push(podium(F.scores || {}));
+      parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, 'votes reçus')), scoreList(F.scores || {})));
+      if ((F.history || []).length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les meilleures réponses'),
+        h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
+          h('span', { class: 'by' }, `${x.askerId ? qName(x.askerId) : 'Surprise'} : ${x.question}`),
+          h('span', { class: 'txt' }, x.best.length ? x.best.map(b => `« ${b.text} » — ${qName(b.pid)}`).join(' · ') : 'Aucun vote'))))));
     } else if (S.game === 'imposteur') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));

@@ -651,3 +651,9 @@ details.custom[open] summary { margin-bottom: 10px; }
 .word-reveal b { font-family: var(--display); font-size: 22px; color: var(--b); }
 .word-reveal .imp b { color: var(--a); }
 @media (max-width: 560px) { .word-reveal { grid-template-columns: 1fr; } .clue-board li { grid-template-columns: auto 1fr; } .cb-clues { grid-column: 1 / -1; } }
+
+/* =================== Réponses Anonymes =================== */
+.ra-question { border-color: rgba(198, 244, 50, .35); }
+.ra-q { text-align: left; font-size: clamp(24px, 4.6vw, 40px); color: var(--b); }
+.answer.voted { border-color: var(--b); background: var(--b-soft); }
+.answer.voted .ans-cta { opacity: 1; }
