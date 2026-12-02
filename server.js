@@ -171,6 +171,7 @@ function qdnNext(room) {
   q.current = q.deck.pop();
   q.votes = new Map();
   q.result = null;
+  q.revote = false; q.excludedId = null; q.court = null;
   room.round += 1;
   room.phase = 'qvote';
 }
@@ -185,10 +186,17 @@ function qdnReveal(room) {
   for (const [voter, target] of q.votes) {
     if (winners.includes(target)) { q.scores.set(voter, (q.scores.get(voter) || 0) + 1); gained.push(voter); }
   }
-  q.result = { counts, winners, gained, max };
-  q.result.contest = contestCheck(room);
+  q.result = { counts, winners, gained, max, revote: !!q.revote, acquittedId: q.excludedId || null };
   q.history = q.history || [];
-  q.history.push({ text: q.current.text, winners });
+  if (q.revote) {
+    // nouveau coupable après un acquittement : pas de contestation possible
+    q.result.contest = { possible: false, reason: 'Nouveau coupable désigné après un acquittement : pas de contestation possible.' };
+    const last = q.history[q.history.length - 1];
+    if (last) last.newWinners = winners;
+  } else {
+    q.result.contest = contestCheck(room);
+    q.history.push({ text: q.current.text, winners });
+  }
   q.court = null;
   room.phase = 'qresult';
 }
@@ -316,6 +324,8 @@ function qdnState(room, forId) {
     votesCount: q.votes.size,
     result: room.phase === 'qresult' || room.phase === 'qcourt' ? q.result : null,
     court: room.phase === 'qcourt' ? courtState(room) : null,
+    revote: !!q.revote,
+    excludedId: q.excludedId || null,
     scores: Object.fromEntries(q.scores),
     remaining: q.deck.length,
     total: q.total,
@@ -684,6 +694,7 @@ async function handleApi(req, res, url) {
     case 'qvote': {
       if (room.game !== 'qui-de-nous' || room.phase !== 'qvote') return json(res, 409, { error: 'Le vote est clos.' });
       if (!room.players.has(body.target)) return json(res, 400, { error: 'Joueur inconnu' });
+      if (body.target === room.q.excludedId) return json(res, 400, { error: 'Cette personne a été acquittée : choisis quelqu\'un d\'autre.' });
       room.q.votes.set(p.id, body.target);
       qdnCheck(room);
       broadcast(room);
@@ -692,6 +703,7 @@ async function handleApi(req, res, url) {
     // --- Tribunal de contestation (Qui de nous ?) ---
     case 'contest': {
       if (room.game !== 'qui-de-nous' || room.phase !== 'qresult') return json(res, 409, { error: "Ce n'est pas le moment." });
+      if (room.q.result.revote) return json(res, 409, { error: room.q.result.contest.reason });
       const ct = contestCheck(room); // revérifie (quelqu'un a pu partir)
       room.q.result.contest = ct;
       if (!ct.possible) { broadcast(room); return json(res, 409, { error: ct.reason }); }
@@ -720,6 +732,20 @@ async function handleApi(req, res, url) {
       if (!(p.id === c.judgeId || (isHost && (!judge || !isConnected(judge))))) return json(res, 403, { error: 'Seul le juge fait avancer le procès.' });
       if (c.stage === 'debat') courtOpenVote(room);
       else if (c.stage === 'vote') courtVerdict(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'revote': {
+      const c = room.q && room.q.court;
+      if (room.phase !== 'qcourt' || !c || c.stage !== 'verdict' || !c.result || c.result.guilty) return json(res, 409, { error: 'Un nouveau vote n\'est possible qu\'après un acquittement.' });
+      if (!(isHost || p.id === c.judgeId)) return json(res, 403, { error: "Seul l'hôte ou le juge peut relancer le vote." });
+      clearCourtTimer(room);
+      const q = room.q;
+      q.excludedId = c.accusedId;
+      q.revote = true;
+      q.votes = new Map();
+      q.result = null;
+      room.phase = 'qvote';
       broadcast(room);
       return json(res, 200, { ok: true });
     }

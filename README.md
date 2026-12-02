@@ -2,7 +2,7 @@
 
 Jeux disponibles, en multijoueur temps réel (salons privés, pseudo sans compte) :
 - **Tu préfères ?** — votes cachés puis révélés.
-- **Qui de nous ?** — chacun écrit ses propositions, tout le monde désigne un joueur ; ceux qui votent avec la majorité gagnent 1 point. La personne désignée peut **contester** (dès 4 joueurs, sauf unanimité) : tribunal avec juge au hasard (vote ×5), procureur (a voté pour elle), avocat·e (n'a pas voté pour elle) et public (vote ×1). Acquittée : la majorité perd son point, l'accusé·e et l'avocat·e gagnent +1. Condamnée : le procureur gagne +1.
+- **Qui de nous ?** — chacun écrit ses propositions, tout le monde désigne un joueur ; ceux qui votent avec la majorité gagnent 1 point. La personne désignée peut **contester** (dès 4 joueurs, sauf unanimité) : tribunal avec juge au hasard (vote ×5), procureur (a voté pour elle), avocat·e (n'a pas voté pour elle) et public (vote ×1). Acquittée : la majorité perd son point, l'accusé·e et l'avocat·e gagnent +1. Condamnée : le procureur gagne +1. Après un acquittement, l'hôte ou le juge peut lancer un nouveau vote (sans l'acquitté·e) : le nouveau coupable ne peut pas contester.
 - **Meilleure Réponse** — un juge pose une question, les autres répondent en secret ; il choisit la meilleure réponse anonyme, son auteur gagne 1 point.
 
 L'hôte peut changer de jeu à tout moment sans réinviter personne, et « 🏁 Finir le jeu » affiche les résultats finaux de chaque jeu.

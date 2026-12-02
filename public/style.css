@@ -618,3 +618,7 @@ details.custom[open] summary { margin-bottom: 10px; }
 .court-panel .verdict-card { grid-template-columns: minmax(0, 1fr); }
 .court-panel .verdict-card > * { max-width: 100%; overflow-wrap: anywhere; }
 .court-panel .stamp { font-size: clamp(30px, 5.5vw, 54px); margin: 10px 0 6px; }
+.revote-banner { padding: 12px 16px; border-radius: 14px; background: var(--gold-soft); color: var(--gold); text-align: center; font-weight: 600; animation: pop .3s ease both; }
+.revote-banner b { color: #fff; }
+.revote-card { border-color: rgba(245, 196, 81, .45); text-align: center; justify-items: center; }
+.revote-card .contest-btn { font-size: 17px; }

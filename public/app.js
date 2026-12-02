@@ -703,8 +703,9 @@
     const voted = online.filter(p => p.hasVoted).length;
     return h('div', { class: 'room' },
       h('div', { class: 'card stack' },
+        q.revote ? h('div', { class: 'revote-banner' }, '🔁 ', h('b', {}, qName(q.excludedId)), ' a été acquitté·e ! Choisissez un nouveau coupable. Cette fois, pas de contestation possible.') : null,
         h('h2', { class: 'q-title qdn-q' }, 'Qui de nous ', h('em', {}, q.current.text), ' ?'),
-        h('div', { class: 'target-grid' + (S.myVote ? ' has-vote' : '') }, S.players.filter(p => p.connected || S.myVote === p.id).map(p =>
+        h('div', { class: 'target-grid' + (S.myVote ? ' has-vote' : '') }, S.players.filter(p => (p.connected || S.myVote === p.id) && p.id !== q.excludedId).map(p =>
           h('button', { class: 'target' + (S.myVote === p.id ? ' on' : ''), 'aria-pressed': S.myVote === p.id ? 'true' : 'false',
             onclick: () => { if (S.myVote !== p.id) { S.myVote = p.id; renderRoom(); act('qvote', { target: p.id }); } } },
             h('span', { class: 'avatar', style: `background:${colorFor(p.id)}` }, (p.name[0] || '?').toUpperCase()),
@@ -728,7 +729,7 @@
       .filter(r => r.n > 0).sort((a, b) => b.n - a.n);
     let headline;
     if (!winners.length) headline = 'Personne n\'a voté…';
-    else if (winners.length === 1) headline = `C'est ${qName(winners[0])} !`;
+    else if (winners.length === 1) headline = q.result.revote ? `Nouveau coupable : ${qName(winners[0])} !` : `C'est ${qName(winners[0])} !`;
     else headline = `Égalité : ${winners.map(qName).join(' et ')}`;
     return h('div', { class: 'room' },
       h('div', { class: 'card stack center-text qdn-result' },
@@ -924,8 +925,14 @@
           h('p', { class: 'hint' }, `Juge : ${r.judgeVote ? (r.judgeVote === 'coupable' ? '🔨 coupable' : '🕊 non coupable') + ` (×${c.judgeWeight})` : 'n\'a pas voté'} · Public : ${r.pubG} coupable, ${r.pubI} non coupable${r.guiltyPts === r.innocentPts ? ' · égalité : le doute profite à l\'accusé·e' : ''}`),
           changes.length ? h('div', { class: 'chips', style: 'justify-content:center' }, changes.map(([id, n]) => h('span', { class: 'pt-chip ' + (n > 0 ? 'up' : 'down') }, `${qName(id)} ${n > 0 ? '+' : ''}${n}`))) : null));
         parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores')), scoreList(S.qdn.scores, changes.filter(([, n]) => n > 0).map(([id]) => id))));
+        const canRevote = !r.guilty && (S.hostId === S.you || S.you === c.judgeId);
+        if (!r.guilty) parts.push(h('div', { class: 'card stack revote-card' },
+          h('b', {}, `🔁 ${qName(c.accusedId)} est acquitté·e… alors qui de nous ${S.qdn.current.text} ?`),
+          h('span', { class: 'hint' }, `Nouveau vote sans ${qName(c.accusedId)}. Le nouveau coupable ne pourra pas contester.`),
+          canRevote ? h('button', { class: 'btn contest-btn', onclick: () => act('revote') }, '🔁 Désigner un nouveau coupable')
+            : h('span', { class: 'hint' }, 'L\'hôte ou le juge peut lancer le nouveau vote.')));
         parts.push(S.hostId === S.you
-          ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
+          ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ' + (r.guilty ? 'accent' : 'ghost'), style: 'min-width:240px', onclick: () => act('next') },
               S.qdn.remaining ? `Question suivante → (${S.qdn.remaining} restante${S.qdn.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
           : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va passer à la suite')));
       }
@@ -1180,7 +1187,7 @@
       if ((F.history || []).length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Le verdict du groupe'),
         h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
           h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
-          h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '')))))));
+          h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '') + (x.newWinners ? ' → nouveau coupable : ' + (x.newWinners.map(qName).join(', ') || 'personne') : '')))))));
     } else if (S.game === 'meilleure-reponse') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement')), scoreList(F.scores || {})));
