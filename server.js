@@ -845,6 +845,7 @@ function msState(room) {
     writtenIds: [...m.defis.keys()],
     total: m.missions.length,
     drawn: m.drawn,
+    order: room.phase === 'mwrite' ? [] : m.missions.map(x => x.pid), // qui sera tiré, dans l'ordre (sans les défis)
     nextDrawAt: m.nextDrawAt,
     startAt: m.startAt,
     missions: visible.map(x => ({

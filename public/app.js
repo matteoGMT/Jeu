@@ -22,7 +22,6 @@
     { id: 'mission', title: 'Mission Secrète', tag: 'Spécial cours', art: '🤫', eyebrow: 'À jouer en plein cours',
       desc: 'Chacun écrit un défi, ils sont tirés au sort… et il faut le réaliser en douce pendant le cours. Le plus rapide gagne.',
       long: 'Chacun écrit en secret un défi à réaliser pendant le cours. Les défis sont distribués au hasard et révélés un par un. Réussis le tien discrètement, fais-le valider par la moitié des joueurs : plus tu es rapide, plus tu marques. Et si c\'était légendaire, les autres peuvent te mettre des 🔥.' },
-    { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
 
@@ -113,32 +112,26 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
-        h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`)), h('span', { class: 'cta' }, '→')) : null,
+        h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
       h('section', { class: 'hero' },
-        h('span', { class: 'eyebrow' }, '● Mini-jeux entre potes'),
-        h('h1', {}, 'Des jeux ', h('em', {}, 'pas très moraux'), ' pour quand le cours est trop long.'),
-        h('p', {}, 'Crée un groupe, envoie le lien à tes amis, puis enchaînez les jeux sans jamais réinviter personne. Pas de compte, juste un pseudo.'),
+        h('h1', {}, 'Le cours est boring, nan ?'),
+        h('p', {}, 'Des mini-jeux pas très moraux à jouer avec tes potes, chacun sur son téléphone. Crée un groupe, envoie le lien, et enchaînez les jeux sans réinviter personne.'),
         joinBar,
       ),
-      h('div', { class: 'section-title' }, h('h2', {}, 'Choisis un jeu')),
-      h('div', { class: 'games' }, GAMES.map(g => {
-        const inner = [
-          h('span', { class: 'tag' }, g.tag),
-          h('h3', {}, g.title),
-          h('p', {}, g.desc),
-          g.id ? h('span', { class: 'cta' }, 'Jouer →') : null,
-          h('span', { class: 'art', 'aria-hidden': 'true' }, g.art),
-        ];
-        return g.id ? h('a', { class: 'game-card', href: '#/' + g.id }, inner) : h('div', { class: 'game-card soon' }, inner);
-      })),
-      h('section', { class: 'how' },
-        h('div', {}, h('b', {}, '1'), h('p', {}, 'Un joueur crée un groupe privé et obtient un code.')),
-        h('div', {}, h('b', {}, '2'), h('p', {}, 'Les potes rejoignent avec le lien ou le code et un pseudo.')),
-        h('div', {}, h('b', {}, '3'), h('p', {}, 'Tout le monde vote en secret, puis les choix sont révélés.')),
-      ),
-      h('p', { class: 'disclaimer' }, 'Humour noir assumé — à jouer entre adultes consentants.'),
+      h('h2', { class: 'list-title' }, 'Les jeux'),
+      h('ul', { class: 'game-list' }, GAMES.filter(g => g.id).map(g => h('li', {},
+        h('a', { class: 'game-row', href: '#/' + g.id },
+          h('span', { class: 'gr-doodle', 'aria-hidden': 'true' }, DOODLE[g.id] || '🎲'),
+          h('span', { class: 'gr-text' }, h('span', { class: 'gr-title' }, g.title), h('span', { class: 'gr-desc' }, g.desc)),
+          h('span', { class: 'gr-go' }, 'Jouer'))))),
+      h('ol', { class: 'how' },
+        h('li', {}, 'Un joueur crée un groupe et partage le lien ou le code.'),
+        h('li', {}, 'Les autres rejoignent avec un pseudo, sans compte.'),
+        h('li', {}, 'L\'hôte choisit le jeu, et on peut en changer à tout moment.')),
+      h('p', { class: 'disclaimer' }, 'Humour noir assumé, à jouer entre adultes consentants.'),
     ].filter(Boolean));
   }
 
@@ -185,7 +178,6 @@
     $app.replaceChildren(
       h('a', { class: 'back', href: '#/' }, '← Tous les jeux'),
       h('div', { class: 'game-head' },
-        h('span', { class: 'eyebrow' }, '● ' + G.eyebrow),
         h('h1', {}, G.title),
         h('p', {}, G.long),
       ),
@@ -648,8 +640,8 @@
       abstained.length ? h('p', { class: 'abstain' }, `Pas de vote : ${abstained.map(p => p.name).join(', ')}`) : null,
       isHost
         ? h('div', { class: 'bar-actions' },
-            h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Question suivante →'),
-            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour à la salle d\'attente'))
+            h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Question suivante'),
+            h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour au groupe'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va lancer la question suivante')),
     );
   }
@@ -798,7 +790,7 @@
       isHost
         ? h('div', { class: 'bar-actions' },
             h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
-              q.remaining ? `Question suivante → (${q.remaining} restante${q.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'),
+              q.remaining ? `Question suivante (${q.remaining} restante${q.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'),
             q.remaining ? h('button', { class: 'btn ghost', onclick: () => act('close') }, 'Terminer maintenant') : null)
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va passer à la suite')),
     );
@@ -977,7 +969,7 @@
             : h('span', { class: 'hint' }, 'L\'hôte ou le juge peut lancer le nouveau vote.')));
         parts.push(S.hostId === S.you
           ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ' + (r.guilty ? 'accent' : 'ghost'), style: 'min-width:240px', onclick: () => act('next') },
-              S.qdn.remaining ? `Question suivante → (${S.qdn.remaining} restante${S.qdn.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
+              S.qdn.remaining ? `Question suivante (${S.qdn.remaining} restante${S.qdn.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
           : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va passer à la suite')));
       }
       panel.replaceChildren(...parts);
@@ -1065,20 +1057,26 @@
   function renderMDraw(isHost) {
     lobbyEl = null;
     const M = S.ms;
-    const newCount = M.drawn;
-    const fresh = newCount > msSeenDrawn ? newCount - 1 : -1;
-    msSeenDrawn = newCount;
+    const fresh = M.drawn > msSeenDrawn ? M.drawn - 1 : -1;
+    msSeenDrawn = M.drawn;
     const all = M.drawn >= M.total;
+    const order = M.order || M.missions.map(x => x.pid);
     return h('div', { class: 'room' },
-      h('div', { class: 'card stack center-text ms-drawhead' },
-        h('div', { class: 'slot' }, '🎰'),
-        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,42px)' }, all ? 'Toutes les missions sont tirées !' : 'Tirage des missions…'),
-        h('p', { class: 'vote-status' }, `${M.drawn}/${M.total} révélées`),
-        !all && M.nextDrawAt ? h('div', { class: 'drum' }, h('span', { class: 'dots' }, 'Roulement de tambour')) : null),
-      h('div', { class: 'ms-grid' }, M.missions.slice().reverse().map((x, i) => missionCard(x, { isNew: M.missions.length - 1 - i === fresh }))),
+      h('div', { class: 'draw-head' },
+        h('h2', { class: 'q-title', style: 'text-align:left;font-size:clamp(26px,5vw,40px)' }, all ? 'Tout le monde a sa mission' : 'Tirage des missions'),
+        h('p', { class: 'vote-status', style: 'text-align:left' }, all ? 'Lisez bien qui doit faire quoi. Vous pourrez valider les missions des autres.' : `${M.drawn} sur ${M.total} révélées. La suivante arrive dans quelques secondes.`)),
+      h('ol', { class: 'draw-list' }, order.map((pid, i) => {
+        const x = M.missions[i];
+        const p = byId(pid) || { id: pid, name: '???' };
+        const state = x ? (i === fresh ? 'now' : 'done') : (i === M.drawn ? 'next' : 'wait');
+        return h('li', { class: 'draw-slot ' + state + (pid === S.you ? ' mine' : '') },
+          bigAvatarSimple(p, 40),
+          h('span', { class: 'ds-name' }, p.name + (pid === S.you ? ' (toi)' : '')),
+          h('span', { class: 'ds-text' }, x ? h('mark', {}, x.text) : (i === M.drawn ? 'tirage en cours…' : '?')));
+      })),
       isHost
         ? h('div', { class: 'bar-actions' }, all
-            ? h('button', { class: 'btn accent', style: 'min-width:260px', onclick: () => act('ms-go') }, '🚀 Lancer les missions (chrono)')
+            ? h('button', { class: 'btn accent', style: 'min-width:260px', onclick: () => act('ms-go') }, 'Lancer les missions et le chrono')
             : h('button', { class: 'btn ghost small', onclick: () => act('ms-go') }, 'Tout révéler d\'un coup'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, all ? 'L\'hôte va lancer le chrono' : 'Tirage en cours')));
   }
@@ -1284,7 +1282,7 @@
       h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores'), h('span', {}, '1 vote reçu = 1 point')), scoreList(R.scores, g.map(([id]) => id), Object.fromEntries(g))),
       isHost
         ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
-            R.remaining ? `Question suivante → (${R.remaining} restante${R.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
+            R.remaining ? `Question suivante (${R.remaining} restante${R.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte passe à la suite')));
   }
 
@@ -1472,7 +1470,7 @@
       clueBoard([M.impostorId]),
       h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores')), scoreList(M.scores, gains.map(([id]) => id), Object.fromEntries(gains))),
       isHost
-        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Manche suivante →'))
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Manche suivante'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte lance la manche suivante')));
   }
 
@@ -1632,7 +1630,7 @@
       ),
       h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores'), h('span', {}, `+1 pour ${winner.name}`)), scoreList(j.scores, [w.pid])),
       isHost
-        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Manche suivante →'))
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Manche suivante'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte lance la manche suivante')),
     );
   }
