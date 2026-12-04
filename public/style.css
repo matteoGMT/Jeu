@@ -933,3 +933,4 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .field-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .small-select { width: auto; min-height: 40px; padding: 4px 10px; }
 .mm-medal { font-size: 22px; width: 28px; text-align: center; }
+.debug-band { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--gold); color: var(--ink); border: 1.5px dashed var(--ink); font-size: 14px; }

@@ -37,7 +37,7 @@ function makeCode() {
   let code;
   do {
     code = Array.from(crypto.randomBytes(5), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
-  } while (rooms.has(code));
+  } while (rooms.has(code) || code === 'DEBUG');
   return code;
 }
 function shuffle(arr) {
@@ -1049,6 +1049,125 @@ function msPrivate(room, pid) {
   return { myDefi: m.defis.get(pid) || null };
 }
 
+// ---------- Mode test (code DEBUG) : des bots jouent avec toi ----------
+const BOT_NAMES = ['Kévin 🤖', 'Jessica 🤖', 'Gérard 🤖'];
+const pick = arr => arr[crypto.randomInt(arr.length)];
+const BOT_TXT = {
+  prop: ['finira en prison', 'pleure devant un film Pixar', 'a déjà mangé un truc tombé par terre', 'se fera virer en premier', 'répond « ok » à tout'],
+  answer: ['Ma mère, clairement', 'Aucune idée mais ça sent mauvais', 'Le prof de maths', 'Un pigeon avec un couteau', 'Je préfère ne pas répondre', 'Trois fois, et j\'assume'],
+  question: ['Ton pire souvenir de soirée ?', 'Le truc le plus gênant dans ton historique ?', 'Qui ici a la pire hygiène ?'],
+  clue: ['bizarre', 'classique', 'gênant', 'souvent', 'dangereux', 'célèbre', 'interdit', 'flou', 'ancien', 'louche'],
+  guess: ['Hitler', 'Gueule de bois', 'Crématorium', 'Prison'],
+  defi: ['Dire « absolument » trois fois en cours', 'Faire tomber sa trousse exprès', 'Lever la main et demander l\'heure', 'Bâiller très fort sans se cacher'],
+  caption: ['Moi quand le prof dit « petite interro »', 'Le cerveau à 8 h du matin', 'Quand t\'as pas fait les devoirs', 'POV : t\'as oublié ton chargeur', 'Le groupe WhatsApp à 3 h du matin'],
+  proc: ['Coupable, ça se voit dans ses yeux.', 'Tout le monde l\'a vu, votre honneur.', 'Je demande la peine maximale.'],
+  avocat: ['Objection ! Mon client est innocent.', 'Regardez ce visage, il est incapable de ça.', 'Aucune preuve, votre honneur.'],
+  accuse: ['Je n\'ai rien fait, c\'est un complot.', 'C\'est de la diffamation !', 'Je veux parler à mon avocat.'],
+};
+
+function addBots(room) {
+  room.debug = true;
+  for (const name of BOT_NAMES) {
+    const b = addPlayer(room, name);
+    b.bot = true;
+    b.plans = new Set();
+    b.chatted = new WeakSet();
+    b.conns.add({ write() {}, end() {} }); // toujours « en ligne »
+  }
+}
+
+// un bot appelle la même API qu'un vrai joueur (mêmes règles et vérifications)
+function botPost(room, bot, action, body = {}) {
+  return new Promise(resolve => {
+    const d = JSON.stringify({ token: bot.token, ...body });
+    const r = http.request({ host: '127.0.0.1', port: PORT, path: `/api/rooms/${room.code}/${action}`, method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(d) } }, res => {
+      let s = ''; res.on('data', c => (s += c)); res.on('end', () => { let j = {}; try { j = JSON.parse(s); } catch {} resolve({ status: res.statusCode, ...j }); });
+    });
+    r.on('error', () => resolve({ status: 0 }));
+    r.end(d);
+  });
+}
+
+function scheduleBots(room) {
+  clearTimeout(room.botTimer);
+  room.botTimer = setTimeout(() => runBots(room), 500);
+}
+
+function runBots(room) {
+  if (!rooms.has(room.code)) return;
+  for (const b of room.players.values()) {
+    if (!b.bot) continue;
+    for (const [key, delay, fn] of botTodo(room, b)) {
+      if (b.plans.has(key)) continue;
+      b.plans.add(key);
+      setTimeout(async () => { try { await fn(); } finally { b.plans.delete(key); } }, delay);
+    }
+  }
+}
+
+// ce que le bot doit faire maintenant : [clé, délai, action]
+function botTodo(room, b) {
+  const t = [];
+  const soon = () => 700 + crypto.randomInt(2300);
+  const post = (action, body) => () => botPost(room, b, action, body);
+  const others = () => [...room.players.values()].filter(p => p.id !== b.id && isConnected(p));
+  const ph = room.phase;
+  if (room.game === 'tu-preferes' && ph === 'question' && !room.votes.has(b.id)) t.push(['tp', soon(), post('vote', { choice: pick(['a', 'b']) })]);
+  const q = room.q;
+  if (room.game === 'qui-de-nous' && q) {
+    if (ph === 'prompts' && !q.ready.has(b.id)) t.push(['qp', soon(), async () => { await botPost(room, b, 'prop-add', { text: pick(BOT_TXT.prop) }); await botPost(room, b, 'ready', { ready: true }); }]);
+    if (ph === 'qvote' && !q.votes.has(b.id)) {
+      const c = [...room.players.values()].filter(p => p.id !== q.excludedId && isConnected(p));
+      if (c.length) t.push(['qv', soon(), post('qvote', { target: pick(c).id })]);
+    }
+    const c = q.court;
+    if (ph === 'qcourt' && c) {
+      const role = [c.accusedId, c.procId, c.avocatId].includes(b.id);
+      if (c.stage === 'debat' && role && !b.chatted.has(c)) t.push(['cc', soon() + 1500, async () => { b.chatted.add(c); await botPost(room, b, 'court-chat', { text: pick(BOT_TXT[b.id === c.procId ? 'proc' : b.id === c.avocatId ? 'avocat' : 'accuse']) }); }]);
+      if (c.stage === 'debat' && c.judgeId === b.id) t.push(['cn', 15000, post('court-next')]);
+      if (c.stage === 'vote' && !role && !c.votes.has(b.id)) t.push(['cb', soon(), post('court-ballot', { choice: pick(['coupable', 'innocent']) })]);
+    }
+  }
+  const j = room.j;
+  if (room.game === 'meilleure-reponse' && j) {
+    if (ph === 'jask' && j.askerId === b.id) t.push(['ja', soon(), post('jquestion', { random: true })]);
+    if (ph === 'janswer' && j.askerId !== b.id && !j.answers.has(b.id)) t.push(['jn', soon(), post('janswer', { text: pick(BOT_TXT.answer) })]);
+    if (ph === 'jpick' && j.askerId === b.id && j.list.length) t.push(['jp', soon() + 1000, post('jpick', { id: pick(j.list).id })]);
+  }
+  const im = room.im;
+  if (room.game === 'imposteur' && im) {
+    if (ph === 'iclue' && imTurnPid(room) === b.id) t.push([`ic${im.clues.length}`, soon(), async () => {
+      for (const w of [...BOT_TXT.clue].sort(() => crypto.randomInt(3) - 1).slice(0, 4)) { const r = await botPost(room, b, 'iclue', { text: w }); if (r.ok || r.status !== 400) break; }
+    }]);
+    if (ph === 'ivote' && !im.votes.has(b.id) && others().length) t.push(['iv', soon(), post('ivote', { target: pick(others()).id })]);
+    if (ph === 'iguess' && im.impostorId === b.id) t.push(['ig', soon(), post('iguess', { text: pick(BOT_TXT.guess) })]);
+  }
+  const ra = room.ra;
+  if (room.game === 'reponses' && ra) {
+    if (ph === 'aw' && !ra.ready.has(b.id)) t.push(['rw', soon(), async () => { await botPost(room, b, 'ra-add', { text: pick(BOT_TXT.question) }); await botPost(room, b, 'ra-ready', { ready: true }); }]);
+    if (ph === 'aa' && !ra.answers.has(b.id)) t.push(['ra', soon(), post('ra-answer', { text: pick(BOT_TXT.answer) })]);
+    if (ph === 'av' && !ra.votes.has(b.id)) { const l = ra.list.filter(a => a.pid !== b.id); if (l.length) t.push(['rv', soon(), post('ra-vote', { id: pick(l).id })]); }
+  }
+  const ms = room.ms;
+  if (room.game === 'mission' && ms) {
+    if (ph === 'mwrite' && !ms.defis.has(b.id)) t.push(['mw', soon(), post('ms-write', { text: pick(BOT_TXT.defi) })]);
+    if (ph === 'mplay') {
+      const mine = ms.missions.find(x => x.pid === b.id);
+      if (mine && mine.status === 'en-cours') t.push(['mc', 15000 + crypto.randomInt(30000), post('ms-claim')]);
+      for (const x of ms.missions) if (x.pid !== b.id && x.status === 'pending' && !x.yes.has(b.id) && !x.no.has(b.id))
+        t.push([`mj${x.pid}:${x.claimAt}`, soon(), post('ms-judge', { pid: x.pid, vote: crypto.randomInt(4) ? 'yes' : 'fire' })]);
+    }
+  }
+  const mm = room.mm;
+  if (room.game === 'meme' && mm) {
+    if (ph === 'mmup' && !mm.ready.has(b.id)) t.push(['mu', soon(), post('mm-ready', { ready: true })]);
+    if (ph === 'mmcap' && !mm.caps.has(b.id)) t.push(['mc', soon() + 2000, post('mm-cap', { text: pick(BOT_TXT.caption) })]);
+    if (ph === 'mmvote' && !mm.votes.has(b.id)) { const l = mm.list.filter(a => a.pid !== b.id); if (l.length) t.push(['mv', soon(), post('mm-vote', { id: pick(l).id })]); }
+  }
+  return t;
+}
+
 // ---------- Classement du groupe (toute la session) ----------
 function gameScores(room) {
   switch (room.game) {
@@ -1121,6 +1240,7 @@ function publicState(room) {
       id: p.id,
       name: p.name,
       connected: isConnected(p),
+      bot: !!p.bot,
       isHost: p.id === room.hostId,
       hasVoted: voteMap.has(p.id),
       vote: revealed || revealedQ ? (voteMap.get(p.id) || null) : null, // votes cachés avant la révélation
@@ -1149,6 +1269,7 @@ function publicState(room) {
     mm: room.game === 'meme' ? mmState(room) : null,
     final: room.phase === 'final' ? finalState(room) : null,
     board: boardState(room),
+    debug: !!room.debug,
     tpUserCount: room.tpUser.length,
     qBase: room.qBase,
     serverNow: Date.now(),
@@ -1156,6 +1277,7 @@ function publicState(room) {
 }
 
 function broadcast(room) {
+  if (room.debug) scheduleBots(room);
   room.lastActivity = Date.now();
   if (room.phase === 'final') bankScores(room);   // fin de partie (même automatique) : les points vont au classement du groupe
   const state = publicState(room);
@@ -1181,7 +1303,7 @@ function broadcast(room) {
 function ensureHost(room) {
   const host = room.players.get(room.hostId);
   if (host && isConnected(host)) return false;
-  const candidate = connectedPlayers(room).sort((x, y) => x.joinedAt - y.joinedAt)[0];
+  const candidate = connectedPlayers(room).sort((x, y) => (!!x.bot - !!y.bot) || x.joinedAt - y.joinedAt)[0];
   if (candidate && candidate.id !== room.hostId) { room.hostId = candidate.id; return true; }
   return false;
 }
@@ -1202,7 +1324,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -1232,6 +1354,7 @@ async function handleApi(req, res, url) {
     if (!name) return json(res, 400, { error: 'Choisis un pseudo.' });
     const room = createRoom(body.game);
     const p = addPlayer(room, name);
+    if (body.debug === true) addBots(room);
     return json(res, 200, { code: room.code, playerId: p.id, token: p.token });
   }
 

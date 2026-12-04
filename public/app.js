@@ -99,7 +99,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (GAMES.some(g => g.id === parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -167,6 +167,7 @@
       e.preventDefault(); joinErr.textContent = '';
       const name = joinName.value.trim(); const code = normCode(joinCode.value);
       if (code.length !== 5) return (joinErr.textContent = 'Le code fait 5 caractères.');
+      if (code === 'DEBUG') { if (name) store.set('ss:name', name); return startDebug(G.id); }
       if (!name) return (joinErr.textContent = 'Choisis un pseudo.');
       joinBtn.disabled = true;
       try {
@@ -202,7 +203,20 @@
   }
 
   // ---------- groupe ----------
+  // Code DEBUG : crée un groupe de test perso avec 3 bots qui jouent tout seuls
+  async function startDebug(game) {
+    stopLive();
+    $app.replaceChildren(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Création du groupe de test…'));
+    try {
+      const name = store.get('ss:name') || 'Testeur';
+      const r = await api('/rooms', { name, game: game || 'tu-preferes', debug: true });
+      store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
+      location.replace('#/salon/' + r.code);
+    } catch (err) { toast(err.message); location.replace('#/'); }
+  }
+
   async function viewRoom(code) {
+    if (code === 'DEBUG') return startDebug();
     stopLive();
     $app.replaceChildren(h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Connexion au groupe…'));
     const session = store.get(sessionKey(code));
@@ -449,6 +463,7 @@
 
     $app.replaceChildren(h('div', { class: 'room' },
       banner,
+      S.debug ? h('p', { class: 'debug-band' }, '🧪 Mode test : Kévin, Jessica et Gérard sont des bots, ils jouent tout seuls. Tu es l\'hôte.') : null,
       head,
       body,
       !me ? h('p', { class: 'hint' }, 'Tu as été retiré du groupe.') : null,
