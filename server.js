@@ -83,6 +83,11 @@ function createRoom(game) {
     tpPacks: { noir: true, adulte: true, histo: true },
     tpSeen: new Set(),       // questions déjà jouées dans ce groupe (pas de répétition tant qu'il en reste)
     custom: [],              // questions perso [{a,b}]
+    tpUser: [],              // dilemmes proposés par les joueurs en cours de partie [{a,b,by,anon}]
+    board: new Map(),        // classement du groupe sur toute la session : id -> { pts, wins }
+    boardGames: 0,           // nombre de jeux à points terminés
+    banked: true,            // les points du jeu en cours sont-ils déjà comptés ?
+    names: new Map(),        // id -> pseudo (garde le nom des joueurs partis)
     deck: [],
     question: null,
     history: [],             // derniers résultats
@@ -107,6 +112,7 @@ function createRoom(game) {
 function addPlayer(room, name) {
   const p = { id: rid(6), token: rid(16), name, conns: new Set(), lastSeen: Date.now(), joinedAt: Date.now() };
   room.players.set(p.id, p);
+  room.names.set(p.id, name);
   if (!room.hostId) room.hostId = p.id;
   return p;
 }
@@ -116,12 +122,14 @@ const connectedPlayers = room => [...room.players.values()].filter(isConnected);
 
 const tpKey = q => q.a + '|' + q.b;
 function buildDeck(room) {
-  let pool = [...Object.keys(TP_PACKS).filter(k => room.tpPacks[k]).flatMap(k => TP_PACKS[k].list), ...room.custom];
+  let pool = [...Object.keys(TP_PACKS).filter(k => room.tpPacks[k]).flatMap(k => TP_PACKS[k].list), ...room.custom, ...room.tpUser];
   if (!pool.length) pool = QUESTIONS;
   // d'abord les questions jamais jouées dans ce groupe ; quand tout a été vu, on repart à zéro
   let fresh = pool.filter(q => !room.tpSeen.has(tpKey(q)));
   if (!fresh.length) { room.tpSeen.clear(); fresh = pool; }
-  room.deck = shuffle(fresh);
+  // les dilemmes des joueurs pas encore joués passent en premier (la pioche se vide par la fin)
+  const mine = fresh.filter(q => q.by), rest = fresh.filter(q => !q.by);
+  room.deck = [...shuffle(rest), ...shuffle(mine)];
 }
 
 function nextQuestion(room) {
@@ -130,6 +138,7 @@ function nextQuestion(room) {
   room.tpSeen.add(tpKey(q));
   // l'ordre gauche/droite est tiré au sort à chaque fois
   room.question = crypto.randomInt(2) ? { a: q.b, b: q.a } : { a: q.a, b: q.b };
+  if (q.by) room.question.by = q.anon ? 'anon' : (room.names.get(q.by) || '???');
   room.votes = new Map();
   room.round += 1;
   room.phase = 'question';
@@ -867,6 +876,46 @@ function msPrivate(room, pid) {
   return { myDefi: m.defis.get(pid) || null };
 }
 
+// ---------- Classement du groupe (toute la session) ----------
+function gameScores(room) {
+  switch (room.game) {
+    case 'qui-de-nous': return room.q ? Object.fromEntries(room.q.scores) : {};
+    case 'mission': return room.ms ? msScores(room) : {};
+    case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
+    case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
+    case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
+  }
+  return {};
+}
+
+// ajoute les points du jeu en cours au classement du groupe (une seule fois par partie)
+function bankScores(room) {
+  if (room.banked) return;
+  room.banked = true;
+  const s = gameScores(room);
+  const best = Math.max(0, ...Object.values(s));
+  if (best <= 0) return;
+  room.boardGames += 1;
+  for (const [pid, pts] of Object.entries(s)) {
+    if (pts <= 0) continue;
+    const e = room.board.get(pid) || { pts: 0, wins: 0 };
+    e.pts += pts;
+    if (pts === best) e.wins += 1;
+    room.board.set(pid, e);
+  }
+}
+
+function boardState(room) {
+  const live = room.banked ? {} : gameScores(room);
+  const ids = new Set([...room.board.keys(), ...room.players.keys(), ...Object.keys(live).filter(k => live[k] > 0)]);
+  const rows = [...ids].map(id => {
+    const e = room.board.get(id) || { pts: 0, wins: 0 };
+    const l = Math.max(0, live[id] || 0);
+    return { id, name: room.players.get(id)?.name || room.names.get(id) || '???', pts: e.pts + l, live: l, wins: e.wins, here: room.players.has(id) };
+  }).filter(r => r.here || r.pts > 0).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
+  return { games: room.boardGames, rows };
+}
+
 // ---------- Résultats finaux ----------
 function finalState(room) {
   switch (room.game) {
@@ -922,6 +971,8 @@ function publicState(room) {
     ra: room.game === 'reponses' ? raState(room) : null,
     ms: room.game === 'mission' ? msState(room) : null,
     final: room.phase === 'final' ? finalState(room) : null,
+    board: boardState(room),
+    tpUserCount: room.tpUser.length,
     qBase: room.qBase,
     serverNow: Date.now(),
   };
@@ -1089,6 +1140,8 @@ async function handleApi(req, res, url) {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (action === 'start' && room.phase !== 'lobby' && room.phase !== 'final') return json(res, 200, { ok: true });
       const fresh = action === 'start' || room.phase === 'final';
+      if (fresh || room.game === 'mission') bankScores(room);
+      if (fresh && room.game !== 'tu-preferes') room.banked = false;
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
@@ -1128,6 +1181,24 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Tu préfères : chaque joueur peut proposer ses dilemmes à tout moment ---
+    case 'tp-add': {
+      if (room.game !== 'tu-preferes') return json(res, 409, { error: "Ce n'est pas le bon jeu." });
+      const a = String(body.a || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const b = String(body.b || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (!a || !b) return json(res, 400, { error: 'Remplis les deux options.' });
+      if (a.toLowerCase() === b.toLowerCase()) return json(res, 400, { error: 'Les deux options sont identiques.' });
+      if (room.tpUser.filter(x => x.by === p.id).length >= 30) return json(res, 409, { error: 'Max 30 dilemmes par joueur.' });
+      const q = { a, b, by: p.id, anon: !!body.anon };
+      const k1 = (a + '|' + b).toLowerCase(), k2 = (b + '|' + a).toLowerCase();
+      if ([...room.tpUser, ...room.custom].some(x => [k1, k2].includes(tpKey(x).toLowerCase()))) return json(res, 409, { error: 'Ce dilemme est déjà dans la liste.' });
+      room.tpUser.push(q);
+      // il tombera dans les 1 à 3 prochaines questions
+      const at = Math.max(0, room.deck.length - crypto.randomInt(3));
+      room.deck.splice(at, 0, q);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     case 'vote': {
       if (room.phase !== 'question') return json(res, 409, { error: 'Pas de vote en cours.' });
       if (body.choice !== 'a' && body.choice !== 'b') return json(res, 400, { error: 'Choix invalide' });
@@ -1139,6 +1210,7 @@ async function handleApi(req, res, url) {
     // --- Finir le jeu (tous les jeux) ---
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
+      bankScores(room);
       if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
@@ -1437,6 +1509,7 @@ async function handleApi(req, res, url) {
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room);
+      bankScores(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
       room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null;
       broadcast(room);

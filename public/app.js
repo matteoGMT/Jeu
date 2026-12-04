@@ -254,7 +254,7 @@
     stopLive();
     ctx = { code, token: session.token };
     store.set('ss:last', code);
-    S = null; lobbyEl = null; customDraft = null; connBanner = null;
+    S = null; lobbyEl = null; customDraft = null; connBanner = null; tpEl = null;
     const es = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(session.token)}`);
     live = es;
     es.addEventListener('state', e => {
@@ -431,8 +431,9 @@
     if (!(S.game === 'imposteur' && S.phase === 'lobby')) imSetEl = null;
     if (!(S.game === 'reponses' && raEl && raEl._key === (S.phase === 'aw' ? 'aw' : `aa:${S.round}`))) raEl = null;
     if (!(S.game === 'mission' && S.phase === 'mwrite')) msEl = null;
+    if (S.game !== 'tu-preferes' || !['lobby', 'question', 'reveal'].includes(S.phase)) tpEl = null;
     if (!(S.game === 'mission' && S.phase === 'mdraw')) msSeenDrawn = 0;
-    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl].filter(Boolean);
+    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -558,7 +559,9 @@
         ),
       ),
       playersCard(false),
+      boardCard(),
       gameSwitcher(isHost),
+      S.game === 'tu-preferes' ? tpForm() : null,
       qdn ? qdnRules() : null,
       jg ? jugeRules() : null,
       im ? imRules() : null,
@@ -589,6 +592,7 @@
     return h('div', { class: 'room' },
       h('div', { class: 'card stack' },
         h('h2', { class: 'q-title' }, 'Tu préfères…'),
+        byLine(q),
         h('div', { class: `choices${S.myVote ? ' has-vote' : ''}` }, choice('a', q.a), h('span', { class: 'or' }, 'OU'), choice('b', q.b)),
         h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': voted, 'aria-valuemax': online.length },
           h('div', { style: `width:${online.length ? (voted / online.length) * 100 : 0}%` })),
@@ -599,6 +603,7 @@
       playersCard(true),
       isHost && voted < online.length ? h('div', { class: 'bar-actions' },
         h('button', { class: 'btn ghost small', onclick: () => act('reveal') }, 'Révéler sans attendre les retardataires')) : null,
+      tpForm(),
     );
   }
 
@@ -634,6 +639,7 @@
 
     return h('div', { class: 'room' },
       h('h2', { class: 'q-title', style: 'font-size:clamp(22px,4vw,34px)' }, `Tu préfères ${lc(q.a)} ou ${lc(q.b)} ?`),
+      byLine(q),
       h('div', { class: 'results' }, resultCard('a', q.a, a), resultCard('b', q.b, b)),
       h('p', { class: 'verdict' }, verdict),
       abstained.length ? h('p', { class: 'abstain' }, `Pas de vote : ${abstained.map(p => p.name).join(', ')}`) : null,
@@ -642,7 +648,67 @@
             h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, 'Question suivante'),
             h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour au groupe'))
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va lancer la question suivante')),
+      tpForm(),
     );
+  }
+
+  // --- dilemmes proposés par les joueurs ---
+  let tpEl = null;
+  function byLine(q) {
+    if (!q || !q.by) return null;
+    return h('p', { class: 'by-line' }, q.by === 'anon' ? '✍️ Dilemme d\'un joueur (anonyme)' : `✍️ Dilemme de ${q.by}`);
+  }
+  function tpForm() {
+    if (!tpEl) {
+      const a = h('input', { class: 'input', type: 'text', maxlength: 140, placeholder: 'Option A', autocomplete: 'off' });
+      const b = h('input', { class: 'input', type: 'text', maxlength: 140, placeholder: 'Option B', autocomplete: 'off' });
+      const anon = h('input', { type: 'checkbox' });
+      const btn = h('button', { class: 'btn block', type: 'submit' }, 'Ajouter le dilemme');
+      const count = h('p', { class: 'hint', 'data-tpcount': '' });
+      const form = h('form', { class: 'stack', onsubmit: async e => {
+        e.preventDefault();
+        if (!a.value.trim() || !b.value.trim()) return toast('Remplis les deux options.');
+        btn.disabled = true;
+        try {
+          await api(`/rooms/${ctx.code}/tp-add`, { token: ctx.token, a: a.value, b: b.value, anon: anon.checked });
+          a.value = ''; b.value = '';
+          toast(S && S.phase === 'lobby' ? 'Ajouté ! Il sortira pendant la partie.' : 'Ajouté ! Il tombera dans les prochaines questions.');
+          a.focus();
+        } catch (err) { toast(err.message); }
+        btn.disabled = false;
+      } },
+        h('div', { class: 'tp-pair' }, a, h('span', { class: 'or small' }, 'ou'), b),
+        h('label', { class: 'toggle' }, anon, 'Rester anonyme'),
+        btn, count);
+      tpEl = h('details', { class: 'card tp-add' },
+        h('summary', {}, '✍️ Proposer ton propre dilemme'),
+        form);
+    }
+    const n = S.tpUserCount || 0;
+    tpEl.querySelector('[data-tpcount]').textContent = n
+      ? `${n} dilemme${n > 1 ? 's' : ''} proposé${n > 1 ? 's' : ''} par le groupe. Tout le monde peut en ajouter, même pendant la partie.`
+      : 'Tout le monde peut en ajouter, même pendant la partie. Il sortira dans les questions suivantes.';
+    return tpEl;
+  }
+
+  // --- classement du groupe sur toute la session ---
+  function boardCard(title = 'Classement du groupe') {
+    const B = S.board;
+    if (!B || !B.rows.some(r => r.pts > 0)) return null;
+    let rank = 0, prev = null;
+    return h('div', { class: 'card board' },
+      h('div', { class: 'players-head' }, h('h3', {}, title),
+        h('span', {}, `${B.games} jeu${B.games > 1 ? 'x' : ''} terminé${B.games > 1 ? 's' : ''}`)),
+      h('ul', { class: 'record' }, B.rows.map((r, i) => {
+        if (r.pts !== prev) { rank = i + 1; prev = r.pts; }
+        const medal = r.pts > 0 ? ({ 1: '🥇', 2: '🥈', 3: '🥉' }[rank] || String(rank)) : String(rank);
+        return h('li', { class: r.here ? '' : 'gone' },
+          h('span', { class: 'rank' }, medal), avatar(r), 
+          h('span', { class: 'rname' }, r.name, r.id === S.you ? ' (toi)' : '', r.here ? '' : ' (parti)'),
+          r.wins ? h('span', { class: 'wins', title: 'Jeux gagnés' }, '🏆'.repeat(Math.min(r.wins, 3)) + (r.wins > 3 ? `×${r.wins}` : '')) : h('span', {}),
+          h('span', { class: 'pts' }, `${r.pts} pt${r.pts > 1 ? 's' : ''}`, r.live ? h('small', {}, ` dont ${r.live} en cours`) : null));
+      })),
+      h('p', { class: 'hint' }, 'Les points de tous les jeux s\'additionnent tant que vous restez dans le même groupe. Tu préfères ne rapporte pas de points.'));
   }
 
   // ================== OUTILS ==================
@@ -1730,7 +1796,7 @@
           h('span', { class: 'by' }, `${qName(x.askerId)} : « ${x.question} »`),
           h('span', { class: 'txt' }, h('b', {}, '« ' + x.answer + ' »'), ' — ' + qName(x.winnerId)))))));
     }
-    return h('div', { class: 'room' }, ...parts, finalActions(isHost));
+    return h('div', { class: 'room' }, ...parts, boardCard(), finalActions(isHost));
   }
 
   route();
