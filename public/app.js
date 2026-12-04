@@ -118,7 +118,6 @@
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
       h('section', { class: 'hero' },
         h('h1', {}, 'Le cours est boring, nan ?'),
-        h('p', {}, 'Des mini-jeux pas très moraux à jouer avec tes potes, chacun sur son téléphone. Crée un groupe, envoie le lien, et enchaînez les jeux sans réinviter personne.'),
         joinBar,
       ),
       h('h2', { class: 'list-title' }, 'Les jeux'),
