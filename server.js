@@ -2,6 +2,7 @@
 // Temps réel : Server-Sent Events (serveur -> navigateurs) + requêtes POST (navigateurs -> serveur).
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -16,7 +17,7 @@ const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
 const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
 const { DEFIS } = require('./missions-defis');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission'];
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -54,15 +55,17 @@ function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
 }
-function readBody(req) {
+function readBody(req, limit = 50000) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', c => {
       size += c.length;
-      if (size > 50000) { reject(new Error('too big')); req.destroy(); return; }
+      if (size > limit * 4) { req.destroy(); return; }   // abus : on coupe
+      if (size > limit) return;                          // trop gros : on lit jusqu'au bout pour pouvoir répondre proprement
       chunks.push(c);
     });
     req.on('end', () => {
+      if (size > limit) return reject(new Error('too big'));
       try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
       catch { reject(new Error('bad json')); }
     });
@@ -99,6 +102,9 @@ function createRoom(game) {
     im: null,                // L'Imposteur
     ra: null,                // Réponses Anonymes
     ms: null,                // Mission Secrète
+    mm: null,                // Le Mème
+    mmRounds: 6,
+    mmFamous: true,
     raBase: true,
     imCats: { perso: true, situations: true, noir: true },
     imCustom: [],
@@ -149,6 +155,7 @@ function checkProgress(room) {
   if (room.game === 'meilleure-reponse') return jugeCheck(room);
   if (room.game === 'imposteur') return imPresence(room);
   if (room.game === 'reponses') return raCheck(room);
+  if (room.game === 'meme') return mmCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -746,6 +753,172 @@ function raPrivate(room, pid) {
   };
 }
 
+// ---------- Le Mème ----------
+const MM_CAPTION_S = 90;
+const MM_VOTE_S = 45;
+const MM_POINTS = [5, 3, 1];          // 1er, 2e, 3e
+const MM_MAX_UPLOADS = 3;             // par joueur
+const MM_MAX_BYTES = 900 * 1024;      // par photo (le navigateur la réduit avant l'envoi)
+let mmSeq = 0;
+
+// Mèmes connus : liste publique d'Imgflip (modèles de mèmes populaires), rechargée toutes les 12 h
+let famousMemes = [];
+let famousLoading = null;
+function loadFamous() {
+  if (famousLoading) return famousLoading;
+  famousLoading = new Promise(resolve => {
+    const req = https.get('https://api.imgflip.com/get_memes', { headers: { 'User-Agent': 'le-cours-est-boring' }, timeout: 8000 }, res => {
+      let s = ''; res.setEncoding('utf8');
+      res.on('data', c => (s += c));
+      res.on('end', () => {
+        try {
+          const list = JSON.parse(s)?.data?.memes || [];
+          const ok = list.filter(m => /^https:\/\/i\.imgflip\.com\//.test(m.url)).map(m => ({ url: m.url, name: String(m.name || '').slice(0, 80), w: m.width, h: m.height }));
+          if (ok.length) famousMemes = ok;
+        } catch {}
+        resolve();
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve());
+  }).finally(() => { famousLoading = null; });
+  return famousLoading;
+}
+loadFamous();
+setInterval(loadFamous, 12 * 3600 * 1000).unref();
+
+function mmClearTimer(room) { const m = room.mm; if (m && m.timer) { clearTimeout(m.timer); m.timer = null; } }
+function mmTimer(room, seconds, fn) {
+  const m = room.mm;
+  mmClearTimer(room);
+  m.endsAt = Date.now() + seconds * 1000;
+  m.timer = setTimeout(() => { if (room.mm === m) { fn(); broadcast(room); } }, seconds * 1000 + 300);
+}
+
+function mmStart(room) {
+  mmClearTimer(room);
+  room.mm = { uploads: [], ready: new Set(), deck: [], current: null, caps: new Map(), list: [], votes: new Map(), scores: new Map(), history: [], total: 0, endsAt: null, timer: null, result: null, error: null };
+  room.round = 0;
+  room.phase = 'mmup';
+  if (!famousMemes.length) loadFamous().then(() => broadcast(room));
+}
+
+function mmBegin(room) {
+  const m = room.mm;
+  const mine = shuffle(m.uploads.map(u => ({ kind: 'up', id: u.id, pid: u.pid })));
+  let deck = mine;
+  if (room.mmFamous || !mine.length) {
+    const want = Math.max(0, room.mmRounds - mine.length);
+    const famous = shuffle(famousMemes).slice(0, want).map(f => ({ kind: 'web', url: f.url, name: f.name }));
+    deck = shuffle([...mine, ...famous]);
+  }
+  if (!deck.length) { m.error = "Impossible de charger les mèmes connus pour l'instant. Ajoutez vos propres photos pour jouer."; return; }
+  m.error = null;
+  m.deck = deck; m.total = deck.length; room.round = 0;
+  mmNext(room);
+}
+
+function mmNext(room) {
+  const m = room.mm;
+  mmClearTimer(room);
+  if (!m.deck.length) { room.phase = 'final'; m.current = null; m.endsAt = null; return; }
+  m.current = m.deck.pop();
+  m.caps = new Map(); m.list = []; m.votes = new Map(); m.result = null;
+  room.round += 1;
+  room.phase = 'mmcap';
+  mmTimer(room, MM_CAPTION_S, () => mmToVote(room));
+}
+
+function mmToVote(room) {
+  const m = room.mm;
+  if (room.phase !== 'mmcap') return;
+  m.list = shuffle([...m.caps.entries()].map(([pid, text]) => ({ id: ++mmSeq, pid, text })));
+  if (m.list.length < 2) return mmReveal(room);
+  room.phase = 'mmvote';
+  mmTimer(room, MM_VOTE_S, () => mmReveal(room));
+}
+
+const mmVoters = room => connectedPlayers(room).filter(p => room.mm.list.some(a => a.pid !== p.id));
+
+function mmCheck(room) {
+  const m = room.mm; if (!m) return;
+  const online = connectedPlayers(room);
+  if (room.phase === 'mmup') {
+    if (online.length >= 3 && online.every(p => m.ready.has(p.id))) mmBegin(room);
+  } else if (room.phase === 'mmcap') {
+    if (online.length && online.every(p => m.caps.has(p.id))) mmToVote(room);
+  } else if (room.phase === 'mmvote') {
+    const v = mmVoters(room);
+    if (!v.length || v.every(p => m.votes.has(p.id))) mmReveal(room);
+  }
+}
+
+// Classement de la manche : 5 / 3 / 1 points pour le podium (ex æquo = même place), il faut au moins 1 vote
+function mmReveal(room) {
+  const m = room.mm;
+  if (room.phase === 'mmres') return;
+  mmClearTimer(room);
+  m.endsAt = null;
+  const counts = {};
+  for (const id of m.votes.values()) counts[id] = (counts[id] || 0) + 1;
+  const ranked = m.list.filter(a => counts[a.id]).sort((a, b) => counts[b.id] - counts[a.id]);
+  const places = {}, gains = {};
+  ranked.forEach((a, i) => {
+    const place = i && counts[ranked[i - 1].id] === counts[a.id] ? places[ranked[i - 1].id] : i + 1;
+    places[a.id] = place;
+    const pts = MM_POINTS[place - 1] || 0;
+    if (pts) { gains[a.pid] = (gains[a.pid] || 0) + pts; m.scores.set(a.pid, (m.scores.get(a.pid) || 0) + pts); }
+  });
+  m.result = { counts, places, gains };
+  const best = ranked.filter(a => places[a.id] === 1);
+  m.history.push({ image: mmImage(room, m.current), best: best.map(a => ({ pid: a.pid, text: a.text, votes: counts[a.id] })) });
+  room.phase = 'mmres';
+}
+
+function mmImage(room, c) {
+  if (!c) return null;
+  if (c.kind === 'up') return { src: `/api/rooms/${room.code}/img/${c.id}`, by: c.pid };
+  return { src: c.url, name: c.name };
+}
+
+function mmState(room) {
+  const m = room.mm;
+  if (!m) return { rounds: room.mmRounds, famous: room.mmFamous, famousCount: famousMemes.length };
+  const reveal = room.phase === 'mmres';
+  return {
+    rounds: room.mmRounds, famous: room.mmFamous, famousCount: famousMemes.length,
+    error: m.error,
+    uploadCount: m.uploads.length,
+    uploaders: [...new Set(m.uploads.map(u => u.pid))],
+    readyIds: [...m.ready],
+    image: room.phase === 'mmup' ? null : (() => { const i = mmImage(room, m.current); if (i && !reveal) delete i.by; return i; })(),
+    capIds: room.phase === 'mmcap' ? [...m.caps.keys()] : [],
+    capCount: m.caps.size,
+    list: room.phase === 'mmvote' || reveal ? m.list.map(a => ({ id: a.id, text: a.text, pid: reveal ? a.pid : null })) : null,
+    votedIds: room.phase === 'mmvote' ? [...m.votes.keys()] : [],
+    voterCount: room.phase === 'mmvote' ? mmVoters(room).length : 0,
+    votes: reveal ? Object.fromEntries(m.votes) : null,
+    result: reveal ? m.result : null,
+    endsAt: m.endsAt,
+    scores: Object.fromEntries(m.scores),
+    remaining: m.deck.length,
+    total: m.total,
+    points: MM_POINTS,
+  };
+}
+
+function mmPrivate(room, pid) {
+  const m = room.mm;
+  if (!m) return null;
+  const mine = m.list.find(a => a.pid === pid);
+  return {
+    myUploads: room.phase === 'mmup' ? m.uploads.filter(u => u.pid === pid).map(u => ({ id: u.id, src: `/api/rooms/${room.code}/img/${u.id}` })) : null,
+    myCap: m.caps.get(pid) || null,
+    myCapId: mine ? mine.id : null,
+    myVote: m.votes.get(pid) || null,
+  };
+}
+
 // ---------- Mission Secrète ----------
 const MS_DRAW_S = 4;
 const MS_POINTS = [10, 8, 6, 5, 4];
@@ -881,6 +1054,7 @@ function gameScores(room) {
   switch (room.game) {
     case 'qui-de-nous': return room.q ? Object.fromEntries(room.q.scores) : {};
     case 'mission': return room.ms ? msScores(room) : {};
+    case 'meme': return room.mm ? Object.fromEntries(room.mm.scores) : {};
     case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
     case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
     case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
@@ -922,6 +1096,7 @@ function finalState(room) {
     case 'tu-preferes': return { rounds: room.history };
     case 'qui-de-nous': return room.q ? { scores: Object.fromEntries(room.q.scores), history: room.q.history || [] } : { scores: {}, history: [] };
     case 'mission': return room.ms ? msState(room) : null;
+    case 'meme': return room.mm ? { scores: Object.fromEntries(room.mm.scores), history: room.mm.history } : { scores: {}, history: [] };
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -936,6 +1111,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'meme') voteMap = !room.mm ? new Map() : room.phase === 'mmup' ? new Map([...room.mm.ready].map(id => [id, true])) : room.phase === 'mmcap' ? room.mm.caps : room.phase === 'mmvote' ? room.mm.votes : new Map();
   if (room.game === 'mission' && room.ms) voteMap = room.phase === 'mwrite' ? room.ms.defis : new Map();
   if (room.game === 'reponses' && room.ra) voteMap = room.phase === 'aw' ? new Map([...room.ra.ready].map(id => [id, true])) : room.phase === 'aa' ? room.ra.answers : room.phase === 'av' ? room.ra.votes : new Map();
   const revealedQ = room.phase === 'qresult';
@@ -970,6 +1146,7 @@ function publicState(room) {
     im: room.game === 'imposteur' ? imState(room) : null,
     ra: room.game === 'reponses' ? raState(room) : null,
     ms: room.game === 'mission' ? msState(room) : null,
+    mm: room.game === 'meme' ? mmState(room) : null,
     final: room.phase === 'final' ? finalState(room) : null,
     board: boardState(room),
     tpUserCount: room.tpUser.length,
@@ -980,6 +1157,7 @@ function publicState(room) {
 
 function broadcast(room) {
   room.lastActivity = Date.now();
+  if (room.phase === 'final') bankScores(room);   // fin de partie (même automatique) : les points vont au classement du groupe
   const state = publicState(room);
   for (const p of room.players.values()) {
     let myVote = room.votes.get(p.id) || null;
@@ -995,7 +1173,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -1024,7 +1202,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -1072,6 +1250,15 @@ async function handleApi(req, res, url) {
     });
   }
 
+  // Photos envoyées par les joueurs (Le Mème)
+  if (req.method === 'GET' && action === 'img') {
+    const id = Number(parts[4]);
+    const u = room.mm && room.mm.uploads.find(x => x.id === id);
+    if (!u) return json(res, 404, { error: 'Photo introuvable' });
+    res.writeHead(200, { 'Content-Type': u.type, 'Content-Length': u.data.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(u.data);
+  }
+
   // Flux temps réel
   if (req.method === 'GET' && action === 'events') {
     const p = auth(room, url.searchParams.get('token'));
@@ -1098,7 +1285,9 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée' });
-  const body = await readBody(req);
+  let body;
+  try { body = await readBody(req, action === 'mm-upload' ? 1400000 : 50000); }
+  catch { return json(res, 413, { error: action === 'mm-upload' ? 'Photo trop lourde.' : 'Requête invalide.' }); }
 
   if (action === 'join') {
     const name = cleanName(body.name);
@@ -1124,6 +1313,8 @@ async function handleApi(req, res, url) {
       if (body.imCats && typeof body.imCats === 'object') for (const k of Object.keys(IMPOSTEUR_CATEGORIES)) if (typeof body.imCats[k] === 'boolean') room.imCats[k] = body.imCats[k];
       if (typeof body.imBlind === 'boolean') room.imBlind = body.imBlind;
       if (typeof body.raBase === 'boolean') room.raBase = body.raBase;
+      if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
+      if (Number.isInteger(body.mmRounds) && body.mmRounds >= 3 && body.mmRounds <= 20) room.mmRounds = body.mmRounds;
       if (Array.isArray(body.imCustom)) room.imCustom = body.imCustom.slice(0, 100)
         .map(x => ({ a: String(x?.a || '').trim().slice(0, 40), b: String(x?.b || '').trim().slice(0, 40) })).filter(x => x.a && x.b);
       if (Array.isArray(body.custom)) {
@@ -1145,6 +1336,13 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'meme') {
+        if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
+        if (fresh || !room.mm) mmStart(room);
+        else if (room.phase === 'mmres') mmNext(room);
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -1211,7 +1409,7 @@ async function handleApi(req, res, url) {
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       bankScores(room);
-      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -1377,6 +1575,55 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Le Mème ---
+    case 'mm-upload': {
+      if (room.game !== 'meme' || room.phase !== 'mmup') return json(res, 409, { error: "Ce n'est plus le moment d'ajouter des photos." });
+      const m = room.mm;
+      if (m.uploads.filter(u => u.pid === p.id).length >= MM_MAX_UPLOADS) return json(res, 409, { error: `Maximum ${MM_MAX_UPLOADS} photos par joueur.` });
+      if (m.uploads.length >= 40) return json(res, 409, { error: 'Le groupe a déjà 40 photos.' });
+      const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data || ''));
+      if (!match) return json(res, 400, { error: 'Format de photo non reconnu.' });
+      const data = Buffer.from(match[2], 'base64');
+      if (!data.length || data.length > MM_MAX_BYTES) return json(res, 413, { error: 'Photo trop lourde.' });
+      const magic = { 'image/jpeg': [0xff, 0xd8], 'image/png': [0x89, 0x50], 'image/gif': [0x47, 0x49], 'image/webp': [0x52, 0x49] }[match[1]];
+      if (data[0] !== magic[0] || data[1] !== magic[1]) return json(res, 400, { error: 'Fichier image invalide.' });
+      m.uploads.push({ id: ++mmSeq, pid: p.id, type: match[1], data });
+      m.error = null;
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'mm-del': {
+      if (room.game !== 'meme' || room.phase !== 'mmup') return json(res, 409, { error: "Ce n'est plus le moment." });
+      room.mm.uploads = room.mm.uploads.filter(u => !(u.id === Number(body.id) && u.pid === p.id));
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'mm-ready': {
+      if (room.game !== 'meme' || room.phase !== 'mmup') return json(res, 409, { error: "Ce n'est plus le moment." });
+      body.ready ? room.mm.ready.add(p.id) : room.mm.ready.delete(p.id);
+      mmCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'mm-cap': {
+      if (room.game !== 'meme' || room.phase !== 'mmcap') return json(res, 409, { error: 'Les légendes sont closes.' });
+      const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!text) return json(res, 400, { error: 'Légende vide' });
+      room.mm.caps.set(p.id, text);
+      mmCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'mm-vote': {
+      if (room.game !== 'meme' || room.phase !== 'mmvote') return json(res, 409, { error: 'Le vote est clos.' });
+      const a = room.mm.list.find(x => x.id === Number(body.id));
+      if (!a) return json(res, 400, { error: 'Légende inconnue' });
+      if (a.pid === p.id) return json(res, 400, { error: 'Tu ne peux pas voter pour ta propre légende 😉' });
+      room.mm.votes.set(p.id, a.id);
+      mmCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     // --- L'Imposteur ---
     case 'iclue': {
       if (room.game !== 'imposteur' || room.phase !== 'iclue') return json(res, 409, { error: "Ce n'est pas le moment des indices." });
@@ -1477,6 +1724,14 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'meme' && room.mm) {
+        if (room.phase === 'mmup') mmBegin(room);
+        else if (room.phase === 'mmcap') mmToVote(room);
+        else if (room.phase === 'mmvote') mmReveal(room);
+        else if (room.phase === 'mmres') { mmClearTimer(room); room.phase = 'final'; }
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'reponses' && room.ra) {
         if (room.phase === 'aw') raBegin(room);
         else if (room.phase === 'aa') raToVote(room);
@@ -1508,10 +1763,10 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room);
+      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room);
       bankScores(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }

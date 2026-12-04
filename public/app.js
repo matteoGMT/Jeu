@@ -22,6 +22,9 @@
     { id: 'mission', title: 'Mission Secrète', tag: 'Spécial cours', art: '🤫', eyebrow: 'À jouer en plein cours',
       desc: 'Chacun écrit un défi, ils sont tirés au sort… et il faut le réaliser en douce pendant le cours. Le plus rapide gagne.',
       long: 'Chacun écrit en secret un défi à réaliser pendant le cours. Les défis sont distribués au hasard et révélés un par un. Réussis le tien discrètement, fais-le valider par la moitié des joueurs : plus tu es rapide, plus tu marques. Et si c\'était légendaire, les autres peuvent te mettre des 🔥.' },
+    { id: 'meme', title: 'Le Mème', art: '🖼', eyebrow: 'Légende ça',
+      desc: 'Une image de mème, chacun écrit sa légende, on vote pour la plus drôle. Vos propres photos ou des mèmes connus.',
+      long: 'Une image tombe : un mème connu ou une photo envoyée par quelqu\'un du groupe. Chacun écrit sa légende en secret, puis tout le monde vote pour la plus drôle. Le podium marque 5, 3 et 1 points.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
 
@@ -112,7 +115,7 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫' };
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
@@ -308,6 +311,7 @@
     if (S.phase === 'lobby') return 'Ton groupe';
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
+    if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
     if (S.game === 'reponses') return { aw: 'Vos questions', aa: `Question ${S.round} · réponses`, av: `Question ${S.round} · vote`, ar: `Question ${S.round} · révélation` }[S.phase] || `Question ${S.round}`;
     if (S.game === 'imposteur') return { iclue: `Manche ${S.round} · indices`, ivote: `Manche ${S.round} · vote`, iguess: 'Dernière chance', iresult: `Manche ${S.round}` }[S.phase] || `Manche ${S.round}`;
@@ -392,6 +396,12 @@
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
+    else if (S.game === 'meme') {
+      if (S.phase === 'mmup') body = renderMmUp(isHost);
+      else if (S.phase === 'mmcap') body = renderMmCap(isHost);
+      else if (S.phase === 'mmvote') body = renderMmVote(isHost);
+      else body = renderMmRes(isHost);
+    }
     else if (S.game === 'mission') {
       if (S.phase === 'mwrite') body = renderMWrite(isHost);
       else if (S.phase === 'mdraw') body = renderMDraw(isHost);
@@ -432,8 +442,9 @@
     if (!(S.game === 'reponses' && raEl && raEl._key === (S.phase === 'aw' ? 'aw' : `aa:${S.round}`))) raEl = null;
     if (!(S.game === 'mission' && S.phase === 'mwrite')) msEl = null;
     if (S.game !== 'tu-preferes' || !['lobby', 'question', 'reveal'].includes(S.phase)) tpEl = null;
+    if (!(S.game === 'meme' && mmEl && mmEl._key === `${S.phase}:${S.round}`)) mmEl = null;
     if (!(S.game === 'mission' && S.phase === 'mdraw')) msSeenDrawn = 0;
-    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl].filter(Boolean);
+    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -467,10 +478,15 @@
     return h('div', { class: 'card' },
       h('div', { class: 'players-head' },
         h('h3', {}, 'Joueurs'),
-        h('span', {}, showVote ? `${online.filter(p => p.hasVoted).length}/${online.length} ont voté` : `${S.players.length}/20`),
+        h('span', {}, showVote ? `${online.filter(p => p.hasVoted).length}/${online.length} ${voteWord()}` : `${S.players.length}/20`),
       ),
       h('ul', { class: 'players' }, S.players.map(p => playerChip(p, { showVote }))),
     );
+  }
+
+  function voteWord() {
+    const w = { mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
+    return w || 'ont voté';
   }
 
   // --- salle d'attente ---
@@ -534,15 +550,17 @@
     const im = S.game === 'imposteur';
     const ra = S.game === 'reponses';
     const ms = S.game === 'mission';
-    const canStart = im || ra || ms ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const mm = S.game === 'meme';
+    const canStart = im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (ms) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🤫 Écrire les défis · ${online} joueurs`;
+    if (mm) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🖼️ Lancer · ${online} joueurs`;
+    else if (ms) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🤫 Écrire les défis · ${online} joueurs`;
     else if (ra) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🎭 Écrire les questions · ${online} joueurs`;
     else if (im) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🕵️ Distribuer les mots · ${online} joueurs`;
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -567,7 +585,9 @@
       im ? imRules() : null,
       ra ? raRules() : null,
       ms ? msRules() : null,
-      isHost && !ms ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      mm ? mmRules() : null,
+      isHost && mm ? mmSettings() : null,
+      isHost && !ms && !mm ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -1221,6 +1241,184 @@
     document.querySelectorAll('[data-since]').forEach(el => { el.textContent = fmtDur(Date.now() + clockOffset - Number(el.dataset.since)); });
   }, 500);
 
+  // ================== LE MÈME ==================
+  let mmEl = null;
+
+  function mmRules() {
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Photos. '), 'Avant de commencer, chacun peut envoyer jusqu\'à 3 photos (la tête du prof, une photo de classe…). C\'est facultatif : des mèmes connus complètent au hasard.'),
+        h('li', {}, h('b', {}, 'Légendes. '), 'Une image tombe. Chacun écrit sa légende en secret.'),
+        h('li', {}, h('b', {}, 'Vote. '), 'Les légendes s\'affichent sans nom. Chacun vote pour la plus drôle (pas la sienne).'),
+        h('li', {}, h('b', {}, 'Points. '), 'La légende la plus votée gagne 5 points, la 2ᵉ 3 points, la 3ᵉ 1 point. Les autres rien.'),
+      ));
+  }
+  function mmSettings() {
+    const M = S.mm || {};
+    return h('div', { class: 'card stack' }, h('h3', {}, 'Réglages'),
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!M.famous, onchange: e => act('settings', { mmFamous: e.target.checked }) }),
+        `Compléter avec des mèmes connus${M.famousCount ? ` (${M.famousCount} au hasard)` : ''}`),
+      h('label', { class: 'field-row' }, 'Nombre de manches',
+        h('select', { class: 'input small-select', onchange: e => act('settings', { mmRounds: Number(e.target.value) }) },
+          [3, 5, 6, 8, 10, 12, 15].map(n => h('option', { value: n, selected: M.rounds === n || null }, String(n))))),
+      h('p', { class: 'hint' }, 'Si le groupe envoie plus de photos que de manches, toutes les photos passent quand même.'));
+  }
+
+  function memeFrame(src, caption, opts = {}) {
+    const cap = h('div', { class: 'meme-cap' + (caption ? '' : ' empty') }, caption || opts.placeholder || '');
+    const img = h('img', { src, alt: opts.alt || 'Image du mème', loading: 'lazy', decoding: 'async',
+      onerror: e => { e.target.replaceWith(h('div', { class: 'meme-broken' }, 'Image indisponible')); } });
+    const el = h('div', { class: 'meme' }, img, cap);
+    el._cap = cap;
+    return el;
+  }
+
+  // réduit la photo dans le navigateur avant l'envoi (max 1080 px, JPEG)
+  async function shrinkImage(file) {
+    if (!/^image\//.test(file.type)) throw new Error('Choisis une image.');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Image illisible.')); i.src = url; });
+      const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.55, 0.4]) {
+        const d = c.toDataURL('image/jpeg', q);
+        if (d.length * 0.75 < 880 * 1024) return d;
+      }
+      throw new Error('Photo trop lourde.');
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  function renderMmUp(isHost) {
+    lobbyEl = null;
+    const M = S.mm, me = S.mmMe || {};
+    const mine = me.myUploads || [];
+    const amReady = M.readyIds.includes(S.you);
+    const online = S.players.filter(p => p.connected);
+    const readyCount = online.filter(p => M.readyIds.includes(p.id)).length;
+    const input = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      pick.disabled = true; pick.textContent = 'Envoi…';
+      try { const data = await shrinkImage(f); await api(`/rooms/${ctx.code}/mm-upload`, { token: ctx.token, data }); toast('Photo ajoutée !'); }
+      catch (err) { toast(err.message); }
+      pick.disabled = false; pick.textContent = '📷 Ajouter une photo';
+    } });
+    const pick = h('button', { class: 'btn block', disabled: mine.length >= 3 || null, onclick: () => input.click() }, mine.length >= 3 ? '3 photos max' : '📷 Ajouter une photo');
+    const fam = M.famous && M.famousCount;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' },
+        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,42px);text-align:left' }, 'Ajoute tes photos'),
+        h('p', { class: 'hint' }, fam ? 'Facultatif. Jusqu\'à 3 photos par joueur, elles restent secrètes jusqu\'à leur tirage. Des mèmes connus complètent les manches.'
+          : 'Jusqu\'à 3 photos par joueur, elles restent secrètes jusqu\'à leur tirage.'),
+        M.error ? h('p', { class: 'banner' }, M.error) : null,
+        mine.length ? h('div', { class: 'my-photos' }, mine.map(u => h('div', { class: 'thumb' },
+          h('img', { src: u.src, alt: 'Ta photo' }),
+          h('button', { class: 'del', 'aria-label': 'Retirer la photo', onclick: () => act('mm-del', { id: u.id }) }, '✕')))) : null,
+        input, pick,
+        h('div', { class: 'prop-count' }, h('b', {}, String(M.uploadCount)), ` photo${M.uploadCount > 1 ? 's' : ''} du groupe`, fam ? ' + mèmes connus' : ''),
+        h('button', { class: 'btn block ' + (amReady ? 'ghost' : 'accent'), onclick: () => act('mm-ready', { ready: !amReady }) }, amReady ? '✓ Prêt (cliquer pour ajouter encore)' : 'Je suis prêt'),
+        h('p', { class: 'vote-status' }, `${readyCount}/${online.length} prêts`)),
+      playersCard(true),
+      isHost ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Commencer sans attendre')) : null);
+  }
+
+  function mmHead() {
+    const M = S.mm;
+    return h('div', { class: 'players-head' }, h('span', { class: 'label' }, `Mème ${S.round}/${M.total}`),
+      M.endsAt ? h('span', { class: 'timer', 'data-ends': String(M.endsAt) }, '⏱') : null);
+  }
+
+  function renderMmCap(isHost) {
+    lobbyEl = null;
+    const M = S.mm, me = S.mmMe || {};
+    const online = S.players.filter(p => p.connected);
+    const done = M.capIds.length;
+    if (!mmEl) {
+      const frame = memeFrame(M.image.src, me.myCap, { placeholder: 'Ta légende ici' });
+      const field = h('textarea', { class: 'input', rows: 2, maxlength: 120, placeholder: 'Écris ta légende…' });
+      if (me.myCap) field.value = me.myCap;
+      field.addEventListener('input', () => { frame._cap.textContent = field.value || 'Ta légende ici'; frame._cap.classList.toggle('empty', !field.value); });
+      const send = h('button', { class: 'btn accent block', type: 'submit' }, 'Envoyer ma légende');
+      const form = h('form', { class: 'stack', onsubmit: async e => {
+        e.preventDefault();
+        const text = field.value.trim(); if (!text) return toast('Écris une légende.');
+        send.disabled = true;
+        try { await api(`/rooms/${ctx.code}/mm-cap`, { token: ctx.token, text }); } catch (x) { toast(x.message); }
+        send.disabled = false;
+      } }, field, send);
+      field.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+      mmEl = h('div', { class: 'stack' }, frame, form);
+      mmEl._key = `mmcap:${S.round}`; mmEl._send = send;
+    }
+    mmEl._send.textContent = me.myCap ? 'Modifier ma légende' : 'Envoyer ma légende';
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' }, mmHead(), mmEl,
+        me.myCap ? h('p', { class: 'ok-note' }, '✓ Légende envoyée (anonyme). Tu peux encore la modifier.') : null,
+        h('div', { class: 'progress' }, h('div', { style: `width:${online.length ? (done / online.length) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, `${done}/${online.length} ont écrit leur légende`)),
+      playersCard(true),
+      isHost && done && done < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Passer au vote sans attendre')) : null);
+  }
+
+  let mmPeek = null; // légende affichée sur l'image pendant le vote
+  function renderMmVote(isHost) {
+    lobbyEl = null;
+    const M = S.mm, me = S.mmMe || {};
+    const shown = M.list.find(a => a.id === (mmPeek || me.myVote));
+    const frame = memeFrame(M.image.src, shown ? shown.text : '', { placeholder: 'Touche une légende pour la voir sur l\'image' });
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack' }, mmHead(), frame,
+        h('p', { class: 'hint' }, 'Vote pour la légende la plus drôle. Les auteurs restent secrets jusqu\'à la fin du vote.')),
+      h('div', { class: 'answers' }, M.list.map((a, i) => {
+        const mine = a.id === me.myCapId;
+        return h(mine ? 'div' : 'button', {
+          class: 'answer' + (mine ? ' mine' : ' pickable') + (me.myVote === a.id ? ' voted' : ''),
+          onmouseenter: () => { frame._cap.textContent = a.text; frame._cap.classList.remove('empty'); },
+          onclick: mine ? () => { mmPeek = a.id; renderRoom(); } : () => { mmPeek = null; me.myVote = a.id; renderRoom(); act('mm-vote', { id: a.id }); },
+        }, h('span', { class: 'ans-n' }, String(i + 1)), h('span', { class: 'ans-t' }, a.text),
+          mine ? h('span', { class: 'ans-mine' }, 'ta légende') : h('span', { class: 'ans-cta' }, me.myVote === a.id ? '✓ ton vote' : 'Voter'));
+      })),
+      h('p', { class: 'vote-status' }, `${M.votedIds.length}/${M.voterCount} ont voté`),
+      isHost && M.votedIds.length < M.voterCount ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Révéler sans attendre')) : null);
+  }
+
+  function renderMmRes(isHost) {
+    lobbyEl = null; mmPeek = null;
+    const M = S.mm;
+    const { counts, places, gains } = M.result;
+    const voters = id => Object.entries(M.votes || {}).filter(([, a]) => a === id).map(([v]) => qName(v));
+    const sorted = M.list.slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+    const firsts = M.list.filter(a => places[a.id] === 1);
+    const g = Object.entries(gains);
+    const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
+    const credit = M.image.by ? `📸 Photo envoyée par ${qName(M.image.by)}` : M.image.name ? `Mème : ${M.image.name}` : null;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text' },
+        memeFrame(M.image.src, firsts.length ? firsts[0].text : ''),
+        h('div', { class: 'verdict' }, !firsts.length ? 'Aucun vote…' : firsts.length === 1 ? `${qName(firsts[0].pid)} gagne la manche !` : `Égalité : ${firsts.map(a => qName(a.pid)).join(' et ')}`),
+        credit ? h('p', { class: 'hint' }, credit) : null),
+      h('div', { class: 'card stack' }, h('h3', {}, 'Toutes les légendes… et leurs auteurs'),
+        h('ul', { class: 'qbars' }, sorted.map(a => {
+          const n = counts[a.id] || 0, p = byId(a.pid) || { id: a.pid, name: '???' }, pl = places[a.id];
+          const pts = pl ? (M.points[pl - 1] || 0) : 0;
+          return h('li', { class: pl === 1 ? 'win' : '' },
+            h('div', { class: 'qbar-top' }, pl && pl <= 3 ? h('span', { class: 'mm-medal' }, medal[pl]) : avatar(p),
+              h('span', {}, h('b', {}, p.name), ' : « ', a.text, ' »'),
+              h('span', { class: 'n' }, pts ? `+${pts}` : String(n))),
+            h('div', { class: 'qbar' }, h('div', { style: `width:${(n / Math.max(1, ...Object.values(counts))) * 100}%` })),
+            n ? h('small', {}, `${n} vote${n > 1 ? 's' : ''} : `, voters(a.id).join(', ')) : h('small', {}, 'aucun vote'));
+        }))),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Scores'), h('span', {}, '5 · 3 · 1 points')), scoreList(M.scores, g.map(([id]) => id), Object.fromEntries(g))),
+      isHost
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') },
+            M.remaining ? `Mème suivant (${M.remaining} restant${M.remaining > 1 ? 's' : ''})` : 'Voir le classement final 🏆'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte passe à la suite')));
+  }
+
   // ================== RÉPONSES ANONYMES ==================
   let raEl = null;
 
@@ -1772,6 +1970,14 @@
         h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
           h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
           h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '') + (x.newWinners ? ' → nouveau coupable : ' + (x.newWinners.map(qName).join(', ') || 'personne') : '')))))));
+    } else if (S.game === 'meme') {
+      parts.push(podium(F.scores || {}));
+      parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));
+      const best = (F.history || []).filter(x => x.best.length);
+      if (best.length) parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les mèmes gagnants'),
+        h('div', { class: 'meme-grid' }, best.map(x => h('figure', {},
+          memeFrame(x.image.src, x.best[0].text),
+          h('figcaption', {}, x.best.map(b => qName(b.pid)).join(' & '), ` · ${x.best[0].votes} vote${x.best[0].votes > 1 ? 's' : ''}`))))));
     } else if (S.game === 'mission') {
       parts.push(...msFinal());
     } else if (S.game === 'reponses') {

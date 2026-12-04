@@ -908,3 +908,28 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .tp-pair .or.small { font-family: var(--display); color: var(--muted); font-size: 14px; }
 @media (max-width: 560px) { .tp-pair { grid-template-columns: 1fr; } .tp-pair .or.small { text-align: center; } }
 .board > .hint { margin-top: 12px; }
+
+/* ---- Le Mème ---- */
+.meme { position: relative; border-radius: 10px; overflow: hidden; background: #111; border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); max-width: 560px; width: 100%; margin: 0 auto; }
+.meme img { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: #111; }
+.meme-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px 12px;
+  font-family: Impact, 'Anton', 'Arial Narrow Bold', 'Arial Black', sans-serif; font-weight: 900;
+  font-size: clamp(20px, 5.4vw, 34px); line-height: 1.08; text-transform: uppercase; text-align: center; color: #fff;
+  letter-spacing: .01em; overflow-wrap: anywhere;
+  text-shadow: 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 0 0 #000, -2px 0 0 #000;
+}
+.meme-cap.empty { font-family: var(--body); text-transform: none; font-weight: 400; font-size: 15px; text-shadow: none; color: #fff; background: rgba(0,0,0,.55); padding: 8px; }
+.meme-cap:empty { display: none; }
+.meme-broken { padding: 60px 20px; color: #ccc; text-align: center; }
+.meme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.meme-grid figure { margin: 0; }
+.meme-grid .meme-cap { font-size: 18px; }
+.meme-grid figcaption { margin-top: 8px; font-size: 14px; color: var(--muted); text-align: center; }
+.my-photos { display: flex; gap: 10px; flex-wrap: wrap; }
+.my-photos .thumb { position: relative; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; border: 1.5px solid var(--line); }
+.my-photos .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.my-photos .del { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(26,33,64,.85); color: #fff; cursor: pointer; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.small-select { width: auto; min-height: 40px; padding: 4px 10px; }
+.mm-medal { font-size: 22px; width: 28px; text-align: center; }
