@@ -15,7 +15,8 @@ const TP_PACKS = {
 const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
 const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses'];
+const { DEFIS } = require('./missions-defis');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -92,6 +93,7 @@ function createRoom(game) {
     j: null,                 // Meilleure Réponse
     im: null,                // L'Imposteur
     ra: null,                // Réponses Anonymes
+    ms: null,                // Mission Secrète
     raBase: true,
     imCats: { perso: true, situations: true, noir: true },
     imCustom: [],
@@ -138,6 +140,7 @@ function checkProgress(room) {
   if (room.game === 'meilleure-reponse') return jugeCheck(room);
   if (room.game === 'imposteur') return imPresence(room);
   if (room.game === 'reponses') return raCheck(room);
+  if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
 
@@ -734,11 +737,141 @@ function raPrivate(room, pid) {
   };
 }
 
+// ---------- Mission Secrète ----------
+const MS_DRAW_S = 4;
+const MS_POINTS = [10, 8, 6, 5, 4];
+const MS_MIN_POINTS = 3;
+const MS_FIRE = 2;
+
+function msClearTimer(room) { const m = room.ms; if (m && m.timer) { clearTimeout(m.timer); m.timer = null; } }
+
+function msStart(room) {
+  msClearTimer(room);
+  room.ms = { defis: new Map(), missions: [], drawn: 0, startAt: null, timer: null, nextDrawAt: null };
+  room.round = 1;
+  room.phase = 'mwrite';
+}
+
+function msCheckWrite(room) {
+  const m = room.ms;
+  if (room.phase !== 'mwrite') return;
+  const online = connectedPlayers(room);
+  if (online.length >= 3 && online.every(p => m.defis.has(p.id))) msAssign(room);
+}
+
+// Attribution : personne ne reçoit son propre défi
+function msAssign(room) {
+  const m = room.ms;
+  const players = shuffle(connectedPlayers(room).map(p => p.id));
+  const pool = players.map(id => m.defis.has(id) ? { text: m.defis.get(id), authorId: id } : null);
+  const spare = shuffle(DEFIS);
+  for (let i = 0; i < pool.length; i++) if (!pool[i]) pool[i] = { text: spare.pop(), authorId: null };
+  let order = players.map((_, i) => i), tries = 0;
+  do { order = shuffle(order); tries++; }
+  while (tries < 200 && order.some((d, i) => pool[d].authorId === players[i]));
+  m.missions = players.map((pid, i) => ({
+    pid, text: pool[order[i]].text, authorId: pool[order[i]].authorId,
+    status: 'en-cours', claimAt: null, yes: new Set(), no: new Set(), fire: new Set(), doneAt: null, rank: null, fails: 0,
+  }));
+  m.drawn = 0;
+  room.phase = 'mdraw';
+  msDrawTick(room);
+}
+
+function msDrawTick(room) {
+  const m = room.ms;
+  msClearTimer(room);
+  if (m.drawn >= m.missions.length) { m.nextDrawAt = null; return; }
+  m.nextDrawAt = Date.now() + MS_DRAW_S * 1000;
+  m.timer = setTimeout(() => {
+    if (room.ms !== m || room.phase !== 'mdraw') return;
+    m.drawn += 1;
+    msDrawTick(room);
+    broadcast(room);
+  }, MS_DRAW_S * 1000);
+}
+
+function msStartPlay(room) {
+  const m = room.ms;
+  msClearTimer(room);
+  m.drawn = m.missions.length;
+  m.startAt = Date.now();
+  room.phase = 'mplay';
+}
+
+function msNeeded(room, mission) {
+  const others = connectedPlayers(room).filter(p => p.id !== mission.pid).length;
+  return Math.max(1, Math.ceil(others / 2));
+}
+
+function msEvaluate(room) {
+  const m = room.ms;
+  if (!m || room.phase !== 'mplay') return;
+  for (const x of m.missions) {
+    if (x.status !== 'pending') continue;
+    const others = connectedPlayers(room).filter(p => p.id !== x.pid).length;
+    const need = msNeeded(room, x);
+    const yes = [...x.yes].filter(id => room.players.has(id)).length;
+    const no = [...x.no].filter(id => room.players.has(id)).length;
+    if (yes >= need) {
+      x.status = 'done';
+      x.doneAt = x.claimAt;
+      x.rank = m.missions.filter(y => y.status === 'done').length;
+    } else if (no > others - need) {
+      x.status = 'en-cours'; x.fails += 1; x.claimAt = null; x.yes.clear(); x.no.clear(); x.fire.clear();
+    }
+  }
+}
+
+function msPoints(x) {
+  if (x.status !== 'done') return { speed: 0, fire: 0, total: 0 };
+  const speed = MS_POINTS[x.rank - 1] ?? MS_MIN_POINTS;
+  const fire = x.fire.size * MS_FIRE;
+  return { speed, fire, total: speed + fire };
+}
+
+function msScores(room) {
+  const s = {};
+  for (const x of room.ms.missions) s[x.pid] = (s[x.pid] || 0) + msPoints(x).total;
+  return s;
+}
+
+function msState(room) {
+  const m = room.ms;
+  if (!m) return null;
+  const end = room.phase === 'final';
+  const visible = room.phase === 'mdraw' ? m.missions.slice(0, m.drawn) : room.phase === 'mwrite' ? [] : m.missions;
+  return {
+    writtenIds: [...m.defis.keys()],
+    total: m.missions.length,
+    drawn: m.drawn,
+    nextDrawAt: m.nextDrawAt,
+    startAt: m.startAt,
+    missions: visible.map(x => ({
+      pid: x.pid, text: x.text, status: x.status, claimAt: x.claimAt, doneAt: x.doneAt, rank: x.rank, fails: x.fails,
+      yesIds: [...x.yes], noIds: [...x.no], fireIds: [...x.fire],
+      need: x.status === 'pending' ? msNeeded(room, x) : null,
+      points: msPoints(x),
+      authorId: end ? x.authorId : null,
+      surprise: end ? !x.authorId : null,
+    })),
+    scores: msScores(room),
+    points: { order: MS_POINTS, min: MS_MIN_POINTS, fire: MS_FIRE },
+  };
+}
+
+function msPrivate(room, pid) {
+  const m = room.ms;
+  if (!m) return null;
+  return { myDefi: m.defis.get(pid) || null };
+}
+
 // ---------- Résultats finaux ----------
 function finalState(room) {
   switch (room.game) {
     case 'tu-preferes': return { rounds: room.history };
     case 'qui-de-nous': return room.q ? { scores: Object.fromEntries(room.q.scores), history: room.q.history || [] } : { scores: {}, history: [] };
+    case 'mission': return room.ms ? msState(room) : null;
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -753,6 +886,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'mission' && room.ms) voteMap = room.phase === 'mwrite' ? room.ms.defis : new Map();
   if (room.game === 'reponses' && room.ra) voteMap = room.phase === 'aw' ? new Map([...room.ra.ready].map(id => [id, true])) : room.phase === 'aa' ? room.ra.answers : room.phase === 'av' ? room.ra.votes : new Map();
   const revealedQ = room.phase === 'qresult';
   const players = [...room.players.values()]
@@ -785,6 +919,7 @@ function publicState(room) {
     juge: room.game === 'meilleure-reponse' ? jugeState(room) : null,
     im: room.game === 'imposteur' ? imState(room) : null,
     ra: room.game === 'reponses' ? raState(room) : null,
+    ms: room.game === 'mission' ? msState(room) : null,
     final: room.phase === 'final' ? finalState(room) : null,
     qBase: room.qBase,
     serverNow: Date.now(),
@@ -808,7 +943,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -837,7 +972,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).length === 0 && now - room.lastActivity > ROOM_IDLE_MS) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -953,6 +1088,12 @@ async function handleApi(req, res, url) {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (action === 'start' && room.phase !== 'lobby' && room.phase !== 'final') return json(res, 200, { ok: true });
       const fresh = action === 'start' || room.phase === 'final';
+      if (room.game === 'mission') {
+        if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
+        msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'reponses') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         if (fresh || !room.ra) raStart(room);
@@ -997,7 +1138,7 @@ async function handleApi(req, res, url) {
     // --- Finir le jeu (tous les jeux) ---
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -1060,6 +1201,64 @@ async function handleApi(req, res, url) {
       if (body.target === room.q.excludedId) return json(res, 400, { error: 'Cette personne a été acquittée : choisis quelqu\'un d\'autre.' });
       room.q.votes.set(p.id, body.target);
       qdnCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    // --- Mission Secrète ---
+    case 'ms-write': {
+      if (room.game !== 'mission' || room.phase !== 'mwrite') return json(res, 409, { error: "Ce n'est plus le moment d'écrire." });
+      const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+      if (text.length < 5) return json(res, 400, { error: 'Défi trop court.' });
+      room.ms.defis.set(p.id, text);
+      msCheckWrite(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ms-go': {
+      if (room.game !== 'mission' || !isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
+      if (room.phase === 'mwrite') {
+        if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
+        msAssign(room);
+      } else if (room.phase === 'mdraw') {
+        if (room.ms.drawn < room.ms.missions.length) { room.ms.drawn = room.ms.missions.length; msDrawTick(room); }
+        else msStartPlay(room);
+      }
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ms-claim': {
+      if (room.game !== 'mission' || room.phase !== 'mplay') return json(res, 409, { error: 'Les missions ne sont pas lancées.' });
+      const x = room.ms.missions.find(y => y.pid === p.id);
+      if (!x) return json(res, 404, { error: "Tu n'as pas de mission." });
+      if (x.status !== 'en-cours') return json(res, 409, { error: x.status === 'done' ? 'Mission déjà validée !' : 'Déjà en attente de validation.' });
+      x.status = 'pending'; x.claimAt = Date.now(); x.yes.clear(); x.no.clear(); x.fire.clear();
+      msEvaluate(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ms-cancel': {
+      const x = room.ms && room.ms.missions.find(y => y.pid === p.id);
+      if (!x || x.status !== 'pending') return json(res, 409, { error: 'Rien à annuler.' });
+      x.status = 'en-cours'; x.claimAt = null; x.yes.clear(); x.no.clear(); x.fire.clear();
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ms-judge': {
+      if (room.game !== 'mission' || room.phase !== 'mplay') return json(res, 409, { error: "Ce n'est pas le moment." });
+      const x = room.ms.missions.find(y => y.pid === body.pid);
+      if (!x) return json(res, 404, { error: 'Mission introuvable' });
+      if (x.pid === p.id) return json(res, 403, { error: 'Tu ne peux pas valider ta propre mission 😉' });
+      if (body.vote === 'fire') {
+        if (!['pending', 'done'].includes(x.status)) return json(res, 409, { error: 'Mission pas encore réclamée.' });
+        x.fire.has(p.id) ? x.fire.delete(p.id) : x.fire.add(p.id);
+        if (x.fire.has(p.id)) { x.yes.add(p.id); x.no.delete(p.id); } // 🔥 = validé, forcément
+      } else {
+        if (x.status !== 'pending') return json(res, 409, { error: "Ce vote est déjà clos." });
+        if (body.vote === 'yes') { x.yes.add(p.id); x.no.delete(p.id); }
+        else if (body.vote === 'no') { x.no.add(p.id); x.yes.delete(p.id); x.fire.delete(p.id); }
+        else return json(res, 400, { error: 'Vote invalide' });
+      }
+      msEvaluate(room);
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -1236,9 +1435,9 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room); imClearTimer(room); raClearTimer(room);
+      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }

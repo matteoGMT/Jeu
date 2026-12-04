@@ -19,6 +19,9 @@
     { id: 'reponses', title: 'Réponses Anonymes', tag: 'Nouveau', art: '🎭', eyebrow: 'Qui a écrit ça ?!',
       desc: 'Chacun pose ses questions, tout le monde répond anonymement, on vote pour la meilleure réponse… et on découvre qui l\'a écrite.',
       long: 'En début de partie, chacun écrit en secret les questions qu\'il veut poser au groupe. Elles tombent une par une : tout le monde répond anonymement, vote pour la meilleure réponse, puis on découvre qui a écrit quoi.' },
+    { id: 'mission', title: 'Mission Secrète', tag: 'Spécial cours', art: '🤫', eyebrow: 'À jouer en plein cours',
+      desc: 'Chacun écrit un défi, ils sont tirés au sort… et il faut le réaliser en douce pendant le cours. Le plus rapide gagne.',
+      long: 'Chacun écrit en secret un défi à réaliser pendant le cours. Les défis sont distribués au hasard et révélés un par un. Réussis le tien discrètement, fais-le valider par la moitié des joueurs : plus tu es rapide, plus tu marques. Et si c\'était légendaire, les autres peuvent te mettre des 🔥.' },
     { id: null, title: 'Jamais je n\'ai', tag: 'Bientôt', art: '0/1', desc: 'Les aveux qu\'on regrette le lendemain.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
@@ -94,7 +97,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses'].includes(parts[0])) return viewGameEntry(parts[0]);
+    if (['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission'].includes(parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -314,6 +317,7 @@
     if (S.phase === 'lobby') return 'Ton groupe';
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
+    if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
     if (S.game === 'reponses') return { aw: 'Vos questions', aa: `Question ${S.round} · réponses`, av: `Question ${S.round} · vote`, ar: `Question ${S.round} · révélation` }[S.phase] || `Question ${S.round}`;
     if (S.game === 'imposteur') return { iclue: `Manche ${S.round} · indices`, ivote: `Manche ${S.round} · vote`, iguess: 'Dernière chance', iresult: `Manche ${S.round}` }[S.phase] || `Manche ${S.round}`;
     if (S.game === 'qui-de-nous') {
@@ -397,6 +401,11 @@
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
+    else if (S.game === 'mission') {
+      if (S.phase === 'mwrite') body = renderMWrite(isHost);
+      else if (S.phase === 'mdraw') body = renderMDraw(isHost);
+      else body = renderMPlay(isHost);
+    }
     else if (S.game === 'reponses') {
       if (S.phase === 'aw') body = renderAWrite(isHost);
       else if (S.phase === 'aa') body = renderAAnswer(isHost);
@@ -430,7 +439,9 @@
     if (!(S.game === 'imposteur' && ['iclue', 'iguess'].includes(S.phase))) imEl = null;
     if (!(S.game === 'imposteur' && S.phase === 'lobby')) imSetEl = null;
     if (!(S.game === 'reponses' && raEl && raEl._key === (S.phase === 'aw' ? 'aw' : `aa:${S.round}`))) raEl = null;
-    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl].filter(Boolean);
+    if (!(S.game === 'mission' && S.phase === 'mwrite')) msEl = null;
+    if (!(S.game === 'mission' && S.phase === 'mdraw')) msSeenDrawn = 0;
+    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     $app.replaceChildren(h('div', { class: 'room' },
@@ -530,14 +541,16 @@
     const jg = S.game === 'meilleure-reponse';
     const im = S.game === 'imposteur';
     const ra = S.game === 'reponses';
-    const canStart = im || ra ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const ms = S.game === 'mission';
+    const canStart = im || ra || ms ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (ra) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🎭 Écrire les questions · ${online} joueurs`;
+    if (ms) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🤫 Écrire les défis · ${online} joueurs`;
+    else if (ra) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🎭 Écrire les questions · ${online} joueurs`;
     else if (im) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🕵️ Distribuer les mots · ${online} joueurs`;
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra) lobbyEl = null;
+    if (qdn || jg || im || ra || ms) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -559,7 +572,8 @@
       jg ? jugeRules() : null,
       im ? imRules() : null,
       ra ? raRules() : null,
-      isHost ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      ms ? msRules() : null,
+      isHost && !ms ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -993,6 +1007,156 @@
     return { key, el, update, tick };
   }
   setInterval(() => { if (courtView && S && S.phase === 'qcourt') courtView.tick(); }, 1000);
+
+  // ================== MISSION SECRÈTE ==================
+  let msEl = null;
+  let msSeenDrawn = 0;
+  const fmtDur = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+  function msRules() {
+    const P = (S.ms && S.ms.points) || { order: [10, 8, 6, 5, 4], min: 3, fire: 2 };
+    return h('div', { class: 'card rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, h('b', {}, 'Défis. '), 'Chacun écrit en secret un défi à réaliser discrètement pendant le cours.'),
+        h('li', {}, h('b', {}, 'Tirage. '), 'Les défis sont distribués au hasard (jamais le sien) et révélés un par un : tout le monde sait qui doit faire quoi.'),
+        h('li', {}, h('b', {}, 'Mission. '), 'Quand tu as réussi, clique « J\'ai réussi ! ». Il faut que la moitié des autres joueurs valident.'),
+        h('li', {}, h('b', {}, 'Points. '), `Plus tu es rapide, plus tu gagnes : ${P.order.join(', ')} puis ${P.min} pts. Chaque 🔥 « trop bien fait » = +${P.fire} pts.`),
+      ));
+  }
+
+  function renderMWrite(isHost) {
+    lobbyEl = null;
+    const M = S.ms, me = S.msMe || {};
+    const online = S.players.filter(p => p.connected);
+    const done = online.filter(p => M.writtenIds.includes(p.id)).length;
+    if (!msEl || msEl._key !== 'write') {
+      const ta = h('textarea', { class: 'input', rows: 3, maxlength: 180, placeholder: 'ex : Faire dire « banane » au prof sans qu\'il comprenne pourquoi' });
+      if (me.myDefi) ta.value = me.myDefi;
+      const send = h('button', { class: 'btn accent', type: 'submit' }, 'Envoyer mon défi');
+      msEl = h('form', { class: 'stack', onsubmit: async e => {
+        e.preventDefault();
+        try { await api(`/rooms/${ctx.code}/ms-write`, { token: ctx.token, text: ta.value }); toast('Défi enregistré 🤫'); } catch (x) { toast(x.message); }
+      } }, ta, send);
+      msEl._key = 'write'; msEl._send = send;
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); msEl.requestSubmit(); } });
+    }
+    msEl._send.textContent = me.myDefi ? 'Modifier mon défi' : 'Envoyer mon défi';
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack ms-write' },
+        h('span', { class: 'eyebrow' }, '🤫 Top secret'),
+        h('h2', { class: 'q-title', style: 'text-align:left;font-size:clamp(26px,5vw,42px)' }, 'Écris un défi pour le cours'),
+        h('p', { class: 'hint' }, 'Il sera donné à quelqu\'un d\'autre. Il doit être faisable discrètement pendant l\'heure… mais pas trop facile !'),
+        msEl,
+        me.myDefi ? h('p', { class: 'ok-note' }, '✓ Défi enregistré. Tu peux encore le modifier.') : null,
+        h('div', { class: 'progress' }, h('div', { style: `width:${online.length ? (done / online.length) * 100 : 0}%` })),
+        h('p', { class: 'vote-status' }, `${done}/${online.length} défis écrits · le tirage démarre quand tout le monde a fini`)),
+      playersCard(true),
+      isHost ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('ms-go') }, 'Lancer le tirage sans attendre (défis surprise pour les retardataires)')) : null);
+  }
+
+  function missionCard(x, opts = {}) {
+    const p = byId(x.pid) || { id: x.pid, name: '???' };
+    return h('div', { class: 'ms-card' + (opts.isNew ? ' reveal-new' : '') + (x.pid === S.you ? ' mine' : '') },
+      h('div', { class: 'ms-who' }, bigAvatarSimple(p, 46), h('div', {}, h('span', { class: 'label' }, 'Mission de'), h('b', {}, p.name + (x.pid === S.you ? ' (toi)' : '')))),
+      h('p', { class: 'ms-text' }, '« ', x.text, ' »'));
+  }
+
+  function renderMDraw(isHost) {
+    lobbyEl = null;
+    const M = S.ms;
+    const newCount = M.drawn;
+    const fresh = newCount > msSeenDrawn ? newCount - 1 : -1;
+    msSeenDrawn = newCount;
+    const all = M.drawn >= M.total;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text ms-drawhead' },
+        h('div', { class: 'slot' }, '🎰'),
+        h('h2', { class: 'q-title', style: 'font-size:clamp(26px,5vw,42px)' }, all ? 'Toutes les missions sont tirées !' : 'Tirage des missions…'),
+        h('p', { class: 'vote-status' }, `${M.drawn}/${M.total} révélées`),
+        !all && M.nextDrawAt ? h('div', { class: 'drum' }, h('span', { class: 'dots' }, 'Roulement de tambour')) : null),
+      h('div', { class: 'ms-grid' }, M.missions.slice().reverse().map((x, i) => missionCard(x, { isNew: M.missions.length - 1 - i === fresh }))),
+      isHost
+        ? h('div', { class: 'bar-actions' }, all
+            ? h('button', { class: 'btn accent', style: 'min-width:260px', onclick: () => act('ms-go') }, '🚀 Lancer les missions (chrono)')
+            : h('button', { class: 'btn ghost small', onclick: () => act('ms-go') }, 'Tout révéler d\'un coup'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, all ? 'L\'hôte va lancer le chrono' : 'Tirage en cours')));
+  }
+
+  function statusChip(x) {
+    if (x.status === 'done') return h('span', { class: 'ms-chip done' }, `✅ #${x.rank} en ${fmtDur(x.doneAt - S.ms.startAt)}`);
+    if (x.status === 'pending') return h('span', { class: 'ms-chip pending' }, `⏳ à valider ${x.yesIds.length}/${x.need}`);
+    return h('span', { class: 'ms-chip' }, x.fails ? `🔄 en cours (${x.fails} refus)` : '🕵️ en cours');
+  }
+
+  function judgeButtons(x) {
+    if (x.pid === S.you) return null;
+    const yes = x.yesIds.includes(S.you), no = x.noIds.includes(S.you), fire = x.fireIds.includes(S.you);
+    return h('div', { class: 'ms-judge' },
+      x.status === 'pending' ? h('button', { class: 'jbtn yes' + (yes ? ' on' : ''), onclick: () => act('ms-judge', { pid: x.pid, vote: 'yes' }) }, '✅ Validé') : null,
+      x.status === 'pending' ? h('button', { class: 'jbtn no' + (no ? ' on' : ''), onclick: () => act('ms-judge', { pid: x.pid, vote: 'no' }) }, '❌ Pas fait') : null,
+      h('button', { class: 'jbtn fire' + (fire ? ' on' : ''), onclick: () => act('ms-judge', { pid: x.pid, vote: 'fire' }) }, `🔥 Trop bien fait${x.fireIds.length ? ' · ' + x.fireIds.length : ''}`));
+  }
+
+  function renderMPlay(isHost) {
+    lobbyEl = null;
+    const M = S.ms;
+    const mine = M.missions.find(x => x.pid === S.you);
+    const pending = M.missions.filter(x => x.status === 'pending' && x.pid !== S.you);
+    let myCard = null;
+    if (mine) {
+      let action;
+      if (mine.status === 'en-cours') action = h('button', { class: 'btn claim-btn', onclick: () => act('ms-claim') }, '✅ J\'ai réussi !');
+      else if (mine.status === 'pending') action = h('div', { class: 'stack center-text' },
+        h('p', { class: 'vote-status' }, `⏳ En attente : ${mine.yesIds.length}/${mine.need} validations · ${mine.noIds.length} contestation(s)`),
+        h('button', { class: 'btn ghost small', onclick: () => act('ms-cancel') }, 'Annuler (pas encore fait)'));
+      else action = h('div', { class: 'stack center-text' },
+        h('div', { class: 'verdict' }, `🏆 Mission réussie ! #${mine.rank}`),
+        h('p', { class: 'hint' }, `en ${fmtDur(mine.doneAt - M.startAt)} · ${mine.points.speed} pts vitesse + ${mine.points.fire} pts 🔥 = ${mine.points.total} pts`));
+      myCard = h('div', { class: 'card stack my-mission ' + mine.status },
+        h('span', { class: 'label' }, '🤫 Ta mission'),
+        h('p', { class: 'ms-text big' }, '« ', mine.text, ' »'),
+        action);
+    }
+    const ranking = Object.entries(M.scores).map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n);
+    return h('div', { class: 'room' },
+      h('div', { class: 'card ms-clock' }, h('span', { class: 'label' }, 'Chrono'), h('b', { 'data-since': String(M.startAt) }, '0:00'),
+        h('span', { class: 'hint' }, `${M.missions.filter(x => x.status === 'done').length}/${M.total} missions réussies`)),
+      myCard,
+      pending.length ? h('div', { class: 'card stack pending-card' },
+        h('h3', {}, `🔔 À valider (${pending.length})`),
+        pending.map(x => h('div', { class: 'ms-row pend' },
+          missionCard(x), statusChip(x), judgeButtons(x)))) : null,
+      h('div', { class: 'card stack' }, h('h3', {}, '🗂 Toutes les missions'),
+        M.missions.map(x => h('div', { class: 'ms-row ' + x.status },
+          h('div', { class: 'ms-line' }, avatar(byId(x.pid) || { id: x.pid, name: '?' }), h('b', {}, qName(x.pid)), statusChip(x),
+            x.status === 'done' ? h('span', { class: 'ms-pts' }, `${x.points.total} pts`) : null),
+          h('p', { class: 'ms-text' }, x.text),
+          x.status === 'done' ? judgeButtons(x) : null))),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement en direct')),
+        h('ul', { class: 'record' }, ranking.map((r, i) => h('li', {},
+          h('span', { class: 'rank' }, r.n && i < 3 ? ['🥇', '🥈', '🥉'][i] : String(i + 1)), avatar(byId(r.id) || { id: r.id, name: '?' }),
+          h('span', { class: 'rname' }, qName(r.id) + (r.id === S.you ? ' (toi)' : '')), h('span', {}), h('span', { class: 'pts' }, `${r.n} pts`))))),
+      isHost ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', onclick: () => { if (confirm('Terminer la partie et afficher le classement final ?')) act('finish'); } }, '🔔 Fin du cours : classement final')) : null);
+  }
+
+  function msFinal() {
+    const F = S.final || {};
+    const missions = F.missions || [];
+    const scores = F.scores || {};
+    const parts = [podium(scores)];
+    parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, 'vitesse + 🔥')), scoreList(scores)));
+    parts.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les missions… et qui les avait écrites'),
+      h('ul', { class: 'other-charges' }, missions.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99)).map(x => h('li', { class: x.status === 'done' ? 'win' : '' },
+        h('span', { class: 'txt' }, h('b', {}, `${qName(x.pid)} — ${x.status === 'done' ? `✅ #${x.rank} en ${fmtDur(x.doneAt - F.startAt)} · ${x.points.total} pts${x.fireIds.length ? ` (🔥×${x.fireIds.length})` : ''}` : '❌ ratée'}`)),
+        h('span', { class: 'by' }, `« ${x.text} » — écrit par ${x.surprise ? 'le jeu (défi surprise)' : qName(x.authorId)}`))))));
+    return parts;
+  }
+
+  // chrono qui monte (éléments data-since)
+  setInterval(() => {
+    document.querySelectorAll('[data-since]').forEach(el => { el.textContent = fmtDur(Date.now() + clockOffset - Number(el.dataset.since)); });
+  }, 500);
 
   // ================== RÉPONSES ANONYMES ==================
   let raEl = null;
@@ -1545,6 +1709,8 @@
         h('ul', { class: 'other-charges' }, F.history.map(x => h('li', {},
           h('span', { class: 'txt' }, 'Qui de nous ', h('b', {}, x.text), ' ?'),
           h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '') + (x.newWinners ? ' → nouveau coupable : ' + (x.newWinners.map(qName).join(', ') || 'personne') : '')))))));
+    } else if (S.game === 'mission') {
+      parts.push(...msFinal());
     } else if (S.game === 'reponses') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, 'votes reçus')), scoreList(F.scores || {})));
