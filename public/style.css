@@ -977,3 +977,37 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .pu-table th, .pu-table td { padding: 7px 1px; font-size: 14px; }
 .pu-table thead th small { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pu-table td.tot { font-size: 15px; }
+
+/* ---- Orientation politique ---- */
+.po-q { margin: 6px 0 2px; font-family: var(--display); font-weight: 700; font-size: clamp(21px, 5.2vw, 30px); line-height: 1.25; min-height: 3.8em; }
+.po-btns { display: grid; gap: 8px; }
+.btn.po-a { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); box-shadow: 0 3px 0 var(--line); min-height: 50px; font-size: 17px; justify-content: center; }
+.btn.po-a.po-a4, .btn.po-a.po-a0 { font-weight: 800; }
+.btn.po-a.po-a2 { color: var(--muted); }
+.btn.po-a.on { background: var(--ink); color: #fff; border-color: var(--ink); box-shadow: 0 3px 0 #000; }
+.po-me { gap: 10px; }
+.po-level { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(32px, 8vw, 48px); line-height: 1.05; }
+.po-bar-wrap { padding-top: 6px; }
+.po-marks { position: relative; margin: 0 14px; }
+.po-mark { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+.po-mark .avatar { width: 30px; height: 30px; font-size: 14px; box-shadow: 0 0 0 2px #fff; }
+.po-mark i { width: 2px; height: 8px; background: var(--ink); }
+.po-mark.me .avatar { box-shadow: 0 0 0 3px var(--gold), 0 0 0 4px var(--ink); }
+.po-bar { display: grid; grid-template-columns: repeat(7, 1fr); height: 16px; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--ink); margin: 0 14px; }
+.po-labels { display: grid; grid-template-columns: repeat(7, 1fr); margin: 6px 14px 0; font-size: 11px; line-height: 1.15; color: var(--muted); text-align: center; }
+.po-labels span { padding: 0 1px; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .po-labels { font-size: 9.5px; margin: 6px 4px 0; } .po-bar, .po-marks { margin-left: 4px; margin-right: 4px; } }
+.po-themes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.po-themes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.po-th { font-size: 15px; }
+.po-themes b { font-size: 14px; text-align: right; }
+.po-mini { grid-column: 1 / -1; position: relative; }
+.po-mini-bar { display: grid; grid-template-columns: repeat(7, 1fr); height: 8px; border-radius: 4px; overflow: hidden; opacity: .55; }
+.po-mini i { position: absolute; top: -5px; width: 14px; height: 18px; margin-left: -7px; border-radius: 4px; background: var(--ink); border: 2px solid #fff; }
+.po-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.po-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.po-list li.me .rname { font-weight: 700; color: var(--b); }
+.po-tag { padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.po-table td { font-size: 13px; }
+.po-legend { font-size: 12px; }
+.po-duos li { grid-template-columns: 1fr auto; }

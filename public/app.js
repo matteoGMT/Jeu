@@ -28,6 +28,9 @@
     { id: 'purete', title: 'Test de pureté', art: '😇', eyebrow: 'Ange ou démon',
       desc: 'Oui ou non, chacun répond en secret. Score de pureté sur 100 en alcool, drogue, moral, hygiène et sexe, puis comparaison du groupe.',
       long: 'Une série de « As-tu déjà… ? ». Tu réponds oui ou non, en secret et à ton rythme. À la fin, chacun a un score de pureté sur 100, catégorie par catégorie, et on compare tout le groupe. Personne ne voit tes réponses, seulement les scores.' },
+    { id: 'politique', title: 'Orientation politique', art: '🧭', eyebrow: 'Gauche ou droite',
+      desc: '30 affirmations sérieuses, de « pas du tout » à « tout à fait d\'accord ». Où tu te situes, thème par thème, et où se place tout le groupe.',
+      long: '30 affirmations sur l\'économie, le travail, la société, l\'immigration et l\'environnement. Tu réponds en secret, à ton rythme. À la fin, une barre de la gauche radicale à la droite radicale montre où se place chacun, avec le détail par thème.' },
   ];
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
 
@@ -118,7 +121,7 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', purete: '😇' };
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', purete: '😇', politique: '🧭' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
@@ -329,6 +332,7 @@
     if (S.phase === 'final') return 'Résultats finaux';
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
     if (S.game === 'purete') return 'Test de pureté';
+    if (S.game === 'politique') return 'Orientation politique';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
     if (S.game === 'reponses') return { aw: 'Vos questions', aa: `Question ${S.round} · réponses`, av: `Question ${S.round} · vote`, ar: `Question ${S.round} · révélation` }[S.phase] || `Question ${S.round}`;
@@ -415,6 +419,7 @@
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
     else if (S.game === 'purete') body = renderPuQ(isHost);
+    else if (S.game === 'politique') body = renderPoQ(isHost);
     else if (S.game === 'meme') {
       if (S.phase === 'mmup') body = renderMmUp(isHost);
       else if (S.phase === 'mmcap') body = renderMmCap(isHost);
@@ -505,7 +510,7 @@
   }
 
   function voteWord() {
-    const w = { pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
+    const w = { polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
     return w || 'ont voté';
   }
 
@@ -572,9 +577,11 @@
     const ms = S.game === 'mission';
     const mm = S.game === 'meme';
     const pu = S.game === 'purete';
-    const canStart = pu ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const po = S.game === 'politique';
+    const canStart = pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (pu) label = `😇 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
+    if (po) label = `🧭 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
+    else if (pu) label = `😇 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (mm) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🖼️ Lancer · ${online} joueurs`;
     else if (ms) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🤫 Écrire les défis · ${online} joueurs`;
     else if (ra) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🎭 Écrire les questions · ${online} joueurs`;
@@ -582,7 +589,7 @@
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms || mm || pu) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm || pu || po) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -610,7 +617,8 @@
       mm ? mmRules() : null,
       isHost && mm ? mmSettings() : null,
       pu ? puRules(isHost) : null,
-      isHost && !ms && !mm && !pu ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      po ? poRules() : null,
+      isHost && !ms && !mm && !pu && !po ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -1263,6 +1271,142 @@
   setInterval(() => {
     document.querySelectorAll('[data-since]').forEach(el => { el.textContent = fmtDur(Date.now() + clockOffset - Number(el.dataset.since)); });
   }, 500);
+
+  // ================== ORIENTATION POLITIQUE ==================
+  const PO_ANS = [[2, 'Tout à fait d\'accord'], [1, 'Plutôt d\'accord'], [0, 'Sans avis'], [-1, 'Plutôt pas d\'accord'], [-2, 'Pas du tout d\'accord']];
+  const PO_SHORT = { 'Gauche radicale': 'GR', 'Gauche': 'G', 'Centre-gauche': 'CG', 'Centre': 'C', 'Centre-droit': 'CD', 'Droite': 'D', 'Droite radicale': 'DR' };
+  const PO_COLORS = ['#9e1f14', '#d7301f', '#ee9a8f', '#d6d9e4', '#93a6ec', '#2340c9', '#142673'];
+  const poIdx = label => Object.keys(PO_SHORT).indexOf(label);
+  // chaque palier occupe 1/7 de la barre : la position suit les seuils (-100, -60, -30, -10, 10, 30, 60, 100)
+  const PO_CUTS = [-100, -60, -30, -10, 10, 30, 60, 100];
+  const poPct = sc => {
+    const v = Math.max(-100, Math.min(100, sc));
+    let i = 0; while (i < 6 && v > PO_CUTS[i + 1]) i++;
+    return ((i + (v - PO_CUTS[i]) / (PO_CUTS[i + 1] - PO_CUTS[i])) / 7) * 100;
+  };
+  const poScoreTxt = sc => sc === 0 ? '0' : sc < 0 ? `${-sc} à gauche` : `${sc} à droite`;
+
+  function poRules() {
+    const P = S.po || {};
+    return h('div', { class: 'card stack rules' },
+      h('h3', {}, 'Comment ça marche'),
+      h('ol', {},
+        h('li', {}, `${P.total} affirmations, de « pas du tout d'accord » à « tout à fait d'accord ». Tu réponds en secret, à ton rythme.`),
+        h('li', {}, 'Dans chaque thème, la moitié des affirmations sont des positions de gauche et l\'autre moitié de droite. Le test ne pousse d\'aucun côté.'),
+        h('li', {}, 'À la fin : ta place sur une barre de la gauche radicale à la droite radicale, ton détail par thème, et la position de tout le groupe.')),
+      h('p', { class: 'pu-cats' }, (P.themes || []).map(t => h('span', { class: 'pu-chip' }, `${t.emoji} ${t.label}`))),
+      h('p', { class: 'hint' }, 'Une seule barre gauche-droite simplifie forcément : le détail par thème compte autant que le résultat global.'));
+  }
+
+  let poAns = null, poKey = null, poBack = null;
+  function renderPoQ(isHost) {
+    lobbyEl = null;
+    const P = S.po, n = P.total;
+    const key = `${S.code}:${n}:${P.qs.map(q => q.t.length).join('')}`;
+    if (poKey !== key) { poKey = key; poAns = new Array(n).fill(null); poBack = null; }
+    ((S.poMe && S.poMe.answers) || []).forEach((x, i) => { if (x !== null && poAns[i] === null) poAns[i] = x; });
+    const answered = poAns.filter(x => x !== null).length;
+    const idx = poBack !== null ? poBack : poAns.indexOf(null);
+    const online = S.players.filter(p => p.connected);
+    const doneCount = online.filter(p => (P.progress[p.id] || 0) === n).length;
+    if (idx === -1) {
+      return h('div', { class: 'room' },
+        h('div', { class: 'card stack center-text' },
+          h('div', { class: 'big-emoji' }, '🗳️'),
+          h('h2', { class: 'q-title' }, 'Test terminé'),
+          h('p', { class: 'hint' }, 'Les résultats s\'afficheront quand tout le monde aura fini.'),
+          h('button', { class: 'btn ghost small', onclick: () => { poBack = n - 1; renderRoom(); } }, 'Revoir ma dernière réponse')),
+        h('div', { class: 'card stack' },
+          h('div', { class: 'players-head' }, h('h3', {}, 'Avancement'), h('span', {}, `${doneCount}/${online.length} ont fini`)),
+          h('ul', { class: 'pu-progress' }, online.map(p => {
+            const c = P.progress[p.id] || 0;
+            return h('li', {}, avatar(p), h('span', { class: 'rname' }, p.name, p.id === S.you ? ' (toi)' : ''),
+              h('div', { class: 'progress' }, h('div', { style: `width:${(c / n) * 100}%` })), h('small', {}, c === n ? '✓' : `${c}/${n}`));
+          }))),
+        isHost && doneCount < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Voir les résultats sans attendre')) : null);
+    }
+    const q = P.qs[idx];
+    const th = P.themes.find(t => t.key === q.theme) || { emoji: '', label: '' };
+    const answer = v => {
+      poAns[idx] = v;
+      poBack = poBack !== null && poBack < n - 1 && poAns[poBack + 1] !== null ? poBack + 1 : null;
+      renderRoom();
+      act('po-answer', { i: idx, v });
+    };
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack pu-card' },
+        h('div', { class: 'players-head' }, h('span', { class: 'pu-chip' }, `${th.emoji} ${th.label}`), h('span', {}, `${idx + 1}/${n}`)),
+        h('div', { class: 'progress' }, h('div', { style: `width:${(answered / n) * 100}%` })),
+        h('h2', { class: 'po-q' }, q.t),
+        h('div', { class: 'po-btns' }, PO_ANS.map(([v, label]) =>
+          h('button', { class: `btn po-a po-a${v + 2}` + (poAns[idx] === v ? ' on' : ''), onclick: () => answer(v) }, label))),
+        idx > 0 ? h('button', { class: 'btn ghost small', onclick: () => { poBack = idx - 1; renderRoom(); } }, 'Affirmation précédente') : null),
+      h('p', { class: 'vote-status' }, `${doneCount}/${online.length} ont fini`));
+  }
+
+  // barre gauche-droite à 7 paliers, avec un repère par joueur
+  function poBar(rows, levels, opts = {}) {
+    const lanes = [];
+    const marks = rows.slice().sort((a, b) => (a.id === S.you) - (b.id === S.you)).map(r => {
+      const x = poPct(r.score);
+      let lane = 0;
+      while ((lanes[lane] || []).some(o => Math.abs(o - x) < 9)) lane++;
+      (lanes[lane] = lanes[lane] || []).push(x);
+      return { r, x, lane };
+    });
+    const nl = Math.max(1, lanes.length);
+    return h('div', { class: 'po-bar-wrap' + (opts.small ? ' small' : '') },
+      h('div', { class: 'po-marks', style: `height:${nl * 38}px` }, marks.map(({ r, x, lane }) =>
+        h('div', { class: 'po-mark' + (r.id === S.you ? ' me' : ''), style: `left:${x}%;bottom:${lane * 38}px`, title: `${r.name} : ${r.level}` },
+          avatar(r), h('i', {})))),
+      h('div', { class: 'po-bar' }, levels.map((l, i) => h('span', { style: `background:${PO_COLORS[i]}` }))),
+      h('div', { class: 'po-labels' }, levels.map(l => h('span', {}, l))));
+  }
+
+  function poFinal() {
+    const F = S.final, out = [];
+    if (!F.rows.length) return [h('div', { class: 'card' }, h('p', { class: 'hint' }, 'Personne n\'a répondu.'))];
+    const me = F.rows.find(r => r.id === S.you);
+    if (me) {
+      out.push(h('div', { class: 'card stack po-me' },
+        h('p', { class: 'pu-lead' }, 'Ta position'),
+        h('h2', { class: 'po-level', style: `color:${poIdx(me.level) === 3 ? 'var(--ink)' : PO_COLORS[poIdx(me.level)]}` }, me.level),
+        h('p', { class: 'hint' }, `Score : ${poScoreTxt(me.score)} (sur une échelle de 100 à gauche à 100 à droite)${me.complete ? '' : ' · test pas terminé'}`),
+        poBar([me], F.levels),
+        h('h3', {}, 'Thème par thème'),
+        h('ul', { class: 'po-themes' }, F.themes.map(t => {
+          const v = me.per[t.key];
+          if (v === null) return null;
+          return h('li', {},
+            h('span', { class: 'po-th' }, `${t.emoji} ${t.label}`),
+            h('div', { class: 'po-mini' }, h('div', { class: 'po-mini-bar' }, F.levels.map((l, i) => h('span', { style: `background:${PO_COLORS[i]}` }))),
+              h('i', { style: `left:${poPct(v)}%` })),
+            h('b', {}, me.levels[t.key]));
+        }).filter(Boolean))));
+    }
+    if (F.rows.length > 1) {
+      out.push(h('div', { class: 'card stack' }, h('h3', {}, 'Le groupe sur la barre'), poBar(F.rows, F.levels),
+        h('ol', { class: 'po-list' }, F.rows.map(r => h('li', { class: r.id === S.you ? 'me' : '' },
+          avatar(r), h('span', { class: 'rname' }, r.name, r.id === S.you ? ' (toi)' : ''),
+          h('span', { class: 'po-tag', style: `background:${PO_COLORS[poIdx(r.level)]};color:${[2, 3, 4].includes(poIdx(r.level)) ? 'var(--ink)' : '#fff'}` }, r.level))))));
+      out.push(h('div', { class: 'card stack' }, h('h3', {}, 'Le groupe par thème'),
+        h('div', { class: 'pu-table-wrap' }, h('table', { class: 'pu-table po-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, ''), F.themes.map(t => h('th', { title: t.label }, h('span', {}, t.emoji), h('small', {}, t.label.split(' ')[0]))), h('th', {}, h('span', {}, '🧭'), h('small', {}, 'Global')))),
+          h('tbody', {}, F.rows.map(r => h('tr', { class: r.id === S.you ? 'me' : '' },
+            h('th', {}, r.name),
+            F.themes.map(t => { const l = r.levels[t.key]; const i = poIdx(l); return h('td', { title: l || '', style: l ? `background:${PO_COLORS[i]};color:${[2, 3, 4].includes(i) ? 'var(--ink)' : '#fff'}` : '' }, l ? PO_SHORT[l] : '–'); }),
+            h('td', { class: 'tot', style: `background:${PO_COLORS[poIdx(r.level)]};color:${[2, 3, 4].includes(poIdx(r.level)) ? 'var(--ink)' : '#fff'}` }, PO_SHORT[r.level])))))),
+        h('p', { class: 'hint po-legend' }, Object.entries(PO_SHORT).map(([l, s]) => `${s} = ${l}`).join(' · '))));
+    }
+    if (F.close && F.far) {
+      const nm = id => (F.rows.find(r => r.id === id) || {}).name;
+      out.push(h('div', { class: 'card stack' }, h('h3', {}, 'Les duos'),
+        h('ul', { class: 'pu-ext po-duos' },
+          h('li', {}, h('span', {}, '👯 Jumeaux politiques'), h('b', {}, `${nm(F.close.a)} et ${nm(F.close.b)}`)),
+          h('li', {}, h('span', {}, '🍽️ Repas de famille tendu'), h('b', {}, `${nm(F.far.a)} et ${nm(F.far.b)}`)))));
+    }
+    return out;
+  }
 
   // ================== TEST DE PURETÉ ==================
   const PU_TITLES = [[90, 'Ange', '😇'], [75, 'Enfant sage', '🙂'], [55, 'Dans la norme', '😏'], [35, 'Sulfureux', '😈'], [15, 'Dossier sensible', '🚨'], [0, 'Démon', '👹']];
@@ -2101,6 +2245,8 @@
           h('span', { class: 'by' }, (x.winners.length ? '→ ' + x.winners.map(qName).join(', ') : '→ personne') + (x.court === 'acquitté' ? ' · ⚖️ contesté et acquitté·e !' : x.court === 'confirmé' ? ' · ⚖️ contesté, condamnation confirmée' : '') + (x.newWinners ? ' → nouveau coupable : ' + (x.newWinners.map(qName).join(', ') || 'personne') : '')))))));
     } else if (S.game === 'purete') {
       parts.push(...puFinal());
+    } else if (S.game === 'politique') {
+      parts.push(...poFinal());
     } else if (S.game === 'meme') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));

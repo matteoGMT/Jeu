@@ -18,7 +18,8 @@ const { JUGE_QUESTIONS } = require('./questions-juge');
 const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
 const { DEFIS } = require('./missions-defis');
 const PURETE = require('./purete-questions');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'purete'];
+const POLITIQUE = require('./politique-questions');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'purete', 'politique'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -105,6 +106,7 @@ function createRoom(game) {
     ms: null,                // Mission Secrète
     mm: null,                // Le Mème
     pu: null,                // Test de pureté
+    po: null,                // Test politique
     puAdult: false,          // catégorie sexe : seulement si tout le monde a 18 ans ou plus
     mmRounds: 6,
     mmFamous: true,
@@ -160,6 +162,7 @@ function checkProgress(room) {
   if (room.game === 'reponses') return raCheck(room);
   if (room.game === 'meme') return mmCheck(room);
   if (room.game === 'purete') return puCheck(room);
+  if (room.game === 'politique') return poCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -757,6 +760,56 @@ function raPrivate(room, pid) {
   };
 }
 
+// ---------- Test d'orientation politique ----------
+// Réponses : 2 = tout à fait d'accord … -2 = pas du tout d'accord ; score de -100 (gauche) à +100 (droite)
+function poLevel(sc) {
+  const i = sc <= -60 ? 0 : sc <= -30 ? 1 : sc < -10 ? 2 : sc <= 10 ? 3 : sc < 30 ? 4 : sc < 60 ? 5 : 6;
+  return POLITIQUE.levels[i].label;
+}
+function poStart(room) {
+  const qs = POLITIQUE.themes.flatMap(th => th.items.map(it => ({ theme: th.key, t: it.t, side: it.side })));
+  room.po = { qs, answers: new Map() };
+  room.round = 1;
+  room.phase = 'polq';
+}
+const poCount = (room, pid) => { const a = room.po.answers.get(pid); return a ? a.filter(x => x !== null).length : 0; };
+const poDone = (room, pid) => poCount(room, pid) === room.po.qs.length;
+function poCheck(room) {
+  if (room.phase !== 'polq' || !room.po) return;
+  const online = connectedPlayers(room);
+  if (online.length && online.every(p => poDone(room, p.id))) room.phase = 'final';
+}
+function poResults(room) {
+  const P = room.po;
+  const themes = POLITIQUE.themes.map(th => ({ key: th.key, label: th.label, emoji: th.emoji }));
+  const rows = [];
+  for (const [pid, ans] of P.answers) {
+    if (!ans.some(x => x !== null)) continue;
+    const per = {};
+    for (const th of themes) {
+      let sum = 0, n = 0;
+      P.qs.forEach((q, i) => { if (q.theme === th.key && ans[i] !== null) { sum += ans[i] * (q.side === 'D' ? 1 : -1); n++; } });
+      per[th.key] = n ? Math.round((sum / (2 * n)) * 100) : null;
+    }
+    const vals = Object.values(per).filter(v => v !== null);
+    const score = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    rows.push({ id: pid, name: room.players.get(pid)?.name || room.names.get(pid) || '???', per, score, level: poLevel(score),
+      levels: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, v === null ? null : poLevel(v)])), complete: poCount(room, pid) === P.qs.length });
+  }
+  rows.sort((a, b) => a.score - b.score);
+  // duos : le plus proche et le plus éloigné (distance sur les scores par thème)
+  let close = null, far = null;
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    const ks = themes.map(t => t.key).filter(k => rows[i].per[k] !== null && rows[j].per[k] !== null);
+    if (!ks.length) continue;
+    const d = Math.sqrt(ks.reduce((a, k) => a + (rows[i].per[k] - rows[j].per[k]) ** 2, 0) / ks.length);
+    const pair = { a: rows[i].id, b: rows[j].id, d: Math.round(d) };
+    if (!close || d < close.d) close = pair;
+    if (!far || d > far.d) far = pair;
+  }
+  return { themes, rows, levels: POLITIQUE.levels.map(l => l.label), total: P.qs.length, close: rows.length >= 3 ? close : null, far: rows.length >= 3 ? far : null };
+}
+
 // ---------- Test de pureté ----------
 // « trompé ton ou ta partenaire » → « trompé son ou sa partenaire » / « trompé leur partenaire »
 function puThird(t, plural) {
@@ -1217,6 +1270,10 @@ function botTodo(room, b) {
         t.push([`mj${x.pid}:${x.claimAt}`, soon(), post('ms-judge', { pid: x.pid, vote: crypto.randomInt(4) ? 'yes' : 'fire' })]);
     }
   }
+  if (room.game === 'politique' && room.po && ph === 'polq' && !poDone(room, b.id)) {
+    const lean = [-1, 0, 1][[...room.players.values()].filter(x => x.bot).indexOf(b) % 3];
+    t.push(['po', 3000 + crypto.randomInt(5000), post('po-answer', { all: room.po.qs.map(q => Math.max(-2, Math.min(2, Math.round(lean * (q.side === 'D' ? 1.4 : -1.4) + (crypto.randomInt(5) - 2) * 0.8)))) })]);
+  }
   if (room.game === 'purete' && room.pu && ph === 'pq' && !puDone(room, b.id))
     t.push(['pu', 3000 + crypto.randomInt(5000), post('pu-answer', { all: room.pu.qs.map(() => crypto.randomInt(100) < 35) })]);
   const mm = room.mm;
@@ -1277,6 +1334,7 @@ function finalState(room) {
     case 'mission': return room.ms ? msState(room) : null;
     case 'meme': return room.mm ? { scores: Object.fromEntries(room.mm.scores), history: room.mm.history } : { scores: {}, history: [] };
     case 'purete': return room.pu ? puResults(room) : { cats: [], rows: [], stats: [], total: 0 };
+    case 'politique': return room.po ? poResults(room) : { themes: [], rows: [], levels: [], total: 0 };
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -1291,6 +1349,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'politique') voteMap = room.po && room.phase === 'polq' ? new Map([...room.po.answers.keys()].filter(id => poDone(room, id)).map(id => [id, true])) : new Map();
   if (room.game === 'purete') voteMap = room.pu && room.phase === 'pq' ? new Map([...room.pu.answers.keys()].filter(id => puDone(room, id)).map(id => [id, true])) : new Map();
   if (room.game === 'meme') voteMap = !room.mm ? new Map() : room.phase === 'mmup' ? new Map([...room.mm.ready].map(id => [id, true])) : room.phase === 'mmcap' ? room.mm.caps : room.phase === 'mmvote' ? room.mm.votes : new Map();
   if (room.game === 'mission' && room.ms) voteMap = room.phase === 'mwrite' ? room.ms.defis : new Map();
@@ -1329,6 +1388,11 @@ function publicState(room) {
     ra: room.game === 'reponses' ? raState(room) : null,
     ms: room.game === 'mission' ? msState(room) : null,
     mm: room.game === 'meme' ? mmState(room) : null,
+    po: room.game === 'politique' ? { total: room.po ? room.po.qs.length : POLITIQUE.themes.reduce((a, t) => a + t.items.length, 0),
+      qs: room.po && room.phase === 'polq' ? room.po.qs.map(q => ({ theme: q.theme, t: q.t })) : null,
+      themes: POLITIQUE.themes.map(t => ({ key: t.key, label: t.label, emoji: t.emoji, n: t.items.length })),
+      levels: POLITIQUE.levels.map(l => l.label),
+      progress: room.po ? Object.fromEntries([...room.po.answers.keys()].map(id => [id, poCount(room, id)])) : {} } : null,
     pu: room.game === 'purete' ? { adult: room.puAdult, total: room.pu ? room.pu.qs.length : 0,
       qs: room.pu && room.phase === 'pq' ? room.pu.qs.map(q => ({ cat: q.cat, t: q.t })) : null,
       cats: (room.pu ? room.pu.cats : PURETE.filter(c => !c.adult || room.puAdult).map(c => c.key)).map(k => { const c = PURETE.find(x => x.key === k); return { key: k, label: c.label, emoji: c.emoji, n: c.questions.length }; }),
@@ -1361,7 +1425,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -1526,6 +1590,11 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'politique') {
+        if (fresh || !room.po) poStart(room);
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -1770,6 +1839,25 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Test politique ---
+    case 'po-answer': {
+      if (room.game !== 'politique' || room.phase !== 'polq') return json(res, 409, { error: 'Le test est terminé.' });
+      const n = room.po.qs.length;
+      const ok = v => Number.isInteger(v) && v >= -2 && v <= 2;
+      const ans = room.po.answers.get(p.id) || new Array(n).fill(null);
+      if (Array.isArray(body.all)) {
+        if (body.all.length !== n || !body.all.every(ok)) return json(res, 400, { error: 'Réponses invalides' });
+        body.all.forEach((x, i) => (ans[i] = x));
+      } else {
+        const i = Number(body.i);
+        if (!Number.isInteger(i) || i < 0 || i >= n || !ok(body.v)) return json(res, 400, { error: 'Réponse invalide' });
+        ans[i] = body.v;
+      }
+      room.po.answers.set(p.id, ans);
+      poCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     // --- Test de pureté ---
     case 'pu-answer': {
       if (room.game !== 'purete' || room.phase !== 'pq') return json(res, 409, { error: 'Le test est terminé.' });
@@ -1937,7 +2025,7 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
-      if (room.game === 'purete' && room.pu) {
+      if ((room.game === 'purete' && room.pu) || (room.game === 'politique' && room.po)) {
         room.phase = 'final';
         broadcast(room);
         return json(res, 200, { ok: true });
@@ -1984,7 +2072,7 @@ async function handleApi(req, res, url) {
       clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room);
       bankScores(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }
