@@ -2,8 +2,12 @@
 (() => {
   'use strict';
 
+  // ---------- quel site ? (« Le cours est boring » ou « Fini les bêtises ») ----------
+  const SITE = window.SITE || { mode: 'fun' };
+  const REV = SITE.mode === 'revision';
+
   // ---------- catalogue des jeux ----------
-  const GAMES = [
+  const ALL_GAMES = [
     { id: 'tu-preferes', title: 'Tu préfères ?', tag: 'Disponible', art: 'A/B', eyebrow: 'Humour noir',
       desc: 'Deux options horribles, un seul choix. Les votes restent cachés jusqu\'à ce que tout le monde ait répondu.',
       long: 'Deux options atroces. Chacun vote en secret. Quand tout le monde a répondu, on découvre qui a choisi quoi.' },
@@ -31,7 +35,11 @@
     { id: 'politique', title: 'Orientation politique', art: '🧭', eyebrow: 'Gauche ou droite',
       desc: '30 affirmations sérieuses, de « pas du tout » à « tout à fait d\'accord ». Où tu te situes, thème par thème, et où se place tout le groupe.',
       long: '30 affirmations sur l\'économie, le travail, la société, l\'immigration et l\'environnement. Tu réponds en secret, à ton rythme. À la fin, une barre de la gauche radicale à la droite radicale montre où se place chacun, avec le détail par thème.' },
+    { id: 'revision', title: 'Révisions', art: '📚', eyebrow: 'Fini les bêtises',
+      desc: 'QCM et vrai/faux sur vos cours, la même question pour tout le monde, un point par bonne réponse.',
+      long: 'QCM et vrai/faux tirés de vos cours. Tout le monde reçoit la même question, la bonne réponse et l\'explication s\'affichent après chaque question, et on compte les points.' },
   ];
+  const GAMES = ALL_GAMES.filter(g => REV ? g.id === 'revision' : g.id !== 'revision');
   const gameInfo = id => GAMES.find(g => g.id === id) || GAMES[0];
 
   const $app = document.getElementById('app');
@@ -105,6 +113,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
+    if (REV) return parts[0] === 'solo' ? viewSolo() : viewRevHome();
     if (GAMES.some(g => g.id === parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
@@ -135,6 +144,10 @@
           h('span', { class: 'gr-doodle', 'aria-hidden': 'true' }, DOODLE[g.id] || '🎲'),
           h('span', { class: 'gr-text' }, h('span', { class: 'gr-title' }, g.title), h('span', { class: 'gr-desc' }, g.desc)),
           h('span', { class: 'gr-go' }, 'Jouer'))))),
+      SITE.revisionUrl ? h('a', { class: 'rev-link', href: SITE.revisionUrl },
+        h('span', { class: 'gr-doodle', 'aria-hidden': 'true' }, '📚'),
+        h('span', { class: 'gr-text' }, h('span', { class: 'gr-title' }, 'Réviser tes cours'), h('span', { class: 'gr-desc' }, 'Fini les bêtises : QCM et vrai/faux sur vos cours, seul ou en groupe.')),
+        h('span', { class: 'gr-go' }, 'Ouvrir')) : null,
       h('ol', { class: 'how' },
         h('li', {}, 'Un joueur crée un groupe et partage le lien ou le code.'),
         h('li', {}, 'Les autres rejoignent avec un pseudo, sans compte.'),
@@ -333,6 +346,7 @@
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
     if (S.game === 'purete') return 'Test de pureté';
     if (S.game === 'politique') return 'Orientation politique';
+    if (S.game === 'revision') return S.rv && S.rv.total ? `Question ${S.round}/${S.rv.total}` : 'Révisions';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
     if (S.game === 'reponses') return { aw: 'Vos questions', aa: `Question ${S.round} · réponses`, av: `Question ${S.round} · vote`, ar: `Question ${S.round} · révélation` }[S.phase] || `Question ${S.round}`;
@@ -362,7 +376,7 @@
   function buildHead() {
     const online = S.players.filter(p => p.connected);
     const isHost = S.hostId === S.you;
-    const showSwitch = isHost && S.phase !== 'lobby';
+    const showSwitch = isHost && S.phase !== 'lobby' && GAMES.length > 1;
     return h('div', { class: 'room-head-wrap' },
       h('div', { class: 'room-head' },
         h('div', { class: 'title' },
@@ -370,7 +384,7 @@
           h('h1', {}, phaseTitle()),
         ),
         h('div', { class: 'head-actions' },
-          showSwitch && S.phase !== 'final' ? h('button', { class: 'btn ghost small', onclick: finishGame }, '🏁 Finir le jeu') : null,
+          isHost && S.phase !== 'lobby' && S.phase !== 'final' ? h('button', { class: 'btn ghost small', onclick: finishGame }, REV ? '🏁 Terminer' : '🏁 Finir le jeu') : null,
           showSwitch ? h('button', { class: 'btn ghost small', 'aria-expanded': switchOpen ? 'true' : 'false', onclick: toggleSwitch }, '🎮 Changer de jeu') : null,
           h('div', { class: 'code-pill' },
             h('strong', {}, S.code),
@@ -420,6 +434,7 @@
     else if (S.phase === 'final') body = renderFinal(isHost);
     else if (S.game === 'purete') body = renderPuQ(isHost);
     else if (S.game === 'politique') body = renderPoQ(isHost);
+    else if (S.game === 'revision') body = S.phase === 'rvr' ? renderRvR(isHost) : renderRvQ(isHost);
     else if (S.game === 'meme') {
       if (S.phase === 'mmup') body = renderMmUp(isHost);
       else if (S.phase === 'mmcap') body = renderMmCap(isHost);
@@ -510,7 +525,7 @@
   }
 
   function voteWord() {
-    const w = { polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
+    const w = { rvq: 'ont répondu', polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
     return w || 'ont voté';
   }
 
@@ -556,6 +571,7 @@
   }
 
   function gameSwitcher(isHost) {
+    if (GAMES.length < 2) return null;
     return h('div', { class: 'card stack' },
       h('div', { class: 'players-head' }, h('h3', {}, 'Jeu du groupe'), h('span', {}, isHost ? 'Tu choisis pour tout le monde' : 'L\'hôte choisit le jeu')),
       h('div', { class: 'game-pick', role: 'radiogroup' }, GAMES.filter(g => g.id).map(g =>
@@ -578,9 +594,11 @@
     const mm = S.game === 'meme';
     const pu = S.game === 'purete';
     const po = S.game === 'politique';
-    const canStart = pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const rv = S.game === 'revision';
+    const canStart = rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (po) label = `🧭 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
+    if (rv) label = `📚 Lancer la révision · ${online} joueur${online > 1 ? 's' : ''}`;
+    else if (po) label = `🧭 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (pu) label = `😇 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (mm) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🖼️ Lancer · ${online} joueurs`;
     else if (ms) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🤫 Écrire les défis · ${online} joueurs`;
@@ -589,7 +607,7 @@
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms || mm || pu || po) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm || pu || po || rv) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -618,7 +636,8 @@
       isHost && mm ? mmSettings() : null,
       pu ? puRules(isHost) : null,
       po ? poRules() : null,
-      isHost && !ms && !mm && !pu && !po ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      rv ? rvSettingsCard(isHost) : null,
+      isHost && !ms && !mm && !pu && !po && !rv ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -759,7 +778,7 @@
           r.wins ? h('span', { class: 'wins', title: 'Jeux gagnés' }, '🏆'.repeat(Math.min(r.wins, 3)) + (r.wins > 3 ? `×${r.wins}` : '')) : h('span', {}),
           h('span', { class: 'pts' }, `${r.pts} pt${r.pts > 1 ? 's' : ''}`, r.live ? h('small', {}, ` dont ${r.live} en cours`) : null));
       })),
-      h('p', { class: 'hint' }, 'Les points de tous les jeux s\'additionnent tant que vous restez dans le même groupe. Tu préfères ne rapporte pas de points.'));
+      h('p', { class: 'hint' }, REV ? 'Les points de toutes les séries s\'additionnent tant que vous restez dans le même groupe.' : 'Les points de tous les jeux s\'additionnent tant que vous restez dans le même groupe. Tu préfères ne rapporte pas de points.'));
   }
 
   // ================== OUTILS ==================
@@ -1271,6 +1290,237 @@
   setInterval(() => {
     document.querySelectorAll('[data-since]').forEach(el => { el.textContent = fmtDur(Date.now() + clockOffset - Number(el.dataset.since)); });
   }, 500);
+
+  // ================== RÉVISIONS (Fini les bêtises) ==================
+  const REV_SUBJECTS = window.REV_SUBJECTS || [];
+  const revCatalog = () => (window.RevEngine ? window.RevEngine.catalog(REV_SUBJECTS) : []);
+  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const COUNTS = [5, 10, 20, 30, 50];
+  const TYPES = [['mix', 'Mélange'], ['qcm', 'QCM'], ['vf', 'Vrai / faux']];
+
+  function revSettingsDefault() {
+    const c = revCatalog()[0];
+    return { subject: c ? c.key : null, parts: c ? c.parts.map(p => p.key) : [], count: 10, types: 'mix' };
+  }
+  function revLoad() {
+    const s = store.get('rev:set'), d = revSettingsDefault();
+    const subj = revCatalog().find(x => s && x.key === s.subject);
+    if (!subj) return d;
+    const parts = (s.parts || []).filter(k => subj.parts.some(p => p.key === k));
+    return { subject: subj.key, parts: parts.length ? parts : subj.parts.map(p => p.key), count: s.count || 10, types: s.types || 'mix' };
+  }
+
+  // sélecteur réutilisé (accueil solo/groupe et réglages de l'hôte)
+  function revPicker(set, onChange, opts = {}) {
+    const cat = opts.catalog || revCatalog();
+    const subj = cat.find(x => x.key === set.subject) || cat[0];
+    const chip = (on, label, onclick, extra = {}) => h('button', { type: 'button', class: 'rev-chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick, ...extra }, label);
+    const customCount = h('input', { class: 'input rev-count', type: 'number', min: 1, max: 100, inputmode: 'numeric', value: COUNTS.includes(set.count) ? '' : set.count, placeholder: 'Autre',
+      onchange: e => { const n = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 0)); if (n) onChange({ ...set, count: n }); } });
+    const nParts = subj ? subj.parts.filter(p => set.parts.includes(p.key)).reduce((a, p) => a + p.n, 0) : 0;
+    return h('div', { class: 'stack rev-picker' },
+      cat.length > 1 ? h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Matière'),
+        h('div', { class: 'rev-chips' }, cat.map(x => chip(x.key === subj.key, `${x.emoji} ${x.label}`, () => onChange({ ...set, subject: x.key, parts: x.parts.map(p => p.key) }))))) : null,
+      subj ? h('div', { class: 'stack' }, h('span', { class: 'label' }, `${subj.emoji} ${subj.label} : quelles parties ?`),
+        h('div', { class: 'rev-chips' }, subj.parts.map(p => chip(set.parts.includes(p.key), `${p.emoji} ${p.label.replace(/^Psychologie /, '')}`, () => {
+          const on = set.parts.includes(p.key);
+          const parts = on ? set.parts.filter(k => k !== p.key) : [...set.parts, p.key];
+          onChange({ ...set, parts: subj.parts.map(x => x.key).filter(k => parts.includes(k)) });
+        }))),
+        !set.parts.length ? h('p', { class: 'error' }, 'Choisis au moins une partie.') : h('p', { class: 'hint' }, `${nParts} questions et notions disponibles.`)) : null,
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Nombre de questions'),
+        h('div', { class: 'rev-chips' }, COUNTS.map(n => chip(set.count === n, String(n), () => onChange({ ...set, count: n }))), customCount)),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Type de questions'),
+        h('div', { class: 'rev-chips' }, TYPES.map(([k, l]) => chip(set.types === k, l, () => onChange({ ...set, types: k }))))),
+      opts.extra || null);
+  }
+
+  function viewRevHome() {
+    let set = revLoad();
+    const last = store.get('ss:last');
+    const lastSession = last && store.get(sessionKey(last));
+    const name = h('input', { class: 'input', maxlength: 20, placeholder: 'Ton prénom ou pseudo', value: store.get('ss:name') || '', autocomplete: 'nickname', 'aria-label': 'Pseudo' });
+    const joinCode = h('input', { class: 'input code', maxlength: 5, placeholder: 'CODE', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Code du groupe' });
+    joinCode.addEventListener('input', () => { joinCode.value = normCode(joinCode.value); });
+    const pickerBox = h('div', {});
+    const draw = () => pickerBox.replaceChildren(revPicker(set, ns => { set = ns; store.set('rev:set', set); draw(); }));
+    draw();
+    const soloBtn = h('button', { class: 'btn accent block', onclick: () => {
+      if (!set.parts.length) return toast('Choisis au moins une partie.');
+      store.set('rev:set', set); location.hash = '#/solo';
+    } }, 'Réviser seul');
+    const groupBtn = h('button', { class: 'btn block', onclick: async () => {
+      if (!set.parts.length) return toast('Choisis au moins une partie.');
+      const n = name.value.trim(); if (!n) { name.focus(); return toast('Écris ton pseudo pour créer un groupe.'); }
+      groupBtn.disabled = true;
+      try {
+        const r = await api('/rooms', { name: n, game: 'revision' });
+        store.set('ss:name', n); store.set('rev:set', set);
+        store.set(sessionKey(r.code), { token: r.token, playerId: r.playerId });
+        await api(`/rooms/${r.code}/settings`, { token: r.token, rv: set }).catch(() => {});
+        location.hash = '#/salon/' + r.code;
+      } catch (err) { toast(err.message); groupBtn.disabled = false; }
+    } }, 'Réviser en groupe');
+    const joinBar = h('form', { class: 'join-bar', onsubmit: e => {
+      e.preventDefault(); const c = normCode(joinCode.value);
+      if (c.length !== 5) return toast('Le code fait 5 caractères.');
+      if (name.value.trim()) store.set('ss:name', name.value.trim());
+      location.hash = '#/salon/' + c;
+    } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre'));
+    $app.replaceChildren(...[
+      lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
+        h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
+      h('section', { class: 'hero' },
+        h('h1', {}, 'Fini les bêtises'),
+        h('p', { class: 'rev-sub' }, 'QCM et vrai/faux sur vos cours. Seul pour s\'entraîner, ou en groupe avec les points de tout le monde.')),
+      h('div', { class: 'card stack' }, h('h3', {}, 'Ce que tu révises'), pickerBox),
+      h('div', { class: 'card stack' }, h('h3', {}, 'C\'est parti'),
+        soloBtn,
+        h('div', { class: 'rev-or' }, h('span', {}, 'ou à plusieurs')),
+        name, groupBtn,
+        h('p', { class: 'hint' }, 'Tu crées le groupe et tu partages le code. Chacun répond sur son téléphone.')),
+      h('div', { class: 'card stack' }, h('h3', {}, 'Rejoindre un groupe'), joinBar),
+    ].filter(Boolean));
+  }
+
+  // --- solo : tout se passe dans le navigateur ---
+  let solo = null;
+  function viewSolo(retry) {
+    const set = revLoad();
+    if (!window.RevEngine || !set.parts.length) { location.hash = '#/'; return; }
+    try {
+      const quiz = retry ? window.RevEngine.shuffle(retry, Math.random).map(q => reshuffleQ(q)) : window.RevEngine.buildQuiz(REV_SUBJECTS, set);
+      solo = { quiz, i: 0, picks: [], set };
+    } catch (e) { toast(e.message); location.hash = '#/'; return; }
+    drawSolo();
+  }
+  function reshuffleQ(q) {
+    if (q.kind !== 'qcm') return { ...q };
+    const order = window.RevEngine.shuffle(q.options.map((_, i) => i), Math.random);
+    return { ...q, options: order.map(i => q.options[i]), answer: order.indexOf(q.answer) };
+  }
+  function questionCard(q, { n, total, chosen, reveal, onPick, picksBy, endsAt }) {
+    const locked = chosen !== null && chosen !== undefined;
+    return h('div', { class: 'card stack rev-q' + (q.long ? ' long' : '') },
+      h('div', { class: 'players-head' }, h('span', { class: 'pu-chip' }, `${q.partEmoji} ${q.partLabel.replace(/^Psychologie /, '')}`),
+        h('span', {}, endsAt ? h('span', { class: 'timer', 'data-ends': String(endsAt) }, '⏱') : `${n}/${total}`)),
+      h('div', { class: 'progress' }, h('div', { style: `width:${((n - (reveal ? 0 : 1)) / total) * 100}%` })),
+      h('h2', { class: 'rev-prompt' }, q.prompt),
+      q.quote ? h('blockquote', { class: 'rev-quote' }, q.quote) : null,
+      h('div', { class: 'rev-opts' + (q.kind === 'vf' ? ' vf' : '') }, q.options.map((o, i) => {
+        const cls = ['rev-opt'];
+        if (reveal) { if (i === reveal.answer) cls.push('good'); else if (i === chosen) cls.push('bad'); else cls.push('dim'); }
+        else if (i === chosen) cls.push('picked');
+        return h('button', { class: cls.join(' '), disabled: (locked || reveal) ? true : null, onclick: () => onPick(i) },
+          q.kind === 'qcm' ? h('span', { class: 'rev-letter' }, LETTERS[i]) : null,
+          h('span', { class: 'rev-text' }, o),
+          reveal && picksBy && picksBy[i] && picksBy[i].length ? h('span', { class: 'rev-who' }, picksBy[i].map(p => avatar(p))) : null,
+          reveal && i === reveal.answer ? h('span', { class: 'rev-mark' }, '✓') : reveal && i === chosen ? h('span', { class: 'rev-mark' }, '✗') : null);
+      })),
+      reveal ? h('div', { class: 'rev-explain ' + (chosen === reveal.answer ? 'ok' : 'ko') },
+        h('b', {}, chosen === reveal.answer ? 'Bonne réponse !' : chosen === null || chosen === undefined ? 'Pas de réponse.' : 'Raté.'),
+        h('p', {}, reveal.explain)) : null);
+  }
+  function drawSolo() {
+    const { quiz, i, picks } = solo;
+    if (i >= quiz.length) return drawSoloEnd();
+    const q = quiz[i], chosen = picks[i];
+    const reveal = chosen !== undefined ? { answer: q.answer, explain: q.explain } : null;
+    const ok = picks.filter((p, k) => p === quiz[k].answer).length;
+    const next = h('button', { class: 'btn accent block', onclick: () => { solo.i += 1; drawSolo(); window.scrollTo(0, 0); } }, i + 1 < quiz.length ? 'Question suivante' : 'Voir mon résultat');
+    $app.replaceChildren(h('div', { class: 'room' },
+      h('div', { class: 'room-head' }, h('div', { class: 'title' }, h('span', {}, `Révision solo · ${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''}`), h('h1', {}, `Question ${i + 1}/${quiz.length}`)),
+        h('div', { class: 'head-actions' }, h('button', { class: 'btn ghost small', onclick: () => { solo.i = quiz.length; drawSolo(); } }, '🏁 Terminer'))),
+      questionCard(q, { n: i + 1, total: quiz.length, chosen, reveal, onPick: k => { if (solo.picks[i] === undefined) { solo.picks[i] = k; drawSolo(); } } }),
+      reveal ? next : null));
+    if (reveal) next.focus({ preventScroll: true });
+  }
+  function pctMsg(p) { return p >= 90 ? 'Excellent, tu maîtrises.' : p >= 75 ? 'Très bien, encore quelques détails.' : p >= 50 ? 'Pas mal, mais il faut revoir certaines notions.' : 'Il faut retravailler ce chapitre.'; }
+  function drawSoloEnd() {
+    const { quiz, picks } = solo;
+    const asked = quiz.filter((_, k) => picks[k] !== undefined);
+    const okList = quiz.filter((q, k) => picks[k] === q.answer);
+    const wrong = quiz.map((q, k) => ({ q, k })).filter(({ q, k }) => picks[k] !== undefined && picks[k] !== q.answer);
+    const pct = asked.length ? Math.round((okList.length / asked.length) * 100) : 0;
+    $app.replaceChildren(h('div', { class: 'room' },
+      h('div', { class: 'card stack center-text rev-result' },
+        h('p', { class: 'pu-lead' }, 'Ton résultat'),
+        h('div', { class: 'rev-pct', style: `--p:${pct}` }, h('span', {}, `${pct} %`)),
+        h('p', {}, h('b', {}, `${okList.length} bonne${okList.length > 1 ? 's' : ''} réponse${okList.length > 1 ? 's' : ''} sur ${asked.length}`)),
+        h('p', { class: 'hint' }, pctMsg(pct))),
+      h('div', { class: 'bar-actions' },
+        wrong.length ? h('button', { class: 'btn accent', onclick: () => { viewSolo(wrong.map(w => w.q)); window.scrollTo(0, 0); } }, `Refaire mes erreurs (${wrong.length})`) : null,
+        h('button', { class: wrong.length ? 'btn' : 'btn accent', onclick: () => { viewSolo(); window.scrollTo(0, 0); } }, 'Nouvelle série'),
+        h('a', { class: 'btn ghost', href: '#/' }, 'Changer de chapitres')),
+      wrong.length ? h('div', { class: 'card stack' }, h('h3', {}, 'À revoir'),
+        h('ol', { class: 'rev-errors' }, wrong.map(({ q, k }) => h('li', {},
+          h('p', { class: 'rev-e-q' }, q.prompt, q.quote ? h('span', {}, ` « ${q.quote} »`) : null),
+          h('p', {}, h('span', { class: 'bad-t' }, '✗ ', q.options[picks[k]])),
+          h('p', {}, h('span', { class: 'good-t' }, '✓ ', q.options[q.answer])),
+          h('p', { class: 'hint' }, q.explain))))) : null));
+  }
+
+  // --- groupe ---
+  function rvSettingsCard(isHost) {
+    const R = S.rv || {};
+    const set = R.set || {};
+    const cat = R.catalog || [];
+    const subj = cat.find(x => x.key === set.subject);
+    if (!isHost) {
+      return h('div', { class: 'card stack' }, h('h3', {}, 'Au programme'),
+        h('p', {}, subj ? `${subj.emoji} ${subj.label} : ` : '', subj ? subj.parts.filter(p => (set.parts || []).includes(p.key)).map(p => p.label.replace(/^Psychologie /, '')).join(', ') : ''),
+        h('p', { class: 'hint' }, `${set.count} questions · ${(TYPES.find(t => t[0] === set.types) || [])[1] || ''} · ${set.timer ? `${set.timer} s par question` : 'sans chrono'}`),
+        h('p', { class: 'hint' }, 'L\'hôte choisit les réglages. Un point par bonne réponse.'));
+    }
+    const timer = h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps par question'),
+      h('div', { class: 'rev-chips' }, [[0, 'Sans chrono'], [20, '20 s'], [30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s']].map(([v, l]) =>
+        h('button', { type: 'button', class: 'rev-chip' + (set.timer === v ? ' on' : ''), onclick: () => act('settings', { rv: { timer: v } }) }, l))));
+    return h('div', { class: 'card stack' }, h('h3', {}, 'Réglages de la révision'),
+      revPicker(set, ns => act('settings', { rv: ns }), { catalog: cat, extra: timer }),
+      h('p', { class: 'hint' }, 'Tout le monde reçoit la même question. Après chaque question : la bonne réponse, l\'explication et les points. Un point par bonne réponse.'));
+  }
+  function renderRvQ(isHost) {
+    lobbyEl = null;
+    const R = S.rv, me = S.rvMe || {};
+    if (!R.q) return h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Préparation…');
+    const online = S.players.filter(p => p.connected);
+    const done = R.answeredIds.length;
+    const chosen = me.answer;
+    return h('div', { class: 'room' },
+      questionCard(R.q, { n: R.n, total: R.total, chosen, reveal: null, endsAt: R.endsAt, onPick: k => { if (S.rvMe && S.rvMe.answer === null) { S.rvMe.answer = k; renderRoom(); act('rv-answer', { choice: k }); } } }),
+      h('p', { class: 'vote-status' }, chosen !== null && chosen !== undefined ? `Réponse envoyée. ${done}/${online.length} ont répondu.` : `${done}/${online.length} ont répondu`),
+      isHost && done < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Révéler sans attendre')) : null);
+  }
+  function renderRvR(isHost) {
+    lobbyEl = null;
+    const R = S.rv, me = S.rvMe || {};
+    const picksBy = R.q.options.map((_, i) => Object.entries(R.reveal.picks || {}).filter(([, k]) => k === i).map(([pid]) => byId(pid) || { id: pid, name: '?' }));
+    const winners = Object.entries(R.reveal.picks || {}).filter(([, k]) => k === R.reveal.answer).map(([pid]) => pid);
+    return h('div', { class: 'room' },
+      questionCard(R.q, { n: R.n, total: R.total, chosen: me.answer, reveal: R.reveal, picksBy }),
+      h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Points'), h('span', {}, `${winners.length} bonne${winners.length > 1 ? 's' : ''} réponse${winners.length > 1 ? 's' : ''}`)),
+        scoreList(R.scores, winners, Object.fromEntries(winners.map(id => [id, 1])))),
+      isHost
+        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, R.n < R.total ? 'Question suivante' : 'Voir les résultats'))
+        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte passe à la suite')));
+  }
+  function rvFinal() {
+    const F = S.final || {}, out = [];
+    const rows = F.rows || [];
+    if (!rows.length) return [emptyFinal('Aucune question jouée.')];
+    const me = rows.find(r => r.id === S.you);
+    if (me) out.push(h('div', { class: 'card stack center-text rev-result' },
+      h('p', { class: 'pu-lead' }, 'Ton résultat'),
+      h('div', { class: 'rev-pct', style: `--p:${me.pct}` }, h('span', {}, `${me.pct} %`)),
+      h('p', {}, h('b', {}, `${me.ok} bonne${me.ok > 1 ? 's' : ''} réponse${me.ok > 1 ? 's' : ''} sur ${me.n}`)),
+      h('p', { class: 'hint' }, pctMsg(me.pct))));
+    out.push(h('div', { class: 'card stack' }, h('h3', {}, 'Classement'),
+      h('ol', { class: 'pu-rank' }, rows.map((r, i) => h('li', { class: r.id === S.you ? 'me' : '' },
+        h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || String(i + 1)), avatar(r),
+        h('span', { class: 'rname' }, h('b', {}, r.name), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.ok}/${r.n} bonnes réponses`)),
+        h('span', { class: 'pu-score', style: `background:hsl(${Math.round(r.pct * 1.2)},70%,85%)` }, `${r.pct} %`))))));
+    return out;
+  }
 
   // ================== ORIENTATION POLITIQUE ==================
   const PO_ANS = [[2, 'Tout à fait d\'accord'], [1, 'Plutôt d\'accord'], [0, 'Sans avis'], [-1, 'Plutôt pas d\'accord'], [-2, 'Pas du tout d\'accord']];
@@ -2176,7 +2426,7 @@
     return isHost
       ? h('div', { class: 'bar-actions' },
           h('button', { class: 'btn accent', onclick: () => act('start') }, 'Rejouer'),
-          h('button', { class: 'btn ghost', onclick: () => act('lobby') }, 'Retour au groupe · changer de jeu'))
+          h('button', { class: 'btn ghost', onclick: () => act('lobby') }, REV ? 'Retour au groupe · changer de chapitres' : 'Retour au groupe · changer de jeu'))
       : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte choisit la suite'));
   }
 
@@ -2247,6 +2497,8 @@
       parts.push(...puFinal());
     } else if (S.game === 'politique') {
       parts.push(...poFinal());
+    } else if (S.game === 'revision') {
+      parts.push(...rvFinal());
     } else if (S.game === 'meme') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));

@@ -75,3 +75,12 @@ lancer.js + LANCER LE JEU.bat   lanceur double-clic (jeu + lien public)
 public/         index.html, style.css, app.js (interface)
 ```
 
+
+## Fini les bêtises (site de révision)
+
+Le même code sert aussi le site de révision **Fini les bêtises**. Sur Render, un deuxième service tourne avec la variable d'environnement `SITE_MODE=revision` : il n'affiche que les révisions (aucun jeu). Le site de jeux affiche un lien vers lui (adresse réglable avec `REVISION_URL`).
+
+- **Solo** : tout se passe dans le navigateur. Correction et explication après chaque question, pourcentage de réussite à la fin, bouton « Refaire mes erreurs ».
+- **Groupe** : même question pour tout le monde, 1 point par bonne réponse, chrono réglable, classement et pourcentage de chacun.
+- **Les questions** sont dans `public/revision/` : un fichier par matière (ex. `psycho.js`). Chaque notion (`term` + `def` + famille `g`) donne des QCM « définition → notion », « notion → définition » et des vrai/faux ; les mauvaises réponses sont tirées au hasard dans la même famille à chaque partie. On peut aussi écrire des QCM (`qcm`, avec une liste `wrong` plus longue que 3 pour varier) et des vrai/faux (`vf`).
+- Pour ajouter une matière, copie `psycho.js`, change `key`, `label`, `emoji` et les parties : elle apparaît automatiquement.

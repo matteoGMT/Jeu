@@ -19,7 +19,16 @@ const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
 const { DEFIS } = require('./missions-defis');
 const PURETE = require('./purete-questions');
 const POLITIQUE = require('./politique-questions');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'purete', 'politique'];
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'purete', 'politique', 'revision'];
+// Deux sites, un seul code : SITE_MODE=revision → « Fini les bêtises » (révisions uniquement)
+const SITE_MODE = process.env.SITE_MODE === 'revision' ? 'revision' : 'fun';
+const SITE_GAMES = SITE_MODE === 'revision' ? ['revision'] : GAMES.filter(g => g !== 'revision');
+const REVISION_URL = (process.env.REVISION_URL || 'https://fini-les-betises.onrender.com').replace(/\/$/, '');
+const RevEngine = require('./public/revision/engine.js');
+const REV_DIR = path.join(__dirname, 'public', 'revision');
+const REV_FILES = fs.readdirSync(REV_DIR).filter(f => f.endsWith('.js') && f !== 'engine.js').sort();
+const REV_SUBJECTS = REV_FILES.map(f => require(path.join(REV_DIR, f)));
+const REV_CATALOG = RevEngine.catalog(REV_SUBJECTS);
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -79,7 +88,7 @@ function readBody(req, limit = 50000) {
 function createRoom(game) {
   const room = {
     code: makeCode(),
-    game: GAMES.includes(game) ? game : 'tu-preferes',
+    game: SITE_GAMES.includes(game) ? game : SITE_GAMES[0],
     hostId: null,
     phase: 'lobby',          // lobby | question | reveal | prompts | qvote | qresult | qcourt | jask… | final
     round: 0,
@@ -107,6 +116,8 @@ function createRoom(game) {
     mm: null,                // Le Mème
     pu: null,                // Test de pureté
     po: null,                // Test politique
+    rv: null,                // Révisions en groupe
+    rvSet: { subject: REV_CATALOG[0] ? REV_CATALOG[0].key : null, parts: REV_CATALOG[0] ? REV_CATALOG[0].parts.map(p => p.key) : [], count: 10, types: 'mix', timer: 45 },
     puAdult: false,          // catégorie sexe : seulement si tout le monde a 18 ans ou plus
     mmRounds: 6,
     mmFamous: true,
@@ -163,6 +174,7 @@ function checkProgress(room) {
   if (room.game === 'meme') return mmCheck(room);
   if (room.game === 'purete') return puCheck(room);
   if (room.game === 'politique') return poCheck(room);
+  if (room.game === 'revision') return rvCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -760,6 +772,69 @@ function raPrivate(room, pid) {
   };
 }
 
+// ---------- Révisions en groupe (Fini les bêtises) ----------
+function rvClearTimer(room) { const r = room.rv; if (r && r.timer) { clearTimeout(r.timer); r.timer = null; } }
+function rvStart(room) {
+  rvClearTimer(room);
+  const quiz = RevEngine.buildQuiz(REV_SUBJECTS, room.rvSet);
+  room.rv = { quiz, i: -1, answers: new Map(), scores: new Map(), stats: new Map(), endsAt: null, timer: null, picks: null };
+  room.round = 0;
+  rvNext(room);
+}
+function rvNext(room) {
+  const r = room.rv;
+  rvClearTimer(room);
+  r.i += 1;
+  if (r.i >= r.quiz.length) { room.phase = 'final'; r.endsAt = null; return; }
+  r.answers = new Map(); r.picks = null;
+  room.round = r.i + 1;
+  room.phase = 'rvq';
+  if (room.rvSet.timer) {
+    r.endsAt = Date.now() + room.rvSet.timer * 1000;
+    r.timer = setTimeout(() => { if (room.rv === r && room.phase === 'rvq') { rvReveal(room); broadcast(room); } }, room.rvSet.timer * 1000 + 300);
+  } else r.endsAt = null;
+}
+function rvCheck(room) {
+  if (room.phase !== 'rvq' || !room.rv) return;
+  const online = connectedPlayers(room);
+  if (online.length && online.every(p => room.rv.answers.has(p.id))) rvReveal(room);
+}
+function rvReveal(room) {
+  const r = room.rv, q = r.quiz[r.i];
+  rvClearTimer(room);
+  r.endsAt = null;
+  // tous les joueurs présents comptent : pas de réponse = faux
+  for (const p of connectedPlayers(room)) if (!r.stats.has(p.id)) r.stats.set(p.id, { ok: 0, n: 0 });
+  for (const [pid, st] of r.stats) {
+    if (!room.players.has(pid) || (!isConnected(room.players.get(pid)) && !r.answers.has(pid))) continue;
+    st.n += 1;
+    if (r.answers.get(pid) === q.answer) { st.ok += 1; r.scores.set(pid, (r.scores.get(pid) || 0) + 1); }
+  }
+  r.picks = Object.fromEntries(r.answers);
+  room.phase = 'rvr';
+}
+function rvPublicQ(q) { if (!q) return null; const { answer, explain, ...rest } = q; return rest; }
+function rvState(room) {
+  const r = room.rv;
+  const base = { catalog: REV_CATALOG, set: room.rvSet };
+  if (!r) return base;
+  const q = r.quiz[r.i];
+  return { ...base, total: r.quiz.length, n: r.i + 1, endsAt: r.endsAt,
+    q: room.phase === 'rvq' || room.phase === 'rvr' ? rvPublicQ(q) : null,
+    answeredIds: room.phase === 'rvq' ? [...r.answers.keys()] : [],
+    reveal: room.phase === 'rvr' ? { answer: q.answer, explain: q.explain, picks: r.picks } : null,
+    scores: Object.fromEntries(r.scores),
+    stats: Object.fromEntries(r.stats) };
+}
+function rvResults(room) {
+  const r = room.rv;
+  if (!r) return { rows: [] };
+  const rows = [...r.stats.entries()].map(([pid, st]) => ({ id: pid, name: room.players.get(pid)?.name || room.names.get(pid) || '???',
+    pts: r.scores.get(pid) || 0, ok: st.ok, n: st.n, pct: st.n ? Math.round((st.ok / st.n) * 100) : 0 }))
+    .sort((a, b) => b.pts - a.pts || b.pct - a.pct);
+  return { rows, total: r.quiz.length, asked: Math.min(r.quiz.length, r.i + (room.phase === 'rvq' ? 0 : 1)), set: room.rvSet };
+}
+
 // ---------- Test d'orientation politique ----------
 // Réponses : 2 = tout à fait d'accord … -2 = pas du tout d'accord ; score de -100 (gauche) à +100 (droite)
 function poLevel(sc) {
@@ -1270,6 +1345,11 @@ function botTodo(room, b) {
         t.push([`mj${x.pid}:${x.claimAt}`, soon(), post('ms-judge', { pid: x.pid, vote: crypto.randomInt(4) ? 'yes' : 'fire' })]);
     }
   }
+  if (room.game === 'revision' && room.rv && ph === 'rvq' && !room.rv.answers.has(b.id)) {
+    const q = room.rv.quiz[room.rv.i];
+    const choice = crypto.randomInt(100) < 65 ? q.answer : crypto.randomInt(q.options.length);
+    t.push([`rv${room.rv.i}`, 2000 + crypto.randomInt(5000), post('rv-answer', { choice })]);
+  }
   if (room.game === 'politique' && room.po && ph === 'polq' && !poDone(room, b.id)) {
     const lean = [-1, 0, 1][[...room.players.values()].filter(x => x.bot).indexOf(b) % 3];
     t.push(['po', 3000 + crypto.randomInt(5000), post('po-answer', { all: room.po.qs.map(q => Math.max(-2, Math.min(2, Math.round(lean * (q.side === 'D' ? 1.4 : -1.4) + (crypto.randomInt(5) - 2) * 0.8)))) })]);
@@ -1291,6 +1371,7 @@ function gameScores(room) {
     case 'qui-de-nous': return room.q ? Object.fromEntries(room.q.scores) : {};
     case 'mission': return room.ms ? msScores(room) : {};
     case 'meme': return room.mm ? Object.fromEntries(room.mm.scores) : {};
+    case 'revision': return room.rv ? Object.fromEntries(room.rv.scores) : {};
     case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
     case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
     case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
@@ -1335,6 +1416,7 @@ function finalState(room) {
     case 'meme': return room.mm ? { scores: Object.fromEntries(room.mm.scores), history: room.mm.history } : { scores: {}, history: [] };
     case 'purete': return room.pu ? puResults(room) : { cats: [], rows: [], stats: [], total: 0 };
     case 'politique': return room.po ? poResults(room) : { themes: [], rows: [], levels: [], total: 0 };
+    case 'revision': return rvResults(room);
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -1349,6 +1431,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'revision') voteMap = room.rv && room.phase === 'rvq' ? room.rv.answers : new Map();
   if (room.game === 'politique') voteMap = room.po && room.phase === 'polq' ? new Map([...room.po.answers.keys()].filter(id => poDone(room, id)).map(id => [id, true])) : new Map();
   if (room.game === 'purete') voteMap = room.pu && room.phase === 'pq' ? new Map([...room.pu.answers.keys()].filter(id => puDone(room, id)).map(id => [id, true])) : new Map();
   if (room.game === 'meme') voteMap = !room.mm ? new Map() : room.phase === 'mmup' ? new Map([...room.mm.ready].map(id => [id, true])) : room.phase === 'mmcap' ? room.mm.caps : room.phase === 'mmvote' ? room.mm.votes : new Map();
@@ -1388,6 +1471,8 @@ function publicState(room) {
     ra: room.game === 'reponses' ? raState(room) : null,
     ms: room.game === 'mission' ? msState(room) : null,
     mm: room.game === 'meme' ? mmState(room) : null,
+    rv: room.game === 'revision' ? rvState(room) : null,
+    site: SITE_MODE,
     po: room.game === 'politique' ? { total: room.po ? room.po.qs.length : POLITIQUE.themes.reduce((a, t) => a + t.items.length, 0),
       qs: room.po && room.phase === 'polq' ? room.po.qs.map(q => ({ theme: q.theme, t: q.t })) : null,
       themes: POLITIQUE.themes.map(t => ({ key: t.key, label: t.label, emoji: t.emoji, n: t.items.length })),
@@ -1425,7 +1510,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null } : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -1454,7 +1539,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -1474,7 +1559,7 @@ function auth(room, token) {
 
 async function handleApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', 'rooms', CODE?, action?]
-  if (parts[1] === 'config') return json(res, 200, { publicUrl });
+  if (parts[1] === 'config') return json(res, 200, { publicUrl, site: SITE_MODE });
   if (parts[1] !== 'rooms') return json(res, 404, { error: 'Introuvable' });
 
   // Créer un groupe
@@ -1560,7 +1645,7 @@ async function handleApi(req, res, url) {
   switch (action) {
     case 'settings': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      if (GAMES.includes(body.game) && room.phase === 'lobby') room.game = body.game;
+      if (SITE_GAMES.includes(body.game) && room.phase === 'lobby') room.game = body.game;
       if (body.tpPacks && typeof body.tpPacks === 'object') for (const k of Object.keys(TP_PACKS)) if (typeof body.tpPacks[k] === 'boolean') room.tpPacks[k] = body.tpPacks[k];
       if (typeof body.qBase === 'boolean') room.qBase = body.qBase;
       if (body.imCats && typeof body.imCats === 'object') for (const k of Object.keys(IMPOSTEUR_CATEGORIES)) if (typeof body.imCats[k] === 'boolean') room.imCats[k] = body.imCats[k];
@@ -1568,6 +1653,17 @@ async function handleApi(req, res, url) {
       if (typeof body.raBase === 'boolean') room.raBase = body.raBase;
       if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
       if (typeof body.puAdult === 'boolean') room.puAdult = body.puAdult;
+      if (body.rv && typeof body.rv === 'object') {
+        const R = body.rv, cur = room.rvSet;
+        const subj = REV_CATALOG.find(x => x.key === (R.subject || cur.subject));
+        if (subj) {
+          if (subj.key !== cur.subject) { cur.subject = subj.key; cur.parts = subj.parts.map(p => p.key); }
+          if (Array.isArray(R.parts)) { const ok = R.parts.filter(k => subj.parts.some(p => p.key === k)); if (ok.length) cur.parts = ok; }
+        }
+        if (Number.isInteger(R.count) && R.count >= 1 && R.count <= 100) cur.count = R.count;
+        if (['mix', 'qcm', 'vf'].includes(R.types)) cur.types = R.types;
+        if ([0, 20, 30, 45, 60, 90].includes(R.timer)) cur.timer = R.timer;
+      }
       if (Number.isInteger(body.mmRounds) && body.mmRounds >= 3 && body.mmRounds <= 20) room.mmRounds = body.mmRounds;
       if (Array.isArray(body.imCustom)) room.imCustom = body.imCustom.slice(0, 100)
         .map(x => ({ a: String(x?.a || '').trim().slice(0, 40), b: String(x?.b || '').trim().slice(0, 40) })).filter(x => x.a && x.b);
@@ -1590,6 +1686,13 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'revision') {
+        if (fresh || !room.rv) {
+          try { rvStart(room); } catch (e) { return json(res, 400, { error: e.message }); }
+        } else if (room.phase === 'rvr') rvNext(room);
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -1673,7 +1776,7 @@ async function handleApi(req, res, url) {
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       bankScores(room);
-      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -1836,6 +1939,18 @@ async function handleApi(req, res, url) {
       if (a.pid === p.id) return json(res, 400, { error: 'Tu ne peux pas voter pour ta propre réponse 😉' });
       room.ra.votes.set(p.id, a.id);
       raCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    // --- Révisions ---
+    case 'rv-answer': {
+      if (room.game !== 'revision' || room.phase !== 'rvq') return json(res, 409, { error: 'Trop tard, la réponse est révélée.' });
+      const q = room.rv.quiz[room.rv.i];
+      const k = Number(body.choice);
+      if (!Number.isInteger(k) || k < 0 || k >= q.options.length) return json(res, 400, { error: 'Réponse invalide' });
+      if (room.rv.answers.has(p.id)) return json(res, 409, { error: 'Tu as déjà répondu.' });
+      room.rv.answers.set(p.id, k);
+      rvCheck(room);
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -2025,6 +2140,12 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'revision' && room.rv) {
+        if (room.phase === 'rvq') rvReveal(room);
+        else { rvClearTimer(room); room.phase = 'final'; }
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if ((room.game === 'purete' && room.pu) || (room.game === 'politique' && room.po)) {
         room.phase = 'final';
         broadcast(room);
@@ -2069,10 +2190,10 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room);
+      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room);
       bankScores(room);
-      if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null;
+      if (SITE_GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -2095,9 +2216,34 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
 };
+let INDEX_CACHE = null;
+function indexHtml() {
+  if (INDEX_CACHE) return INDEX_CACHE;
+  let html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  const cfg = `<script>window.SITE = ${JSON.stringify({ mode: SITE_MODE, revisionUrl: REVISION_URL })};</script>`;
+  if (SITE_MODE === 'revision') {
+    html = html
+      .replace(/<title>[^<]*<\/title>/, '<title>Fini les bêtises — réviser seul ou en groupe</title>')
+      .replace('href="/favicon.svg"', 'href="/favicon-rev.svg"')
+      .replace('<span class="brand-mark">🥱</span>', '<span class="brand-mark">📚</span>')
+      .replace(/<span class="brand-name">[^<]*<\/span>/, '<span class="brand-name">Fini les bêtises</span>')
+      .replace('<body>', '<body data-site="revision">')
+      .replace('<script src="/app.js"></script>', `${cfg}<script src="/revision/engine.js"></script><script src="/revision/all.js"></script><script src="/app.js"></script>`);
+  } else {
+    html = html.replace('<script src="/app.js"></script>', `${cfg}<script src="/app.js"></script>`);
+  }
+  return (INDEX_CACHE = html);
+}
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
-  if (rel === '/' || !path.extname(rel)) rel = '/index.html'; // SPA
+  if (rel === '/' || !path.extname(rel)) {
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+    return res.end(indexHtml());
+  }
+  if (rel === '/revision/all.js') {
+    res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache' });
+    return res.end(REV_FILES.map(f => fs.readFileSync(path.join(REV_DIR, f), 'utf8')).join('\n;\n'));
+  }
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
