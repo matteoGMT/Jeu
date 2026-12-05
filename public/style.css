@@ -934,3 +934,46 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .small-select { width: auto; min-height: 40px; padding: 4px 10px; }
 .mm-medal { font-size: 22px; width: 28px; text-align: center; }
 .debug-band { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--gold); color: var(--ink); border: 1.5px dashed var(--ink); font-size: 14px; }
+
+/* ---- Test de pureté ---- */
+.pu-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+.pu-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.pu-card { gap: 14px; }
+.pu-lead { margin: 10px 0 -6px; font-family: var(--display); font-size: 18px; color: var(--muted); }
+.pu-q { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(26px, 6.4vw, 40px); line-height: 1.15; min-height: 3.4em; overflow-wrap: anywhere; }
+.pu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.btn.pu-yes, .btn.pu-no { min-height: 72px; font-size: 22px; font-family: var(--display); font-weight: 800; }
+.btn.pu-yes { background: var(--a); color: #fff; box-shadow: 0 5px 0 #9e2216; }
+.btn.pu-no { background: var(--b); color: #fff; box-shadow: 0 5px 0 #18308f; }
+.btn.pu-yes.on, .btn.pu-no.on { outline: 3px solid var(--gold); outline-offset: 2px; }
+.big-emoji { font-size: 56px; line-height: 1; }
+.pu-progress { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pu-progress li { display: grid; grid-template-columns: auto minmax(0, 1fr) 90px auto; gap: 10px; align-items: center; }
+.pu-progress .progress { margin: 0; }
+.pu-progress small { color: var(--muted); min-width: 40px; text-align: right; }
+.pu-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pu-rank li { display: grid; grid-template-columns: 30px auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.pu-rank li.me { outline: 2px solid var(--b); }
+.pu-rank .rname small { display: block; color: var(--muted); font-size: 13px; }
+.pu-emo { font-size: 24px; text-align: center; }
+.pu-score { font-family: var(--display); font-weight: 800; font-size: 22px; min-width: 56px; text-align: center; padding: 4px 8px; border-radius: 8px; color: var(--ink); border: 1.5px solid rgba(26,33,64,.25); }
+.pu-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+.pu-table { border-collapse: separate; border-spacing: 3px; width: 100%; min-width: 420px; }
+.pu-table th, .pu-table td { padding: 8px 6px; text-align: center; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.pu-table thead th { font-weight: 400; }
+.pu-table thead th span { display: block; font-size: 20px; }
+.pu-table thead th small { display: block; font-size: 11px; color: var(--muted); }
+.pu-table tbody th { text-align: left; font-weight: 700; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; background: var(--surface); }
+.pu-table td { font-weight: 700; color: var(--ink); }
+.pu-table td.tot { font-family: var(--display); font-size: 17px; border: 1.5px solid rgba(26,33,64,.3); }
+.pu-table tr.me th { color: var(--b); }
+.pu-ext { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pu-ext li { display: grid; grid-template-columns: 120px 1fr 1fr; gap: 8px; align-items: center; font-size: 15px; }
+@media (max-width: 480px) { .pu-ext li { grid-template-columns: 1fr 1fr; } .pu-ext li .pu-chip { grid-column: 1 / -1; justify-self: start; } }
+.pu-stats { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.pu-table { min-width: 0; border-spacing: 2px; table-layout: fixed; }
+.pu-table tbody th { max-width: none; width: 26%; font-size: 14px; padding-left: 2px; }
+.pu-table thead th:first-child { width: 26%; }
+.pu-table th, .pu-table td { padding: 7px 1px; font-size: 14px; }
+.pu-table thead th small { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pu-table td.tot { font-size: 15px; }

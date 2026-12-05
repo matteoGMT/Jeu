@@ -17,7 +17,8 @@ const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
 const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
 const { DEFIS } = require('./missions-defis');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme'];
+const PURETE = require('./purete-questions');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'purete'];
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -103,6 +104,8 @@ function createRoom(game) {
     ra: null,                // Réponses Anonymes
     ms: null,                // Mission Secrète
     mm: null,                // Le Mème
+    pu: null,                // Test de pureté
+    puAdult: false,          // catégorie sexe : seulement si tout le monde a 18 ans ou plus
     mmRounds: 6,
     mmFamous: true,
     raBase: true,
@@ -156,6 +159,7 @@ function checkProgress(room) {
   if (room.game === 'imposteur') return imPresence(room);
   if (room.game === 'reponses') return raCheck(room);
   if (room.game === 'meme') return mmCheck(room);
+  if (room.game === 'purete') return puCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -753,6 +757,59 @@ function raPrivate(room, pid) {
   };
 }
 
+// ---------- Test de pureté ----------
+// « trompé ton ou ta partenaire » → « trompé son ou sa partenaire » / « trompé leur partenaire »
+function puThird(t, plural) {
+  const r = [
+    [/que tu as regretté/g, "qu'on a regretté"], [/que tu savais/g, "qu'on savait"], [/ce que tu voulais/g, "ce qu'on voulait"],
+    [/qu'on t'avait/g, plural ? "qu'on leur avait" : "qu'on lui avait"],
+    [/\bton ou ta\b/g, plural ? 'leur' : 'son ou sa'],
+    [/\btoi-même\b/g, plural ? 'eux-mêmes' : 'soi-même'], [/\bchez toi\b/g, plural ? 'chez eux' : 'chez soi'],
+    [/\bton\b/g, plural ? 'leur' : 'son'], [/\bta\b/g, plural ? 'leur' : 'sa'], [/\btes\b/g, plural ? 'leurs' : 'ses'],
+    [/\bte (?=\w)/g, 'se '],
+  ];
+  return r.reduce((x, [re, by]) => x.replace(re, by), t);
+}
+function puStart(room) {
+  const cats = PURETE.filter(c => !c.adult || room.puAdult);
+  const qs = shuffle(cats.flatMap(c => c.questions.map(q => ({ cat: c.key, t: q.t, w: q.w }))));
+  room.pu = { cats: cats.map(c => c.key), qs, answers: new Map() };
+  room.round = 1;
+  room.phase = 'pq';
+}
+const puCount = (room, pid) => { const a = room.pu.answers.get(pid); return a ? a.filter(x => x !== null).length : 0; };
+const puDone = (room, pid) => puCount(room, pid) === room.pu.qs.length;
+function puCheck(room) {
+  if (room.phase !== 'pq' || !room.pu) return;
+  const online = connectedPlayers(room);
+  if (online.length && online.every(p => puDone(room, p.id))) room.phase = 'final';
+}
+function puResults(room) {
+  const P = room.pu;
+  const cats = P.cats.map(k => { const c = PURETE.find(x => x.key === k); return { key: k, label: c.label, emoji: c.emoji }; });
+  const rows = [];
+  for (const [pid, ans] of P.answers) {
+    if (!ans.some(x => x !== null)) continue;
+    const per = {};
+    for (const k of P.cats) {
+      let tot = 0, yes = 0;
+      P.qs.forEach((q, i) => { if (q.cat === k && ans[i] !== null) { tot += q.w; if (ans[i]) yes += q.w; } });
+      per[k] = tot ? Math.round(100 * (1 - yes / tot)) : null;
+    }
+    const vals = Object.values(per).filter(v => v !== null);
+    rows.push({ id: pid, name: room.players.get(pid)?.name || room.names.get(pid) || '???', per,
+      score: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length), complete: puCount(room, pid) === P.qs.length });
+  }
+  rows.sort((a, b) => b.score - a.score);
+  // stats anonymes : « X sur N ont déjà… »
+  const stats = shuffle(P.qs.map((q, i) => {
+    const r = [...P.answers.values()].filter(a => a[i] !== null && a[i] !== undefined);
+    const yes = r.filter(a => a[i]).length;
+    return { t: puThird(q.t, yes > 1), cat: q.cat, yes, n: r.length };
+  }).filter(x => x.n >= 3 && x.yes > 0)).slice(0, 8).sort((a, b) => b.yes / b.n - a.yes / a.n);
+  return { cats, rows, stats, total: P.qs.length };
+}
+
 // ---------- Le Mème ----------
 const MM_CAPTION_S = 90;
 const MM_VOTE_S = 45;
@@ -1159,6 +1216,8 @@ function botTodo(room, b) {
         t.push([`mj${x.pid}:${x.claimAt}`, soon(), post('ms-judge', { pid: x.pid, vote: crypto.randomInt(4) ? 'yes' : 'fire' })]);
     }
   }
+  if (room.game === 'purete' && room.pu && ph === 'pq' && !puDone(room, b.id))
+    t.push(['pu', 3000 + crypto.randomInt(5000), post('pu-answer', { all: room.pu.qs.map(() => crypto.randomInt(100) < 35) })]);
   const mm = room.mm;
   if (room.game === 'meme' && mm) {
     if (ph === 'mmup' && !mm.ready.has(b.id)) t.push(['mu', soon(), post('mm-ready', { ready: true })]);
@@ -1216,6 +1275,7 @@ function finalState(room) {
     case 'qui-de-nous': return room.q ? { scores: Object.fromEntries(room.q.scores), history: room.q.history || [] } : { scores: {}, history: [] };
     case 'mission': return room.ms ? msState(room) : null;
     case 'meme': return room.mm ? { scores: Object.fromEntries(room.mm.scores), history: room.mm.history } : { scores: {}, history: [] };
+    case 'purete': return room.pu ? puResults(room) : { cats: [], rows: [], stats: [], total: 0 };
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -1230,6 +1290,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'purete') voteMap = room.pu && room.phase === 'pq' ? new Map([...room.pu.answers.keys()].filter(id => puDone(room, id)).map(id => [id, true])) : new Map();
   if (room.game === 'meme') voteMap = !room.mm ? new Map() : room.phase === 'mmup' ? new Map([...room.mm.ready].map(id => [id, true])) : room.phase === 'mmcap' ? room.mm.caps : room.phase === 'mmvote' ? room.mm.votes : new Map();
   if (room.game === 'mission' && room.ms) voteMap = room.phase === 'mwrite' ? room.ms.defis : new Map();
   if (room.game === 'reponses' && room.ra) voteMap = room.phase === 'aw' ? new Map([...room.ra.ready].map(id => [id, true])) : room.phase === 'aa' ? room.ra.answers : room.phase === 'av' ? room.ra.votes : new Map();
@@ -1267,6 +1328,10 @@ function publicState(room) {
     ra: room.game === 'reponses' ? raState(room) : null,
     ms: room.game === 'mission' ? msState(room) : null,
     mm: room.game === 'meme' ? mmState(room) : null,
+    pu: room.game === 'purete' ? { adult: room.puAdult, total: room.pu ? room.pu.qs.length : 0,
+      qs: room.pu && room.phase === 'pq' ? room.pu.qs.map(q => ({ cat: q.cat, t: q.t })) : null,
+      cats: (room.pu ? room.pu.cats : PURETE.filter(c => !c.adult || room.puAdult).map(c => c.key)).map(k => { const c = PURETE.find(x => x.key === k); return { key: k, label: c.label, emoji: c.emoji, n: c.questions.length }; }),
+      progress: room.pu ? Object.fromEntries([...room.pu.answers.keys()].map(id => [id, puCount(room, id)])) : {} } : null,
     final: room.phase === 'final' ? finalState(room) : null,
     board: boardState(room),
     debug: !!room.debug,
@@ -1295,7 +1360,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -1437,6 +1502,7 @@ async function handleApi(req, res, url) {
       if (typeof body.imBlind === 'boolean') room.imBlind = body.imBlind;
       if (typeof body.raBase === 'boolean') room.raBase = body.raBase;
       if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
+      if (typeof body.puAdult === 'boolean') room.puAdult = body.puAdult;
       if (Number.isInteger(body.mmRounds) && body.mmRounds >= 3 && body.mmRounds <= 20) room.mmRounds = body.mmRounds;
       if (Array.isArray(body.imCustom)) room.imCustom = body.imCustom.slice(0, 100)
         .map(x => ({ a: String(x?.a || '').trim().slice(0, 40), b: String(x?.b || '').trim().slice(0, 40) })).filter(x => x.a && x.b);
@@ -1459,6 +1525,11 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'purete') {
+        if (fresh || !room.pu) puStart(room);
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -1698,6 +1769,24 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Test de pureté ---
+    case 'pu-answer': {
+      if (room.game !== 'purete' || room.phase !== 'pq') return json(res, 409, { error: 'Le test est terminé.' });
+      const n = room.pu.qs.length;
+      const ans = room.pu.answers.get(p.id) || new Array(n).fill(null);
+      if (Array.isArray(body.all)) {
+        if (body.all.length !== n || !body.all.every(x => typeof x === 'boolean')) return json(res, 400, { error: 'Réponses invalides' });
+        body.all.forEach((x, i) => (ans[i] = x));
+      } else {
+        const i = Number(body.i);
+        if (!Number.isInteger(i) || i < 0 || i >= n || typeof body.yes !== 'boolean') return json(res, 400, { error: 'Réponse invalide' });
+        ans[i] = body.yes;
+      }
+      room.pu.answers.set(p.id, ans);
+      puCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     // --- Le Mème ---
     case 'mm-upload': {
       if (room.game !== 'meme' || room.phase !== 'mmup') return json(res, 409, { error: "Ce n'est plus le moment d'ajouter des photos." });
@@ -1847,6 +1936,11 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'purete' && room.pu) {
+        room.phase = 'final';
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'meme' && room.mm) {
         if (room.phase === 'mmup') mmBegin(room);
         else if (room.phase === 'mmcap') mmToVote(room);
@@ -1889,7 +1983,7 @@ async function handleApi(req, res, url) {
       clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room);
       bankScores(room);
       if (GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }
