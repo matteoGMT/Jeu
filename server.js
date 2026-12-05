@@ -761,10 +761,11 @@ function raPrivate(room, pid) {
 // « trompé ton ou ta partenaire » → « trompé son ou sa partenaire » / « trompé leur partenaire »
 function puThird(t, plural) {
   const r = [
-    [/que tu as regretté/g, "qu'on a regretté"], [/que tu savais/g, "qu'on savait"], [/ce que tu voulais/g, "ce qu'on voulait"],
+    [/que tu as regretté/g, "qu'on a regretté"], [/comment tu étais arrivé·e/g, 'comment on était arrivé'], [/dont tu ne connaissais/g, "dont on ne connaissait"],
+    [/plus âgé que toi/g, plural ? "plus âgé qu'eux" : 'plus âgé que soi'], [/\bt'(?=[aeéiouyh])/g, "s'"], [/que tu savais/g, "qu'on savait"], [/ce que tu voulais/g, "ce qu'on voulait"],
     [/qu'on t'avait/g, plural ? "qu'on leur avait" : "qu'on lui avait"],
     [/\bton ou ta\b/g, plural ? 'leur' : 'son ou sa'],
-    [/\btoi-même\b/g, plural ? 'eux-mêmes' : 'soi-même'], [/\bchez toi\b/g, plural ? 'chez eux' : 'chez soi'],
+    [/\btoi-même\b/g, plural ? 'eux-mêmes' : 'soi-même'], [/\bchez toi\b/g, plural ? 'chez eux' : 'chez soi'], [/\btoi\b/g, plural ? 'eux' : 'soi'],
     [/\bton\b/g, plural ? 'leur' : 'son'], [/\bta\b/g, plural ? 'leur' : 'sa'], [/\btes\b/g, plural ? 'leurs' : 'ses'],
     [/\bte (?=\w)/g, 'se '],
   ];
@@ -772,7 +773,7 @@ function puThird(t, plural) {
 }
 function puStart(room) {
   const cats = PURETE.filter(c => !c.adult || room.puAdult);
-  const qs = shuffle(cats.flatMap(c => c.questions.map(q => ({ cat: c.key, t: q.t, w: q.w }))));
+  const qs = cats.flatMap(c => c.questions.map(q => ({ cat: c.key, t: q.t, w: q.w }))); // groupées par catégorie, dans l'ordre
   room.pu = { cats: cats.map(c => c.key), qs, answers: new Map() };
   room.round = 1;
   room.phase = 'pq';
