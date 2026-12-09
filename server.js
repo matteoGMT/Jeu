@@ -19,7 +19,8 @@ const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
 const { DEFIS } = require('./missions-defis');
 const PURETE = require('./purete-questions');
 const POLITIQUE = require('./politique-questions');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'purete', 'politique', 'revision'];
+const CN_WORDS = require('./mots-codes');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'purete', 'politique', 'revision'];
 // Deux sites, un seul code : SITE_MODE=revision → « Fini les bêtises » (révisions uniquement)
 const SITE_MODE = process.env.SITE_MODE === 'revision' ? 'revision' : 'fun';
 const SITE_GAMES = SITE_MODE === 'revision' ? ['revision'] : GAMES.filter(g => g !== 'revision');
@@ -117,6 +118,10 @@ function createRoom(game) {
     pu: null,                // Test de pureté
     po: null,                // Test politique
     chat: [],                // chat général du groupe (garde les 100 derniers messages)
+    cn: null,                // Agents Secrets
+    cnSet: { mode: 'auto', mute: true },
+    cnTeams: {},             // id -> 'r' | 'b' (gardé d'une partie à l'autre)
+    cnCaps: { r: null, b: null },
     rv: null,                // Révisions en groupe
     rvSet: { subject: REV_CATALOG[0] ? REV_CATALOG[0].key : null, parts: REV_CATALOG[0] ? REV_CATALOG[0].parts.map(p => p.key) : [], count: 10, types: 'mix', timer: 45 },
     puAdult: false,          // catégorie sexe : seulement si tout le monde a 18 ans ou plus
@@ -176,6 +181,7 @@ function checkProgress(room) {
   if (room.game === 'purete') return puCheck(room);
   if (room.game === 'politique') return poCheck(room);
   if (room.game === 'revision') return rvCheck(room);
+  if (room.game === 'codes') return cnCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -773,6 +779,204 @@ function raPrivate(room, pid) {
   };
 }
 
+// ---------- Agents Secrets ----------
+// Modes : 'equipes' (rouge contre bleu), 'fantome' (une équipe contre le site), 'duo' (2 joueurs, deux cartes croisées)
+const CN_TEAM = { r: 'rouge', b: 'bleue' };
+const CN_DUO_TOKENS = 9;
+function cnMode(room, n) {
+  const m = room.cnSet.mode;
+  if (m !== 'auto') return m;
+  return n <= 2 ? 'duo' : n === 3 ? 'fantome' : 'equipes';
+}
+function cnNeed(n) { return Math.floor(n / 2) + 1; } // majorité stricte
+function cnStart(room) {
+  const online = connectedPlayers(room);
+  const mode = cnMode(room, online.length);
+  if (mode === 'duo' && online.length !== 2) return 'Le mode duo se joue à exactement 2.';
+  if (mode === 'fantome' && online.length < 2) return 'Il faut au moins 2 joueurs.';
+  if (mode === 'equipes' && online.length < 4) return 'Il faut au moins 4 joueurs pour jouer en équipes (sinon : mode fantôme ou duo).';
+  const words = shuffle(CN_WORDS).slice(0, 25);
+  const cn = { mode, words, log: [], winner: null, reason: null, votes: new Map(), clue: null, scores: new Map(), turns: 0 };
+  if (mode === 'duo') {
+    const [a, b] = shuffle(online.map(p => p.id));
+    const idx = shuffle([...Array(25).keys()]);
+    const shared = idx.slice(0, 3), onlyA = idx.slice(3, 9), onlyB = idx.slice(9, 15), xx = idx[15], xA = idx[16], xB = idx[17];
+    const kA = Array(25).fill('n'), kB = Array(25).fill('n');
+    for (const i of [...shared, ...onlyA]) kA[i] = 'g';
+    for (const i of [...shared, ...onlyB]) kB[i] = 'g';
+    kA[xx] = 'x'; kB[xx] = 'x';
+    kA[onlyB[0]] = 'x';      // un assassin de A est un mot à trouver pour B
+    kB[onlyA[0]] = 'x';      // et inversement
+    kA[xA] = 'x';            // un assassin de A, neutre pour B
+    kB[xB] = 'x';            // un assassin de B, neutre pour A
+    Object.assign(cn, { sides: { A: a, B: b }, keys: { A: kA, B: kB }, found: Array(25).fill(false), neutral: { A: [], B: [] },
+      tokens: CN_DUO_TOKENS, giver: 'A', step: 'clue', total: new Set([...shared, ...onlyA, ...onlyB]).size });
+  } else {
+    const teams = {};
+    if (mode === 'fantome') for (const p of online) teams[p.id] = 'r';
+    else {
+      for (const p of online) if (room.cnTeams[p.id]) teams[p.id] = room.cnTeams[p.id];
+      for (const p of shuffle(online.filter(p => !teams[p.id]))) {
+        const nr = Object.values(teams).filter(t => t === 'r').length, nb = Object.values(teams).filter(t => t === 'b').length;
+        teams[p.id] = nr <= nb ? 'r' : 'b';
+      }
+      // au moins 2 par équipe
+      for (const [from, to] of [['r', 'b'], ['b', 'r']]) {
+        while (Object.values(teams).filter(t => t === to).length < 2 && Object.values(teams).filter(t => t === from).length > 2) {
+          const mv = Object.keys(teams).find(id => teams[id] === from && id !== room.cnCaps[from]);
+          teams[mv] = to;
+        }
+      }
+      if (['r', 'b'].some(t => Object.values(teams).filter(x => x === t).length < 2)) return 'Il faut au moins 2 joueurs par équipe.';
+    }
+    room.cnTeams = { ...room.cnTeams, ...teams };
+    const caps = {};
+    for (const t of mode === 'fantome' ? ['r'] : ['r', 'b']) {
+      const members = Object.keys(teams).filter(id => teams[id] === t);
+      caps[t] = members.includes(room.cnCaps[t]) ? room.cnCaps[t] : members[crypto.randomInt(members.length)];
+    }
+    room.cnCaps = { ...room.cnCaps, ...caps };
+    const first = mode === 'fantome' ? 'r' : (crypto.randomInt(2) ? 'r' : 'b');
+    const second = first === 'r' ? 'b' : 'r';
+    const key = shuffle([...Array(9).fill(first), ...Array(8).fill(second), ...Array(7).fill('n'), 'x']);
+    Object.assign(cn, { teams, caps, key, revealed: Array(25).fill(null), turn: first, step: 'clue' });
+  }
+  room.cn = cn;
+  room.round = 1;
+  room.phase = 'cnplay';
+  return null;
+}
+const cnLeft = (cn, t) => cn.key.filter((c, i) => c === t && !cn.revealed[i]).length;
+// qui devine en ce moment (joueurs en ligne)
+function cnGuessers(room) {
+  const cn = room.cn;
+  if (cn.mode === 'duo') return [cn.giver === 'A' ? cn.sides.B : cn.sides.A].filter(id => room.players.has(id));
+  return Object.keys(cn.teams).filter(id => cn.teams[id] === cn.turn && id !== cn.caps[cn.turn] && room.players.has(id) && isConnected(room.players.get(id)));
+}
+function cnGiver(room) { const cn = room.cn; return cn.mode === 'duo' ? cn.sides[cn.giver] : cn.caps[cn.turn]; }
+function cnCanPick(cn, i) {
+  if (cn.mode === 'duo') return !cn.found[i] && !cn.neutral[cn.giver].includes(i);
+  return !cn.revealed[i];
+}
+function cnEnd(room, winner, reason) {
+  const cn = room.cn;
+  cn.winner = winner; cn.reason = reason; cn.clue = null; cn.votes = new Map();
+  const winners = cn.mode === 'duo' ? (winner === 'coop' ? Object.values(cn.sides) : [])
+    : cn.mode === 'fantome' ? (winner === 'r' ? Object.keys(cn.teams) : [])
+    : Object.keys(cn.teams).filter(id => cn.teams[id] === winner);
+  for (const id of winners) cn.scores.set(id, (cn.scores.get(id) || 0) + 1);
+  room.phase = 'final';
+}
+function cnEndTurn(room) {
+  const cn = room.cn;
+  cn.clue = null; cn.votes = new Map(); cn.step = 'clue'; cn.turns += 1;
+  if (cn.mode === 'duo') {
+    cn.tokens -= 1;
+    if (cn.tokens <= 0) return cnEnd(room, 'lose', 'Plus de tours : la mission a échoué.');
+    cn.giver = cn.giver === 'A' ? 'B' : 'A';
+    // si l'un n'a plus de mots à faire deviner, l'autre donne tous les indices
+    const remains = s => cn.keys[s].some((c, i) => c === 'g' && !cn.found[i]);
+    if (!remains(cn.giver)) cn.giver = cn.giver === 'A' ? 'B' : 'A';
+    return;
+  }
+  if (cn.mode === 'fantome') {
+    // l'adversaire fantôme démasque un de ses agents à chaque tour
+    const ghost = cn.key.map((c, i) => c === 'b' && !cn.revealed[i] ? i : -1).filter(i => i >= 0);
+    if (ghost.length) {
+      const g = ghost[crypto.randomInt(ghost.length)];
+      cn.revealed[g] = 'b';
+      cn.log.push({ ghost: true, word: cn.words[g] });
+      if (cnLeft(cn, 'b') === 0) return cnEnd(room, 'b', 'Le fantôme a retrouvé tous ses agents avant vous.');
+    }
+    return;
+  }
+  cn.turn = cn.turn === 'r' ? 'b' : 'r';
+}
+function cnReveal(room, i) {
+  const cn = room.cn;
+  const entry = cn.log[cn.log.length - 1];
+  if (cn.mode === 'duo') {
+    const col = cn.keys[cn.giver][i];
+    entry.picks.push({ word: cn.words[i], col });
+    if (col === 'x') return cnEnd(room, 'lose', `« ${cn.words[i]} » était un assassin.`);
+    if (col === 'g') {
+      cn.found[i] = true;
+      if (cn.found.filter(Boolean).length >= cn.total) return cnEnd(room, 'coop', 'Tous les agents ont été retrouvés !');
+      cn.votes = new Map();
+      return;
+    }
+    cn.neutral[cn.giver].push(i);
+    return cnEndTurn(room);
+  }
+  const col = cn.key[i];
+  cn.revealed[i] = col;
+  entry.picks.push({ word: cn.words[i], col });
+  cn.votes = new Map();
+  if (col === 'x') return cnEnd(room, cn.mode === 'fantome' ? 'b' : (cn.turn === 'r' ? 'b' : 'r'),
+    cn.mode === 'fantome' ? `Vous avez touché l'assassin (« ${cn.words[i]} »).` : `L'équipe ${CN_TEAM[cn.turn]} a touché l'assassin (« ${cn.words[i]} »).`);
+  if (col === 'r' && cnLeft(cn, 'r') === 0) return cnEnd(room, 'r', cn.mode === 'fantome' ? 'Tous vos agents sont retrouvés !' : "L'équipe rouge a retrouvé tous ses agents.");
+  if (col === 'b' && cnLeft(cn, 'b') === 0) return cnEnd(room, 'b', cn.mode === 'fantome' ? 'Le fantôme a retrouvé tous ses agents avant vous.' : "L'équipe bleue a retrouvé tous ses agents.");
+  if (col !== cn.turn) return cnEndTurn(room);
+  cn.clue.left -= 1;
+  if (cn.clue.left <= 0) return cnEndTurn(room);
+}
+function cnCheck(room) {
+  const cn = room.cn;
+  if (!cn || room.phase !== 'cnplay' || cn.step !== 'guess') return;
+  const g = cnGuessers(room);
+  if (!g.length) return;
+  const need = cnNeed(g.length);
+  const tally = {};
+  for (const id of g) { const v = cn.votes.get(id); if (v !== undefined) tally[v] = (tally[v] || 0) + 1; }
+  const win = Object.entries(tally).find(([, n]) => n >= need);
+  if (!win) return;
+  if (win[0] === 'pass') { cn.log[cn.log.length - 1].stopped = true; return cnEndTurn(room); }
+  cnReveal(room, Number(win[0]));
+}
+function cnClueOk(cn, word) {
+  const w = norm(word);
+  if (!w) return 'Indice vide.';
+  if (/\s/.test(String(word).trim())) return 'Un seul mot pour l\'indice.';
+  for (let i = 0; i < 25; i++) {
+    const done = cn.mode === 'duo' ? cn.found[i] : cn.revealed[i];
+    if (done) continue;
+    const x = norm(cn.words[i]);
+    if (w === x || (w.length >= 4 && x.includes(w)) || (x.length >= 4 && w.includes(x))) return `Interdit : l'indice ressemble à « ${cn.words[i]} », qui est sur la grille.`;
+  }
+  return null;
+}
+function cnState(room) {
+  const cn = room.cn;
+  const base = { set: room.cnSet, teams: room.cnTeams, caps: room.cnCaps };
+  if (!cn) return base;
+  const fin = room.phase === 'final';
+  const votes = {};
+  for (const [id, v] of cn.votes) (votes[v] = votes[v] || []).push(id);
+  const g = room.phase === 'cnplay' ? cnGuessers(room) : [];
+  const st = { ...base, mode: cn.mode, words: cn.words, log: cn.log, step: cn.step, clue: cn.clue, votes, need: g.length ? cnNeed(g.length) : 0,
+    guessers: g, giver: room.phase === 'cnplay' ? cnGiver(room) : null, winner: cn.winner, reason: cn.reason, scores: Object.fromEntries(cn.scores) };
+  if (cn.mode === 'duo') {
+    Object.assign(st, { sides: cn.sides, found: cn.found, neutral: cn.neutral, tokens: cn.tokens, giverSide: cn.giver, total: cn.total, foundCount: cn.found.filter(Boolean).length });
+    if (fin) st.keys = cn.keys;
+  } else {
+    Object.assign(st, { gteams: cn.teams, gcaps: cn.caps, turn: cn.turn, revealed: cn.revealed, left: { r: cnLeft(cn, 'r'), b: cnLeft(cn, 'b') } });
+    if (fin) st.key = cn.key;
+  }
+  return st;
+}
+// carte secrète : seulement pour les capitaines (et chacun la sienne en duo)
+function cnPrivate(room, pid) {
+  const cn = room.cn;
+  if (!cn) return null;
+  if (cn.mode === 'duo') {
+    const side = cn.sides.A === pid ? 'A' : cn.sides.B === pid ? 'B' : null;
+    return side ? { side, key: cn.keys[side] } : null;
+  }
+  const team = cn.teams[pid] || null;
+  const captain = !!team && cn.caps[team] === pid;
+  return { team, captain, key: captain ? cn.key : null };
+}
+
 // ---------- Révisions en groupe (Fini les bêtises) ----------
 function rvClearTimer(room) { const r = room.rv; if (r && r.timer) { clearTimeout(r.timer); r.timer = null; } }
 function rvStart(room) {
@@ -1348,6 +1552,23 @@ function botTodo(room, b) {
         t.push([`mj${x.pid}:${x.claimAt}`, soon(), post('ms-judge', { pid: x.pid, vote: crypto.randomInt(4) ? 'yes' : 'fire' })]);
     }
   }
+  const cn = room.cn;
+  if (room.game === 'codes' && cn && ph === 'cnplay') {
+    if (cn.step === 'clue' && cnGiver(room) === b.id) {
+      const clues = ['Truc', 'Machin', 'Bidule', 'Chose', 'Robotique', 'Hasard', 'Pixel', 'Algorithme'].filter(w => !cnClueOk(cn, w));
+      t.push([`cc${cn.turns}`, 2500 + crypto.randomInt(2500), post('cn-clue', { word: pick(clues), n: 1 + crypto.randomInt(2) })]);
+    }
+    if (cn.step === 'guess' && cnGuessers(room).includes(b.id) && !cn.votes.has(b.id)) {
+      const open = [...Array(25).keys()].filter(i => cnCanPick(cn, i));
+      const good = open.filter(i => cn.mode === 'duo' ? cn.keys[cn.giver][i] === 'g' : cn.key[i] === cn.turn);
+      const mates = [...cn.votes.values()].filter(v => v !== 'pass');
+      let choice;
+      if (cn.clue && cn.clue.left === 1 && cn.mode !== 'duo') choice = 'pass';
+      else if (mates.length && crypto.randomInt(10) < 7) choice = pick(mates);
+      else choice = good.length && crypto.randomInt(10) < 6 ? pick(good) : pick(open);
+      t.push([`cv${cn.turns}:${cn.log.length}:${cn.log.length ? cn.log[cn.log.length - 1].picks.length : 0}`, 1800 + crypto.randomInt(3000), post('cn-vote', choice === 'pass' ? { pass: true } : { idx: choice })]);
+    }
+  }
   if (room.game === 'revision' && room.rv && ph === 'rvq' && !room.rv.answers.has(b.id)) {
     const q = room.rv.quiz[room.rv.i];
     const choice = crypto.randomInt(100) < 65 ? q.answer : crypto.randomInt(q.options.length);
@@ -1375,6 +1596,7 @@ function gameScores(room) {
     case 'mission': return room.ms ? msScores(room) : {};
     case 'meme': return room.mm ? Object.fromEntries(room.mm.scores) : {};
     case 'revision': return room.rv ? Object.fromEntries(room.rv.scores) : {};
+    case 'codes': return room.cn ? Object.fromEntries(room.cn.scores) : {};
     case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
     case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
     case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
@@ -1420,6 +1642,7 @@ function finalState(room) {
     case 'purete': return room.pu ? puResults(room) : { cats: [], rows: [], stats: [], total: 0 };
     case 'politique': return room.po ? poResults(room) : { themes: [], rows: [], levels: [], total: 0 };
     case 'revision': return rvResults(room);
+    case 'codes': return room.cn ? cnState(room) : null;
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -1434,6 +1657,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'codes') voteMap = room.cn && room.phase === 'cnplay' && room.cn.step === 'guess' ? room.cn.votes : new Map();
   if (room.game === 'revision') voteMap = room.rv && room.phase === 'rvq' ? room.rv.answers : new Map();
   if (room.game === 'politique') voteMap = room.po && room.phase === 'polq' ? new Map([...room.po.answers.keys()].filter(id => poDone(room, id)).map(id => [id, true])) : new Map();
   if (room.game === 'purete') voteMap = room.pu && room.phase === 'pq' ? new Map([...room.pu.answers.keys()].filter(id => puDone(room, id)).map(id => [id, true])) : new Map();
@@ -1475,6 +1699,7 @@ function publicState(room) {
     ms: room.game === 'mission' ? msState(room) : null,
     mm: room.game === 'meme' ? mmState(room) : null,
     rv: room.game === 'revision' ? rvState(room) : null,
+    cn: room.game === 'codes' ? cnState(room) : null,
     site: SITE_MODE,
     po: room.game === 'politique' ? { total: room.po ? room.po.qs.length : POLITIQUE.themes.reduce((a, t) => a + t.items.length, 0),
       qs: room.po && room.phase === 'polq' ? room.po.qs.map(q => ({ theme: q.theme, t: q.t })) : null,
@@ -1514,7 +1739,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null } : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, cnMe: room.game === 'codes' ? cnPrivate(room, p.id) : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null } : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -1657,6 +1882,13 @@ async function handleApi(req, res, url) {
       if (typeof body.raBase === 'boolean') room.raBase = body.raBase;
       if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
       if (typeof body.puAdult === 'boolean') room.puAdult = body.puAdult;
+      if (['auto', 'equipes', 'fantome', 'duo'].includes(body.cnMode)) room.cnSet.mode = body.cnMode;
+      if (typeof body.cnMute === 'boolean') room.cnSet.mute = body.cnMute;
+      if (body.cnShuffle === true) {
+        const online = shuffle(connectedPlayers(room));
+        room.cnTeams = {}; room.cnCaps = { r: null, b: null };
+        online.forEach((x, i) => { room.cnTeams[x.id] = i % 2 ? 'b' : 'r'; });
+      }
       if (body.rv && typeof body.rv === 'object') {
         const R = body.rv, cur = room.rvSet;
         const subj = REV_CATALOG.find(x => x.key === (R.subject || cur.subject));
@@ -1690,6 +1922,12 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'codes') {
+        const err = cnStart(room);
+        if (err) return json(res, 409, { error: err });
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -1946,12 +2184,56 @@ async function handleApi(req, res, url) {
       broadcast(room);
       return json(res, 200, { ok: true });
     }
+    // --- Agents Secrets ---
+    case 'cn-team': {
+      if (room.game !== 'codes' || room.phase !== 'lobby') return json(res, 409, { error: 'Les équipes se choisissent dans la salle d\'attente.' });
+      if (!['r', 'b'].includes(body.team)) return json(res, 400, { error: 'Équipe inconnue' });
+      const old = room.cnTeams[p.id];
+      room.cnTeams[p.id] = body.team;
+      if (old && old !== body.team && room.cnCaps[old] === p.id) room.cnCaps[old] = null;
+      if (body.captain === true) room.cnCaps[body.team] = p.id;
+      if (body.captain === false && room.cnCaps[body.team] === p.id) room.cnCaps[body.team] = null;
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'cn-clue': {
+      const cn = room.cn;
+      if (room.game !== 'codes' || room.phase !== 'cnplay' || cn.step !== 'clue') return json(res, 409, { error: "Ce n'est pas le moment de donner un indice." });
+      if (cnGiver(room) !== p.id) return json(res, 403, { error: "Ce n'est pas à toi de donner l'indice." });
+      const word = String(body.word || '').trim().slice(0, 30);
+      const bad = cnClueOk(cn, word);
+      if (bad) return json(res, 400, { error: bad });
+      const n = Number(body.n);
+      if (!Number.isInteger(n) || n < 0 || n > 9) return json(res, 400, { error: 'Nombre invalide' });
+      cn.clue = { word, n, left: n === 0 ? Infinity : n + 1, by: p.id };
+      cn.step = 'guess';
+      cn.votes = new Map();
+      cn.log.push({ team: cn.mode === 'duo' ? cn.giver : cn.turn, by: p.id, word, n, picks: [] });
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'cn-vote': {
+      const cn = room.cn;
+      if (room.game !== 'codes' || room.phase !== 'cnplay' || cn.step !== 'guess') return json(res, 409, { error: "Ce n'est pas le moment." });
+      if (!cnGuessers(room).includes(p.id)) return json(res, 403, { error: "Ce n'est pas à toi de deviner." });
+      if (body.pass === true) cn.votes.set(p.id, 'pass');
+      else {
+        const i = Number(body.idx);
+        if (!Number.isInteger(i) || i < 0 || i > 24 || !cnCanPick(cn, i)) return json(res, 400, { error: 'Mot indisponible' });
+        if (cn.votes.get(p.id) === i) cn.votes.delete(p.id); else cn.votes.set(p.id, i); // re-toucher = annuler
+      }
+      cnCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
     // --- Chat général du groupe ---
     case 'chat': {
       const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
       if (!text) return json(res, 400, { error: 'Message vide' });
       const now = Date.now();
       if (p.lastChat && now - p.lastChat < 600) return json(res, 429, { error: 'Doucement 🙂' });
+      if (room.game === 'codes' && room.phase === 'cnplay' && room.cnSet.mute && room.cn && room.cn.mode !== 'duo' && Object.values(room.cn.caps).includes(p.id))
+        return json(res, 409, { error: 'Les capitaines ne peuvent pas écrire pendant la partie 🤐' });
       p.lastChat = now;
       room.chat.push({ id: ++chatSeq, pid: p.id, name: p.name, text, at: now });
       if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100);
@@ -2214,7 +2496,7 @@ async function handleApi(req, res, url) {
       clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room);
       bankScores(room);
       if (SITE_GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }

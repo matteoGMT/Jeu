@@ -29,6 +29,9 @@
     { id: 'meme', title: 'Le Mème', art: '🖼', eyebrow: 'Légende ça',
       desc: 'Une image de mème, chacun écrit sa légende, on vote pour la plus drôle. Vos propres photos ou des mèmes connus.',
       long: 'Une image tombe : un mème connu ou une photo envoyée par quelqu\'un du groupe. Chacun écrit sa légende en secret, puis tout le monde vote pour la plus drôle. Le podium marque 5, 3 et 1 points.' },
+    { id: 'codes', title: 'Agents Secrets', art: '🕶️', eyebrow: 'En équipe',
+      desc: 'Un capitaine fait deviner les mots de son équipe avec un seul indice. Gare à l\'assassin. De 2 à 8 joueurs.',
+      long: 'Une grille de 25 mots. Seuls les capitaines savent lesquels sont à leur équipe. Ils donnent un mot et un nombre, l\'équipe doit retrouver ses agents… sans toucher l\'assassin.' },
     { id: 'purete', title: 'Test de pureté', art: '😇', eyebrow: 'Ange ou démon',
       desc: 'Oui ou non, chacun répond en secret. Score de pureté sur 100 en alcool, drogue, moral, hygiène et sexe, puis comparaison du groupe.',
       long: 'Une série de « As-tu déjà… ? ». Tu réponds oui ou non, en secret et à ton rythme. À la fin, chacun a un score de pureté sur 100, catégorie par catégorie, et on compare tout le groupe. Personne ne voit tes réponses, seulement les scores.' },
@@ -141,7 +144,7 @@
   let chat = null;
   function chatDestroy() {
     if (!chat) return;
-    chat.root.remove();
+    chat.root.remove(); chat.btn.remove();
     if (chat.onVV && window.visualViewport) { visualViewport.removeEventListener('resize', chat.onVV); visualViewport.removeEventListener('scroll', chat.onVV); }
     document.body.classList.remove('has-chat');
     chat = null;
@@ -163,7 +166,7 @@
     const panel = h('section', { class: 'chat-panel', hidden: true, 'aria-label': 'Chat du groupe' },
       h('header', {}, h('b', {}, 'Chat du groupe'), h('button', { class: 'chat-close', type: 'button', 'aria-label': 'Fermer le chat', onclick: () => chatOpen(false) }, '✕')),
       list, form);
-    const root = h('div', { class: 'chat-root' }, peek, panel, btn);
+    const root = h('div', { class: 'chat-root' }, peek, panel);
     document.body.append(root);
     document.body.classList.add('has-chat');
     chat = { code: ctx.code, root, list, input, badge, peek, panel, btn, open: false, lastId: 0, seen: store.get('chat:seen:' + ctx.code) || 0, peekT: null };
@@ -246,7 +249,7 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', purete: '😇', politique: '🧭' };
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', purete: '😇', politique: '🧭' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
@@ -462,6 +465,7 @@
     if (S.game === 'meilleure-reponse') return `Manche ${S.round}`;
     if (S.game === 'purete') return 'Test de pureté';
     if (S.game === 'politique') return 'Orientation politique';
+    if (S.game === 'codes') return 'Agents Secrets';
     if (S.game === 'revision') return S.rv && S.rv.total ? `Question ${S.round}/${S.rv.total}` : 'Révisions';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
@@ -522,7 +526,8 @@
     const me = S.players.find(p => p.id === S.you);
     const isHost = S.hostId === S.you;
 
-    $topRight.replaceChildren(h('button', { class: 'btn ghost small', onclick: leave }, 'Quitter'));
+    chatSync();
+    $topRight.replaceChildren(...(chat ? [chat.btn] : []), h('button', { class: 'btn ghost small', onclick: leave }, 'Quitter'));
     const head = buildHead();
     const banner = h('div', { class: 'banner', hidden: !connBanner }, connBanner || '');
 
@@ -549,7 +554,7 @@
     // si quelqu'un écrit dans un champ gardé d'un rendu à l'autre, on ne le retire pas de la page
     const activeEl = document.activeElement;
     PROTECT = activeEl && activeEl !== document.body
-      ? [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl].find(k => k && k.isConnected && k.contains(activeEl)) || null
+      ? [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl, cnEl].find(k => k && k.isConnected && k.contains(activeEl)) || null
       : null;
     if (PROTECT) PROTECT._ph = null;
 
@@ -557,6 +562,7 @@
     if (S.phase === 'lobby') body = renderLobby(isHost);
     else if (S.phase === 'final') body = renderFinal(isHost);
     else if (S.game === 'purete') body = renderPuQ(isHost);
+    else if (S.game === 'codes') body = renderCn(isHost);
     else if (S.game === 'politique') body = renderPoQ(isHost);
     else if (S.game === 'revision') body = S.phase === 'rvr' ? renderRvR(isHost) : renderRvQ(isHost);
     else if (S.game === 'meme') {
@@ -606,8 +612,9 @@
     if (!(S.game === 'mission' && S.phase === 'mwrite')) msEl = null;
     if (S.game !== 'tu-preferes' || !['lobby', 'question', 'reveal'].includes(S.phase)) tpEl = null;
     if (!(S.game === 'meme' && mmEl && mmEl._key === `${S.phase}:${S.round}`)) mmEl = null;
+    if (!(S.game === 'codes' && cnEl && S.cn && cnEl._key === cnClueKey())) cnEl = null;
     if (!(S.game === 'mission' && S.phase === 'mdraw')) msSeenDrawn = 0;
-    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl].filter(Boolean);
+    const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl, cnEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
     const roomEl = h('div', { class: 'room' },
@@ -626,7 +633,6 @@
       prot._ph = null;
     }
     if (!grafted) $app.replaceChildren(roomEl);
-    chatSync();
     shell = { head, banner };
     if (courtView) courtView.update(true);
 
@@ -659,7 +665,7 @@
   }
 
   function voteWord() {
-    const w = { rvq: 'ont répondu', polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
+    const w = { cnplay: 'ont voté', rvq: 'ont répondu', polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
     return w || 'ont voté';
   }
 
@@ -729,9 +735,11 @@
     const pu = S.game === 'purete';
     const po = S.game === 'politique';
     const rv = S.game === 'revision';
-    const canStart = rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const cn = S.game === 'codes';
+    const canStart = cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (rv) label = `📚 Lancer la révision · ${online} joueur${online > 1 ? 's' : ''}`;
+    if (cn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `🕶️ Lancer la mission · ${online} joueurs`;
+    else if (rv) label = `📚 Lancer la révision · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (po) label = `🧭 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (pu) label = `😇 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (mm) label = online < 3 ? `Il faut au moins 3 joueurs (${online}/3)` : `🖼️ Lancer · ${online} joueurs`;
@@ -741,7 +749,7 @@
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms || mm || pu || po || rv) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -771,7 +779,8 @@
       pu ? puRules(isHost) : null,
       po ? poRules() : null,
       rv ? rvSettingsCard(isHost) : null,
-      isHost && !ms && !mm && !pu && !po && !rv ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      cn ? cnLobby(isHost) : null,
+      isHost && !ms && !mm && !pu && !po && !rv && !cn ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -1424,6 +1433,201 @@
   setInterval(() => {
     document.querySelectorAll('[data-since]').forEach(el => { el.textContent = fmtDur(Date.now() + clockOffset - Number(el.dataset.since)); });
   }, 500);
+
+  // ================== AGENTS SECRETS ==================
+  const CN_NAMES = { r: 'Rouge', b: 'Bleue' };
+  const CN_MODES = [['auto', 'Auto'], ['equipes', 'Deux équipes'], ['fantome', 'Contre le fantôme'], ['duo', 'Duo croisé']];
+  const cnModeFor = n => n <= 2 ? 'duo' : n === 3 ? 'fantome' : 'equipes';
+  const CN_MODE_TXT = {
+    equipes: 'Rouge contre bleue. Chaque équipe a un capitaine qui voit la carte secrète. Il faut 4 joueurs ou plus.',
+    fantome: 'Une seule équipe contre le site. À chaque tour, le fantôme retrouve un de ses agents : soyez plus rapides. Dès 2 joueurs.',
+    duo: 'À 2 seulement. Chacun voit une carte différente et fait deviner ses mots à l\'autre. 15 agents à trouver ensemble en 9 tours.',
+  };
+  let cnEl = null;
+  const cnClueKey = () => `${S.code}:${S.cn.words ? S.cn.words[0] : ''}:${(S.cn.log || []).length}`;
+
+  function cnLobby(isHost) {
+    const C = S.cn || {};
+    const set = C.set || { mode: 'auto', mute: true };
+    const online = S.players.filter(p => p.connected);
+    const eff = set.mode === 'auto' ? cnModeFor(online.length) : set.mode;
+    const myTeam = (C.teams || {})[S.you];
+    const caps = C.caps || {};
+    const teamCol = t => h('div', { class: `cn-team cn-${t}` },
+      h('h4', {}, t === 'r' ? '🔴 Équipe rouge' : '🔵 Équipe bleue'),
+      h('ul', {}, online.filter(p => (C.teams || {})[p.id] === t).map(p => h('li', {}, avatar(p), h('span', {}, p.name, p.id === S.you ? ' (toi)' : ''), caps[t] === p.id ? h('span', { class: 'cn-crown', title: 'Capitaine' }, '👑') : null))),
+      h('div', { class: 'cn-team-actions' },
+        myTeam !== t ? h('button', { class: 'btn small', onclick: () => act('cn-team', { team: t }) }, 'Rejoindre') : null,
+        myTeam === t && caps[t] !== S.you ? h('button', { class: 'btn ghost small', onclick: () => act('cn-team', { team: t, captain: true }) }, '👑 Être capitaine') : null,
+        myTeam === t && caps[t] === S.you ? h('button', { class: 'btn ghost small', onclick: () => act('cn-team', { team: t, captain: false }) }, 'Ne plus être capitaine') : null));
+    const none = online.filter(p => !['r', 'b'].includes((C.teams || {})[p.id]));
+    return h('div', { class: 'card stack' },
+      h('h3', {}, 'La mission'),
+      isHost ? h('div', { class: 'rev-chips' }, CN_MODES.map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (set.mode === k ? ' on' : ''), onclick: () => act('settings', { cnMode: k }) }, l))) : null,
+      h('p', {}, h('b', {}, { equipes: 'Deux équipes', fantome: 'Contre le fantôme', duo: 'Duo croisé' }[eff]), set.mode === 'auto' ? ` (choisi selon le nombre de joueurs)` : '', ' : ', CN_MODE_TXT[eff]),
+      eff === 'equipes' ? h('div', { class: 'cn-teams' }, teamCol('r'), teamCol('b')) : null,
+      eff === 'equipes' && none.length ? h('p', { class: 'hint' }, `Sans équipe : ${none.map(p => p.name).join(', ')}. Ils seront placés automatiquement.`) : null,
+      eff === 'fantome' ? h('p', { class: 'hint' }, caps.r && online.some(p => p.id === caps.r) && (C.teams || {})[caps.r] === 'r' ? `Capitaine : ${(byId(caps.r) || {}).name}.` : 'Le capitaine sera tiré au sort.', ' ',
+        caps.r !== S.you ? h('button', { class: 'btn ghost small', onclick: () => act('cn-team', { team: 'r', captain: true }) }, '👑 Être capitaine') : null) : null,
+      eff === 'equipes' && isHost ? h('button', { class: 'btn ghost small', onclick: () => act('settings', { cnShuffle: true }) }, '🎲 Équipes au hasard') : null,
+      isHost && eff !== 'duo' ? h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.mute, onchange: e => act('settings', { cnMute: e.target.checked }) }), 'Les capitaines n\'ont pas le droit d\'écrire dans le chat pendant la partie') : null,
+      h('details', { class: 'cn-rules' }, h('summary', {}, 'Les règles'),
+        h('ul', {},
+          h('li', {}, 'Le capitaine donne un seul mot et un nombre, par exemple « Plage 3 » : trois mots de la grille ont un lien avec « plage ».'),
+          h('li', {}, 'L\'équipe touche les mots qu\'elle pense être les siens. Un mot est retourné quand la majorité de l\'équipe est d\'accord.'),
+          h('li', {}, 'Bon mot : on continue (jusqu\'au nombre annoncé + 1). Mot neutre ou de l\'autre équipe : le tour s\'arrête.'),
+          h('li', {}, 'L\'assassin fait perdre immédiatement.'),
+          h('li', {}, 'L\'indice ne peut pas être un mot de la grille, ni le contenir.'))));
+  }
+
+  function cnTileCls(C, me, i) {
+    const cls = ['cn-tile'];
+    if (C.mode === 'duo') {
+      if (C.found[i]) cls.push('found');
+      else {
+        if (C.neutral.A.includes(i)) cls.push('nA');
+        if (C.neutral.B.includes(i)) cls.push('nB');
+        if (C.neutral.A.includes(i) && C.neutral.B.includes(i)) cls.push('dead');
+        if (me && me.key) cls.push('k-' + me.key[i]);
+      }
+    } else {
+      const r = C.revealed[i];
+      if (r) cls.push('rev', 'c-' + r);
+      else if (me && me.key) cls.push('k-' + me.key[i]);
+    }
+    return cls;
+  }
+
+  function cnGrid(C, me, canVote) {
+    return h('div', { class: 'cn-grid' + (canVote ? ' voting' : '') }, C.words.map((w, i) => {
+      const voters = (C.votes[i] || []).map(id => byId(id)).filter(Boolean);
+      const cls = cnTileCls(C, me, i);
+      const open = C.mode === 'duo' ? !C.found[i] && !C.neutral[C.giverSide].includes(i) : !C.revealed[i];
+      const mine = canVote && open && (C.votes[i] || []).includes(S.you);
+      if (mine) cls.push('my-vote');
+      return h('button', { class: cls.join(' '), disabled: !(canVote && open) || null,
+        onclick: () => act('cn-vote', { idx: i }) },
+        h('span', { class: 'cn-word' + (w.length >= 9 ? ' long' : '') }, w),
+        voters.length ? h('span', { class: 'cn-voters' }, voters.map(p => avatar(p))) : null,
+        C.mode === 'duo' && !C.found[i] && (C.neutral.A.includes(i) || C.neutral.B.includes(i))
+          ? h('span', { class: 'cn-nmark', title: 'Neutre pour' }, ['A', 'B'].filter(sd => C.neutral[sd].includes(i)).map(sd => (byId(C.sides[sd]) || { name: '?' }).name[0]).join('')) : null);
+    }));
+  }
+
+  function cnClueForm() {
+    if (!cnEl) {
+      const word = h('input', { class: 'input', maxlength: 30, placeholder: 'Ton indice (un seul mot)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'send' });
+      let n = 1;
+      const nums = h('div', { class: 'rev-chips cn-nums' });
+      const drawNums = () => nums.replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(v => h('button', { type: 'button', class: 'rev-chip' + (n === v ? ' on' : ''), onclick: () => { n = v; drawNums(); } }, v === 0 ? '∞' : String(v))));
+      drawNums();
+      const send = h('button', { class: 'btn accent block', type: 'submit' }, 'Donner l\'indice');
+      cnEl = h('form', { class: 'stack cn-clue-form', onsubmit: async e => {
+        e.preventDefault();
+        const w = word.value.trim();
+        if (!w) return toast('Écris ton indice.');
+        if (/\s/.test(w)) return toast('Un seul mot pour l\'indice.');
+        send.disabled = true;
+        try { await api(`/rooms/${ctx.code}/cn-clue`, { token: ctx.token, word: w, n }); word.value = ''; }
+        catch (err) { toast(err.message); }
+        send.disabled = false;
+      } }, h('label', { class: 'label' }, 'À toi de donner l\'indice'), word, h('span', { class: 'label' }, 'Combien de mots ?'), nums, send);
+      cnEl._key = cnClueKey();
+    }
+    return cnEl;
+  }
+
+  function cnStatus(C) {
+    if (C.mode === 'duo') return h('div', { class: 'cn-status' },
+      h('span', { class: 'cn-pill duo' }, `🕶️ ${C.foundCount}/${C.total} agents`),
+      h('span', { class: 'cn-pill' + (C.tokens <= 2 ? ' warn' : '') }, `⏳ ${C.tokens} tour${C.tokens > 1 ? 's' : ''}`));
+    if (C.mode === 'fantome') return h('div', { class: 'cn-status' },
+      h('span', { class: 'cn-pill c-r' }, `Vous : ${C.left.r} à trouver`),
+      h('span', { class: 'cn-pill ghost' }, `👻 Fantôme : ${C.left.b}`));
+    return h('div', { class: 'cn-status' },
+      h('span', { class: 'cn-pill c-r' + (C.turn === 'r' ? ' turn' : '') }, `🔴 ${C.left.r}`),
+      h('span', { class: 'cn-turn' }, `Au tour de l'équipe ${C.turn === 'r' ? 'rouge' : 'bleue'}`),
+      h('span', { class: 'cn-pill c-b' + (C.turn === 'b' ? ' turn' : '') }, `🔵 ${C.left.b}`));
+  }
+
+  function cnLog(C) {
+    const items = (C.log || []).slice().reverse();
+    if (!items.length) return null;
+    const who = id => (byId(id) || { name: '?' }).name;
+    const colTxt = c => ({ r: '🔴', b: '🔵', n: '⚪', x: '💀', g: '🟢' }[c] || '');
+    return h('div', { class: 'card stack' }, h('h3', {}, 'Journal de mission'),
+      h('ol', { class: 'cn-log' }, items.map(e => e.ghost
+        ? h('li', { class: 'ghost' }, `👻 Le fantôme retrouve « ${e.word} »`)
+        : h('li', {}, h('b', {}, `${C.mode === 'equipes' ? (e.team === 'r' ? '🔴 ' : '🔵 ') : ''}${who(e.by)} : `), h('span', { class: 'cn-cluew' }, `${e.word} · ${e.n === 0 ? '∞' : e.n}`),
+            e.picks.length ? h('span', { class: 'cn-picks' }, ' → ', e.picks.map(pk => `${colTxt(pk.col)} ${pk.word}`).join(', ')) : null,
+            e.stopped ? h('span', { class: 'hint' }, ' (stop)') : null))));
+  }
+
+  function renderCn(isHost) {
+    lobbyEl = null;
+    const C = S.cn, me = S.cnMe;
+    const amGiver = C.giver === S.you;
+    const amGuesser = (C.guessers || []).includes(S.you);
+    const canVote = C.step === 'guess' && amGuesser;
+    const giverName = (byId(C.giver) || { name: '?' }).name;
+    let banner;
+    if (C.step === 'clue') banner = amGiver ? cnClueForm() : h('div', { class: 'cn-wait' }, h('div', { class: 'spinner' }),
+      h('span', {}, C.mode === 'duo' ? `${giverName} cherche un indice pour toi…` : `${giverName}, capitaine ${C.mode === 'equipes' ? (C.turn === 'r' ? 'rouge' : 'bleu') : ''}, cherche un indice…`));
+    else {
+      const left = C.clue.left;
+      banner = h('div', { class: 'cn-clue' },
+        h('span', { class: 'label' }, `Indice de ${giverName}`),
+        h('div', { class: 'cn-clue-word' }, C.clue.word, h('span', {}, ` · ${C.clue.n === 0 ? '∞' : C.clue.n}`)),
+        C.mode !== 'duo' && left !== null && Number.isFinite(left) ? h('p', { class: 'hint' }, `Encore ${left} essai${left > 1 ? 's' : ''} maximum`) : null,
+        canVote ? h('p', { class: 'hint' }, C.need > 1 ? `Touche un mot. Il est retourné quand ${C.need} joueurs de l'équipe sont d'accord.` : 'Touche un mot pour le retourner.') :
+          amGiver ? h('p', { class: 'hint' }, C.mode === 'duo' ? 'Ton partenaire devine. Les couleurs sont celles de ta carte.' : 'Ton équipe devine. Tu ne peux rien dire 🤐') :
+          h('p', { class: 'hint' }, C.mode === 'equipes' ? `L'équipe ${C.turn === 'r' ? 'rouge' : 'bleue'} devine…` : 'Ça devine…'));
+    }
+    const passVoters = (C.votes.pass || []).map(id => byId(id)).filter(Boolean);
+    const roleTxt = C.mode === 'duo' ? 'Tu vois ta propre carte : 🟢 tes agents à faire deviner, 💀 tes assassins.'
+      : me && me.captain ? 'Tu es capitaine : tu vois la carte secrète.' : me && me.team ? `Tu es dans l'équipe ${me.team === 'r' ? 'rouge' : 'bleue'}.` : '';
+    const teamsPanel = C.mode === 'equipes' ? h('div', { class: 'cn-teams compact' }, ['r', 'b'].map(t => h('div', { class: `cn-team cn-${t}` },
+      h('h4', {}, t === 'r' ? '🔴 Rouge' : '🔵 Bleue'),
+      h('ul', {}, Object.keys(C.gteams).filter(id => C.gteams[id] === t).map(id => byId(id)).filter(Boolean).map(p => h('li', { class: p.connected ? '' : 'off' }, avatar(p), h('span', {}, p.name), C.gcaps[t] === p.id ? h('span', { class: 'cn-crown' }, '👑') : null)))))) : null;
+    return h('div', { class: 'room' },
+      h('div', { class: 'card stack cn-board' },
+        cnStatus(C),
+        banner,
+        cnGrid(C, C.mode === 'duo' ? me : me && me.captain ? me : null, canVote),
+        canVote ? h('button', { class: 'btn ghost', onclick: () => act('cn-vote', { pass: true }) },
+          `✋ On s'arrête là${passVoters.length ? ` (${passVoters.length}/${C.need})` : ''}`) : null,
+        roleTxt ? h('p', { class: 'hint' }, roleTxt) : null),
+      teamsPanel,
+      cnLog(C));
+  }
+
+  function cnFinal() {
+    const F = S.final, out = [];
+    if (!F || !F.words) return [emptyFinal('Aucune mission jouée.')];
+    const won = F.mode === 'duo' ? F.winner === 'coop' : F.mode === 'fantome' ? F.winner === 'r' : null;
+    const title = F.mode === 'equipes' ? `L'équipe ${F.winner === 'r' ? 'rouge' : 'bleue'} gagne !` : won ? 'Mission réussie !' : 'Mission échouée';
+    out.push(h('div', { class: 'card stack center-text cn-end ' + (F.mode === 'equipes' ? 'c-' + F.winner : won ? 'win' : 'lose') },
+      h('div', { class: 'big-emoji' }, F.mode === 'equipes' ? (F.winner === 'r' ? '🔴' : '🔵') : won ? '🕶️' : '💀'),
+      h('h2', { class: 'q-title' }, title), h('p', {}, F.reason || '')));
+    // la carte complète
+    const tiles = F.words.map((w, i) => {
+      let cls = 'cn-tile rev ';
+      let sub = null;
+      if (F.mode === 'duo') {
+        const a = F.keys.A[i], b = F.keys.B[i];
+        cls += F.found[i] ? 'found' : (a === 'x' || b === 'x') ? 'c-x' : (a === 'g' || b === 'g') ? 'missed' : 'c-n';
+        const nm = sd => (byId(F.sides[sd]) || { name: '?' }).name;
+        const tag = sd => ({ g: '🟢', x: '💀', n: '' }[F.keys[sd][i]]);
+        sub = h('span', { class: 'cn-sub' }, [tag('A') ? `${nm('A')[0]}${tag('A')}` : '', tag('B') ? `${nm('B')[0]}${tag('B')}` : ''].filter(Boolean).join(' '));
+      } else cls += 'c-' + F.key[i] + (F.revealed[i] ? '' : ' late');
+      return h('div', { class: cls }, h('span', { class: 'cn-word' }, w), sub);
+    });
+    out.push(h('div', { class: 'card stack' }, h('h3', {}, 'La carte secrète'), h('div', { class: 'cn-grid' }, tiles),
+      F.mode !== 'duo' ? h('p', { class: 'hint' }, 'Les cases pâles n\'avaient pas été retournées.') : h('p', { class: 'hint' }, 'Sous chaque mot : ce qu\'il était pour chacun (initiale + 🟢 agent ou 💀 assassin).')));
+    const L = cnLog(F); if (L) out.push(L);
+    if (F.scores && Object.keys(F.scores).length) out.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Points'), h('span', {}, '+1 par mission gagnée')), scoreList(F.scores)));
+    return out;
+  }
 
   // ================== RÉVISIONS (Fini les bêtises) ==================
   const REV_SUBJECTS = window.REV_SUBJECTS || [];
@@ -2633,6 +2837,8 @@
       parts.push(...poFinal());
     } else if (S.game === 'revision') {
       parts.push(...rvFinal());
+    } else if (S.game === 'codes') {
+      parts.push(...cnFinal());
     } else if (S.game === 'meme') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));
