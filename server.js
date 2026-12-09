@@ -116,6 +116,7 @@ function createRoom(game) {
     mm: null,                // Le Mème
     pu: null,                // Test de pureté
     po: null,                // Test politique
+    chat: [],                // chat général du groupe (garde les 100 derniers messages)
     rv: null,                // Révisions en groupe
     rvSet: { subject: REV_CATALOG[0] ? REV_CATALOG[0].key : null, parts: REV_CATALOG[0] ? REV_CATALOG[0].parts.map(p => p.key) : [], count: 10, types: 'mix', timer: 45 },
     puAdult: false,          // catégorie sexe : seulement si tout le monde a 18 ans ou plus
@@ -1237,6 +1238,7 @@ function msPrivate(room, pid) {
 
 // ---------- Mode test (code DEBUG) : des bots jouent avec toi ----------
 const BOT_NAMES = ['Kévin 🤖', 'Jessica 🤖', 'Gérard 🤖'];
+let chatSeq = 0;
 const pick = arr => arr[crypto.randomInt(arr.length)];
 const BOT_TXT = {
   prop: ['finira en prison', 'pleure devant un film Pixar', 'a déjà mangé un truc tombé par terre', 'se fera virer en premier', 'répond « ok » à tout'],
@@ -1246,6 +1248,7 @@ const BOT_TXT = {
   guess: ['Hitler', 'Gueule de bois', 'Crématorium', 'Prison'],
   defi: ['Dire « absolument » trois fois en cours', 'Faire tomber sa trousse exprès', 'Lever la main et demander l\'heure', 'Bâiller très fort sans se cacher'],
   caption: ['Moi quand le prof dit « petite interro »', 'Le cerveau à 8 h du matin', 'Quand t\'as pas fait les devoirs', 'POV : t\'as oublié ton chargeur', 'Le groupe WhatsApp à 3 h du matin'],
+  chatReply: ['mdr', 'grave', 'nan mais t\'es sérieux ?', 'je suis un bot, je comprends rien 🤖', 'on joue ou quoi', 'ptdr', 'ok mais qui a voté pour moi ??', 'chut le prof regarde'],
   proc: ['Coupable, ça se voit dans ses yeux.', 'Tout le monde l\'a vu, votre honneur.', 'Je demande la peine maximale.'],
   avocat: ['Objection ! Mon client est innocent.', 'Regardez ce visage, il est incapable de ça.', 'Aucune preuve, votre honneur.'],
   accuse: ['Je n\'ai rien fait, c\'est un complot.', 'C\'est de la diffamation !', 'Je veux parler à mon avocat.'],
@@ -1484,6 +1487,7 @@ function publicState(room) {
       progress: room.pu ? Object.fromEntries([...room.pu.answers.keys()].map(id => [id, puCount(room, id)])) : {} } : null,
     final: room.phase === 'final' ? finalState(room) : null,
     board: boardState(room),
+    chat: room.chat.slice(-80),
     debug: !!room.debug,
     tpUserCount: room.tpUser.length,
     qBase: room.qBase,
@@ -1939,6 +1943,23 @@ async function handleApi(req, res, url) {
       if (a.pid === p.id) return json(res, 400, { error: 'Tu ne peux pas voter pour ta propre réponse 😉' });
       room.ra.votes.set(p.id, a.id);
       raCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    // --- Chat général du groupe ---
+    case 'chat': {
+      const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (!text) return json(res, 400, { error: 'Message vide' });
+      const now = Date.now();
+      if (p.lastChat && now - p.lastChat < 600) return json(res, 429, { error: 'Doucement 🙂' });
+      p.lastChat = now;
+      room.chat.push({ id: ++chatSeq, pid: p.id, name: p.name, text, at: now });
+      if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100);
+      // mode test : un bot répond de temps en temps
+      if (room.debug && !p.bot && crypto.randomInt(100) < 45) {
+        const bots = [...room.players.values()].filter(x => x.bot);
+        if (bots.length) { const b = pick(bots); setTimeout(() => botPost(room, b, 'chat', { text: pick(BOT_TXT.chatReply) }), 1500 + crypto.randomInt(2500)); }
+      }
       broadcast(room);
       return json(res, 200, { ok: true });
     }

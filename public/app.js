@@ -47,6 +47,8 @@
   const $toast = document.getElementById('toast');
 
   // ---------- helpers ----------
+  // Élément en cours de saisie à ne jamais retirer de la page pendant un rendu (sinon le clavier du téléphone se ferme)
+  let PROTECT = null;
   function h(tag, attrs = {}, ...children) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -58,9 +60,38 @@
     }
     for (const c of children.flat()) {
       if (c == null || c === false) continue;
+      if (PROTECT && c === PROTECT) { el.append(PROTECT._ph = document.createComment('saisie')); continue; }
       el.append(c instanceof Node ? c : document.createTextNode(String(c)));
     }
     return el;
+  }
+
+  // Remplace le contenu de `oldParent` par celui de `newParent` sans détacher `keep` (qui est déjà dans la page).
+  // Dans le nouvel arbre, `ph` marque l'endroit où `keep` doit rester. Les ancêtres de `keep` sont conservés et mis à jour.
+  function chainOk(oldParent, newParent, keep, ph) {
+    const nc = [...newParent.childNodes].find(n => n === ph || n.contains(ph));
+    const oc = [...oldParent.childNodes].find(n => n === keep || n.contains(keep));
+    if (!nc || !oc) return false;
+    if (nc === ph) return oc === keep;
+    if (oc === keep || oc.nodeType !== 1 || nc.nodeType !== 1 || oc.tagName !== nc.tagName) return false;
+    return chainOk(oc, nc, keep, ph);
+  }
+  function graft(oldParent, newParent, keep, ph) {
+    const kids = [...newParent.childNodes];
+    const idx = kids.findIndex(n => n === ph || n.contains(ph));
+    let anchor;
+    if (kids[idx] === ph) anchor = keep;
+    else {
+      const nc = kids[idx];
+      anchor = [...oldParent.childNodes].find(n => n.contains(keep));
+      graft(anchor, nc, keep, ph);
+      for (const a of [...anchor.attributes]) if (!nc.hasAttribute(a.name)) anchor.removeAttribute(a.name);
+      for (const a of [...nc.attributes]) if (anchor.getAttribute(a.name) !== a.value) anchor.setAttribute(a.name, a.value);
+    }
+    for (const n of [...oldParent.childNodes]) if (n !== anchor) n.remove();
+    for (let i = 0; i < idx; i++) oldParent.insertBefore(kids[i], anchor);
+    let after = anchor;
+    for (let i = idx + 1; i < kids.length; i++) { after.after(kids[i]); after = kids[i]; }
   }
   const store = (() => {
     const mem = {};
@@ -104,7 +135,92 @@
 
   // ---------- routeur ----------
   let live = null; // connexion SSE courante
-  function stopLive() { if (live) { live.close(); live = null; } }
+  function stopLive() { if (live) { live.close(); live = null; } chatDestroy(); }
+
+  // ---------- chat général du groupe (fenêtre flottante, jamais reconstruite par les rendus) ----------
+  let chat = null;
+  function chatDestroy() {
+    if (!chat) return;
+    chat.root.remove();
+    if (chat.onVV && window.visualViewport) { visualViewport.removeEventListener('resize', chat.onVV); visualViewport.removeEventListener('scroll', chat.onVV); }
+    document.body.classList.remove('has-chat');
+    chat = null;
+  }
+  function chatBuild() {
+    const list = h('ol', { class: 'chat-list', 'aria-live': 'polite' });
+    const input = h('input', { class: 'input', maxlength: 300, placeholder: 'Écris un message…', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Message' });
+    const send = h('button', { class: 'btn', type: 'submit', 'aria-label': 'Envoyer' }, 'Envoyer');
+    const form = h('form', { class: 'chat-form', onsubmit: async e => {
+      e.preventDefault();
+      const text = input.value.trim(); if (!text) return;
+      input.value = '';
+      try { await api(`/rooms/${ctx.code}/chat`, { token: ctx.token, text }); }
+      catch (err) { input.value = input.value || text; toast(err.message); }
+    } }, input, send);
+    const badge = h('span', { class: 'chat-badge', hidden: true });
+    const peek = h('button', { class: 'chat-peek', type: 'button', hidden: true, onclick: () => chatOpen(true) });
+    const btn = h('button', { class: 'chat-btn', type: 'button', 'aria-label': 'Ouvrir le chat du groupe', onclick: () => chatOpen(!chat.open) }, '💬', badge);
+    const panel = h('section', { class: 'chat-panel', hidden: true, 'aria-label': 'Chat du groupe' },
+      h('header', {}, h('b', {}, 'Chat du groupe'), h('button', { class: 'chat-close', type: 'button', 'aria-label': 'Fermer le chat', onclick: () => chatOpen(false) }, '✕')),
+      list, form);
+    const root = h('div', { class: 'chat-root' }, peek, panel, btn);
+    document.body.append(root);
+    document.body.classList.add('has-chat');
+    chat = { code: ctx.code, root, list, input, badge, peek, panel, btn, open: false, lastId: 0, seen: store.get('chat:seen:' + ctx.code) || 0, peekT: null };
+    // clavier du téléphone : garder la fenêtre au-dessus
+    if (window.visualViewport) {
+      chat.onVV = () => { const vv = visualViewport; const off = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); root.style.setProperty('--kb', off + 'px'); };
+      visualViewport.addEventListener('resize', chat.onVV); visualViewport.addEventListener('scroll', chat.onVV);
+    }
+  }
+  function chatOpen(open) {
+    if (!chat) return;
+    chat.open = open;
+    chat.panel.hidden = !open;
+    chat.btn.classList.toggle('on', open);
+    chat.btn.setAttribute('aria-label', open ? 'Fermer le chat du groupe' : 'Ouvrir le chat du groupe');
+    if (open) {
+      chat.peek.hidden = true;
+      chat.list.scrollTop = chat.list.scrollHeight;
+      chatMarkSeen();
+      chat.input.focus({ preventScroll: true });
+    }
+  }
+  function chatMarkSeen() {
+    chat.seen = chat.lastId; store.set('chat:seen:' + chat.code, chat.seen);
+    chat.badge.hidden = true;
+  }
+  function chatSync() {
+    if (REV || !S) return;
+    if (chat && chat.code !== S.code) chatDestroy();
+    if (!chat) chatBuild();
+    const msgs = S.chat || [];
+    const fresh = msgs.filter(m => m.id > chat.lastId);
+    if (!fresh.length) return;
+    const nearBottom = chat.list.scrollHeight - chat.list.scrollTop - chat.list.clientHeight < 60;
+    for (const m of fresh) {
+      const mine = m.pid === S.you;
+      const t = new Date(m.at);
+      chat.list.append(h('li', { class: mine ? 'me' : '' },
+        mine ? null : avatar({ id: m.pid, name: m.name }),
+        h('div', { class: 'chat-bubble' },
+          mine ? null : h('b', {}, m.name),
+          h('p', {}, m.text),
+          h('time', {}, `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`))));
+    }
+    while (chat.list.children.length > 120) chat.list.firstChild.remove();
+    const first = chat.lastId === 0;
+    chat.lastId = fresh[fresh.length - 1].id;
+    if (chat.open) { if (nearBottom || first) chat.list.scrollTop = chat.list.scrollHeight; chatMarkSeen(); return; }
+    const unread = msgs.filter(m => m.id > chat.seen && m.pid !== S.you).length;
+    chat.badge.hidden = !unread; chat.badge.textContent = unread > 9 ? '9+' : String(unread);
+    const last = fresh.filter(m => m.pid !== S.you && m.id > chat.seen).pop();
+    if (last && !first) {
+      chat.peek.textContent = `${last.name} : ${last.text}`;
+      chat.peek.hidden = false;
+      clearTimeout(chat.peekT); chat.peekT = setTimeout(() => { if (chat) chat.peek.hidden = true; }, 3500);
+    }
+  }
 
   function route() {
     const hash = location.hash.replace(/^#/, '') || '/';
@@ -422,12 +538,20 @@
         shell.head.replaceWith(head); shell.banner.replaceWith(banner);
         shell = { head, banner };
         courtView.update();
+        chatSync();
         return;
       }
       courtView = buildCourt(key);
     } else courtView = null;
     if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
     if (!(S.game === 'meilleure-reponse' && jEl && jEl._key === `${S.phase}:${S.round}`)) jEl = null;
+
+    // si quelqu'un écrit dans un champ gardé d'un rendu à l'autre, on ne le retire pas de la page
+    const activeEl = document.activeElement;
+    PROTECT = activeEl && activeEl !== document.body
+      ? [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl].find(k => k && k.isConnected && k.contains(activeEl)) || null
+      : null;
+    if (PROTECT) PROTECT._ph = null;
 
     let body;
     if (S.phase === 'lobby') body = renderLobby(isHost);
@@ -486,17 +610,27 @@
     const keepers = [lobbyEl, promptEl, jEl, imEl, imSetEl, raEl, msEl, tpEl, mmEl].filter(Boolean);
     const keep = keepers.some(k => k.contains(active)) ? { el: active, s: active.selectionStart, e: active.selectionEnd } : null;
 
-    $app.replaceChildren(h('div', { class: 'room' },
+    const roomEl = h('div', { class: 'room' },
       banner,
       S.debug ? h('p', { class: 'debug-band' }, '🧪 Mode test : Kévin, Jessica et Gérard sont des bots, ils jouent tout seuls. Tu es l\'hôte.') : null,
       head,
       body,
       !me ? h('p', { class: 'hint' }, 'Tu as été retiré du groupe.') : null,
-    ));
+    );
+    const prot = PROTECT; PROTECT = null;
+    let grafted = false;
+    if (prot && prot._ph && roomEl.contains(prot._ph)) {
+      const wrap = document.createElement('div'); wrap.append(roomEl);
+      if (prot.isConnected && chainOk($app, wrap, prot, prot._ph)) { graft($app, wrap, prot, prot._ph); grafted = true; }
+      else { prot._ph.replaceWith(prot); }
+      prot._ph = null;
+    }
+    if (!grafted) $app.replaceChildren(roomEl);
+    chatSync();
     shell = { head, banner };
     if (courtView) courtView.update(true);
 
-    if (keep && document.contains(keep.el)) {
+    if (!grafted && keep && document.contains(keep.el)) {
       keep.el.focus({ preventScroll: true });
       try { if (keep.s != null) keep.el.setSelectionRange(keep.s, keep.e); } catch {}
     }
