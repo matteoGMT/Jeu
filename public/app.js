@@ -32,6 +32,9 @@
     { id: 'codes', title: 'Agents Secrets', art: '🕶️', eyebrow: 'En équipe',
       desc: 'Un capitaine fait deviner les mots de son équipe avec un seul indice. Gare à l\'assassin. De 2 à 8 joueurs.',
       long: 'Une grille de 25 mots. Seuls les capitaines savent lesquels sont à leur équipe. Ils donnent un mot et un nombre, l\'équipe doit retrouver ses agents… sans toucher l\'assassin.' },
+    { id: 'conquete', title: 'Conquête Express', art: '🗺️', eyebrow: 'Stratégie',
+      desc: 'Une carte, des troupes, des ordres secrets joués en même temps. Le plus grand territoire gagne. De 2 à 6 joueurs.',
+      long: 'Place tes renforts, attaque les zones voisines, déplace tes troupes. Tout le monde donne ses ordres en secret et tout se résout d\'un coup. Après la dernière manche, celui qui contrôle le plus de zones gagne.' },
     { id: 'purete', title: 'Test de pureté', art: '😇', eyebrow: 'Ange ou démon',
       desc: 'Oui ou non, chacun répond en secret. Score de pureté sur 100 en alcool, drogue, moral, hygiène et sexe, puis comparaison du groupe.',
       long: 'Une série de « As-tu déjà… ? ». Tu réponds oui ou non, en secret et à ton rythme. À la fin, chacun a un score de pureté sur 100, catégorie par catégorie, et on compare tout le groupe. Personne ne voit tes réponses, seulement les scores.' },
@@ -249,7 +252,7 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', purete: '😇', politique: '🧭' };
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', conquete: '🗺️', purete: '😇', politique: '🧭' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
@@ -457,6 +460,7 @@
 
   let shell = null;
   let courtView = null;   // tribunal de « Qui de nous ? » (mis à jour sur place)
+  let cqView = null;      // carte de Conquête Express (mise à jour sur place)
   let lastPhase = null;   // pour déclencher l'animation d'entrée au tribunal
 
   function phaseTitle() {
@@ -466,6 +470,7 @@
     if (S.game === 'purete') return 'Test de pureté';
     if (S.game === 'politique') return 'Orientation politique';
     if (S.game === 'codes') return 'Agents Secrets';
+    if (S.game === 'conquete') return S.cq && S.cq.round ? `Manche ${S.cq.round}/${S.cq.maxRounds}` : 'Conquête Express';
     if (S.game === 'revision') return S.rv && S.rv.total ? `Question ${S.round}/${S.rv.total}` : 'Révisions';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
@@ -548,6 +553,19 @@
       }
       courtView = buildCourt(key);
     } else courtView = null;
+
+    // Conquête Express : la carte reste en place (zoom, sélection) et se met à jour
+    const inCq = S.game === 'conquete' && S.phase === 'cqplay' && S.cq && S.cq.zones;
+    if (inCq) {
+      const key = `${S.code}:${S.cq.players.join(',')}:${S.cq.size}`;
+      if (cqView && cqView.key === key && shell && document.contains(cqView.el)) {
+        shell.head.replaceWith(head); shell.banner.replaceWith(banner);
+        shell = { head, banner };
+        cqView.update();
+        return;
+      }
+      cqView = buildCq(key);
+    } else if (cqView) { cqView.destroy(); cqView = null; }
     if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
     if (!(S.game === 'meilleure-reponse' && jEl && jEl._key === `${S.phase}:${S.round}`)) jEl = null;
 
@@ -563,6 +581,7 @@
     else if (S.phase === 'final') body = renderFinal(isHost);
     else if (S.game === 'purete') body = renderPuQ(isHost);
     else if (S.game === 'codes') body = renderCn(isHost);
+    else if (S.game === 'conquete') body = cqView ? cqView.el : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Préparation de la carte…');
     else if (S.game === 'politique') body = renderPoQ(isHost);
     else if (S.game === 'revision') body = S.phase === 'rvr' ? renderRvR(isHost) : renderRvQ(isHost);
     else if (S.game === 'meme') {
@@ -635,6 +654,7 @@
     if (!grafted) $app.replaceChildren(roomEl);
     shell = { head, banner };
     if (courtView) courtView.update(true);
+    if (cqView) cqView.update(true);
 
     if (!grafted && keep && document.contains(keep.el)) {
       keep.el.focus({ preventScroll: true });
@@ -665,7 +685,7 @@
   }
 
   function voteWord() {
-    const w = { cnplay: 'ont voté', rvq: 'ont répondu', polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
+    const w = { cqplay: 'sont prêts', cnplay: 'ont voté', rvq: 'ont répondu', polq: 'ont fini', pq: 'ont fini', mmup: 'prêts', mmcap: 'ont écrit', aw: 'prêts', aa: 'ont répondu', prompts: 'prêts', mwrite: 'ont écrit', janswer: 'ont répondu' }[S.phase];
     return w || 'ont voté';
   }
 
@@ -736,9 +756,11 @@
     const po = S.game === 'politique';
     const rv = S.game === 'revision';
     const cn = S.game === 'codes';
-    const canStart = cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const cq = S.game === 'conquete';
+    const canStart = cq ? online >= 2 && online <= 6 : cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (cn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `🕶️ Lancer la mission · ${online} joueurs`;
+    if (cq) label = online < 2 ? 'Il faut au moins 2 joueurs' : online > 6 ? '6 joueurs maximum' : `🗺️ Lancer la conquête · ${online} joueurs`;
+    else if (cn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `🕶️ Lancer la mission · ${online} joueurs`;
     else if (rv) label = `📚 Lancer la révision · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (po) label = `🧭 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (pu) label = `😇 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
@@ -749,7 +771,7 @@
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn || cq) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -780,7 +802,8 @@
       po ? poRules() : null,
       rv ? rvSettingsCard(isHost) : null,
       cn ? cnLobby(isHost) : null,
-      isHost && !ms && !mm && !pu && !po && !rv && !cn ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      cq ? cqLobby(isHost) : null,
+      isHost && !ms && !mm && !pu && !po && !rv && !cn && !cq ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -1433,6 +1456,537 @@
   setInterval(() => {
     document.querySelectorAll('[data-since]').forEach(el => { el.textContent = fmtDur(Date.now() + clockOffset - Number(el.dataset.since)); });
   }, 500);
+
+  // ================== CONQUÊTE EXPRESS ==================
+  const CQ_COLORS = ['#d7301f', '#2340c9', '#138a4a', '#e08a00', '#7b3fbf', '#0e8c9c'];
+  const CQ_CNAMES = ['rouge', 'bleu', 'vert', 'orange', 'violet', 'turquoise'];
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, attrs = {}, ...kids) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'text') el.textContent = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c) el.append(c);
+    return el;
+  }
+  const cqMap = () => window.CQ_MAP;
+  function mixHex(a, b, t) {
+    const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+    return '#' + pa.map((x, i) => Math.round(x * t + pb[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
+  }
+  const cqBoundsCache = {};
+  function cqBounds(zoneIds) {
+    const key = zoneIds.join(',');
+    if (cqBoundsCache[key]) return cqBoundsCache[key];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const id of zoneIds) for (const m of cqMap().zones[id].d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)) {
+      const x = +m[1], y = +m[2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return (cqBoundsCache[key] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  }
+  const cqColor = (Q, pid) => pid == null || Q.colors[pid] === undefined ? null : CQ_COLORS[Q.colors[pid] % CQ_COLORS.length];
+  const cqName = pid => pid == null ? 'Neutre' : ((byId(pid) || {}).name || '?');
+  const cqZName = z => cqMap().zones[z].name;
+
+  // dessin de la carte (utilisé en jeu, dans la salle d'attente et à la fin)
+  function cqMapSvg({ active, interactive }) {
+    const M = cqMap();
+    const act = new Set(active);
+    const defs = sv('defs', {},
+      sv('pattern', { id: 'cq-hatch', width: 10, height: 10, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, sv('line', { x1: 0, y1: 0, x2: 0, y2: 10, stroke: '#a9a39a', 'stroke-width': 3 })),
+      sv('pattern', { id: 'cq-fog', width: 18, height: 18, patternUnits: 'userSpaceOnUse' }, sv('rect', { width: 18, height: 18, fill: 'rgba(248,249,252,.5)' }), sv('circle', { cx: 9, cy: 9, r: 1.6, fill: 'rgba(120,130,160,.35)' })),
+      sv('pattern', { id: 'cq-sea', width: 60, height: 30, patternUnits: 'userSpaceOnUse' }, sv('rect', { width: 60, height: 30, fill: '#cfe3f1' }), sv('path', { d: 'M0 18 q7.5 -6 15 0 t15 0', fill: 'none', stroke: '#b4d0e6', 'stroke-width': 1.5 })),
+      CQ_COLORS.map((c, i) => sv('marker', { id: `cq-ah${i}`, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 4.5, markerHeight: 4.5, orient: 'auto-start-reverse' }, sv('path', { d: 'M1 1L9 5L1 9z', fill: c }))));
+    const sea = sv('rect', { x: -1500, y: -1500, width: M.W + 3000, height: M.H + 3000, fill: 'url(#cq-sea)' });
+    const zoneEls = {}, fogEls = {}, labelEls = {};
+    const gz = sv('g', { class: 'cq-zones' });
+    const gwild = sv('g', {});
+    const gfog = sv('g', { class: 'cq-fogs' });
+    for (const z of M.zones) {
+      const on = act.has(z.id);
+      const path = sv('path', { d: z.d, class: 'cq-zone' + (on ? '' : ' wild'), 'data-z': on ? z.id : null, fill: on ? M.regions[z.region].ground : '#d6d1c8' });
+      zoneEls[z.id] = path; gz.append(path);
+      if (!on) gwild.append(sv('path', { d: z.d, fill: 'url(#cq-hatch)', opacity: .5, 'pointer-events': 'none' }));
+      else { const f = sv('path', { d: z.d, fill: 'url(#cq-fog)', 'pointer-events': 'none', class: 'cq-fog', style: 'display:none' }); fogEls[z.id] = f; gfog.append(f); }
+    }
+    const gr = sv('g', { class: 'cq-rnames', 'pointer-events': 'none' });
+    for (const r of M.regions) {
+      const zs = r.zones.map(i => M.zones[i]);
+      const x = zs.reduce((a, z) => a + z.x, 0) / zs.length, y = zs.reduce((a, z) => a + z.y, 0) / zs.length;
+      const on = r.zones.every(i => act.has(i));
+      gr.append(sv('text', { x, y: y - 4, 'text-anchor': 'middle', class: 'cq-rname' + (on ? '' : ' wild'), text: on ? r.name : 'Terres sauvages' }));
+    }
+    const garrows = sv('g', { class: 'cq-arrows', 'pointer-events': 'none' });
+    const gfx = sv('g', { class: 'cq-fx', 'pointer-events': 'none' });
+    const glab = sv('g', { class: 'cq-labels', 'pointer-events': 'none' });
+    for (const z of M.zones) {
+      if (!act.has(z.id)) continue;
+      const badge = sv('circle', { r: 12, class: 'cq-badge' });
+      const num = sv('text', { class: 'cq-num', 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5 });
+      const plus = sv('text', { class: 'cq-plus', x: 13, y: -10 });
+      const shield = sv('text', { class: 'cq-shield', x: -18, y: -9, text: '🛡️', style: 'display:none' });
+      const name = sv('text', { class: 'cq-zname', 'text-anchor': 'middle', y: 25, text: z.name });
+      const g = sv('g', { transform: `translate(${z.x} ${z.y})` }, badge, num, plus, shield, name);
+      labelEls[z.id] = { g, badge, num, plus, shield, name };
+      glab.append(g);
+    }
+    const svg = sv('svg', { class: 'cq-svg' + (interactive ? ' live' : ''), xmlns: SVGNS, role: 'img', 'aria-label': 'Carte de Conquête Express' },
+      defs, sea, gz, gwild, gr, gfog, garrows, gfx, glab);
+    const view = { x: 0, y: 0, w: M.W };
+    let k = 1, lastH = null, lastW = null;
+    function apply() {
+      const cw = svg.clientWidth || 600, ch = svg.clientHeight || 400;
+      const h = view.w * ch / cw;
+      // si la taille de l'écran change, on garde le même centre
+      if (lastH !== null && lastW === view.w && Math.abs(lastH - h) > 0.5) view.y += (lastH - h) / 2;
+      lastH = h; lastW = view.w;
+      svg.setAttribute('viewBox', `${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${h.toFixed(1)}`);
+      k = view.w / cw;
+      for (const [id, L] of Object.entries(labelEls)) {
+        const z = M.zones[id];
+        L.g.setAttribute('transform', `translate(${z.x} ${z.y}) scale(${k.toFixed(3)})`);
+      }
+      svg.classList.toggle('far', k > 1.7);
+      const rects = [];
+      const order = Object.keys(labelEls).map(Number).sort((a, b) => ((labelEls[b].first || 0) - (labelEls[a].first || 0)) || (labelEls[b].g.classList.contains('show') - labelEls[a].g.classList.contains('show')) || ((labelEls[b].prio || 0) - (labelEls[a].prio || 0)));
+      for (const id of order) {
+        const z = M.zones[id], L = labelEls[id];
+        const sx = (z.x - view.x) / k, sy = (z.y - view.y) / k;
+        const w = z.name.length * 5.6 + 6;
+        const r = [sx - w / 2, sy + 18, sx + w / 2, sy + 31];
+        const hit = rects.some(o => !(r[2] < o[0] || r[0] > o[2] || r[3] < o[1] || r[1] > o[3]));
+        L.name.style.visibility = hit && !L.first ? 'hidden' : '';
+        if (!hit || L.first) rects.push(r);
+      }
+      for (const b of garrows.querySelectorAll('[data-k]')) b.setAttribute('transform', `translate(${b.dataset.x} ${b.dataset.y}) scale(${k.toFixed(3)})`);
+    }
+    function fit(ids = active, pad = 24) {
+      const b = cqBounds(ids);
+      const cw = svg.clientWidth || 600, ch = svg.clientHeight || 400;
+      const w = Math.max(b.w + pad * 2, (b.h + pad * 2) * cw / ch);
+      view.w = w; view.x = b.x + b.w / 2 - w / 2; view.y = b.y + b.h / 2 - (w * ch / cw) / 2;
+      apply();
+    }
+    return { svg, zoneEls, fogEls, labelEls, garrows, gfx, view, apply, fit, getK: () => k, bounds: () => cqBounds(active) };
+  }
+
+  function cqPaint(m, Q, troops, vis, extra = {}) {
+    const M = cqMap();
+    for (const z of Q.zones) {
+      const col = cqColor(Q, Q.owner[z]);
+      m.zoneEls[z].setAttribute('fill', col ? mixHex(col, M.regions[M.zones[z].region].ground, 0.62) : M.regions[M.zones[z].region].ground);
+      const L = m.labelEls[z];
+      const seen = !vis || vis.has(z);
+      const n = troops[z];
+      const add = (extra.place && extra.place[z]) || 0;
+      L.num.textContent = seen && n !== undefined ? String(n + add) : '?';
+      L.badge.setAttribute('fill', col || '#ffffff');
+      L.badge.setAttribute('stroke', col ? '#ffffff' : '#5b6170');
+      L.num.setAttribute('fill', col ? '#ffffff' : '#1a2140');
+      L.plus.textContent = add ? `+${add}` : '';
+      L.shield.style.display = extra.fortify === z ? '' : 'none';
+      L.prio = extra.me && Q.owner[z] === extra.me ? 1 : 0;
+      if (m.fogEls[z]) m.fogEls[z].style.display = seen ? 'none' : '';
+    }
+  }
+
+  function cqArrow(m, Q, mv, idx, pid, opts = {}) {
+    const M = cqMap();
+    const a = M.zones[mv.from], b = M.zones[mv.to];
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const sx = a.x + dx / len * 16, sy = a.y + dy / len * 16, ex = b.x - dx / len * 18, ey = b.y - dy / len * 18;
+    const cx = (sx + ex) / 2 - dy / len * len * 0.16, cy = (sy + ey) / 2 + dx / len * len * 0.16;
+    const ci = Q.colors[pid] % CQ_COLORS.length, col = CQ_COLORS[ci];
+    const attack = Q.owner[mv.to] !== pid;
+    const path = sv('path', { d: `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`, fill: 'none', stroke: col, 'stroke-width': opts.w || 3.2, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': attack ? null : '6 5', 'marker-end': `url(#cq-ah${ci})`, class: opts.cls || '' });
+    const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex, my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
+    const tag = sv('g', { 'data-k': 1, 'data-x': mx, 'data-y': my, transform: `translate(${mx} ${my}) scale(${m.getK()})` },
+      sv('rect', { x: -12, y: -9, width: 24, height: 18, rx: 9, fill: '#fff', stroke: col, 'stroke-width': 2 }),
+      sv('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5, class: 'cq-anum', fill: col, text: opts.label || String(mv.n) }));
+    m.garrows.append(path, tag);
+  }
+
+  // texte d'un événement de résolution
+  function cqEvText(e, Q) {
+    const me = S.you;
+    const who = pid => pid === me ? 'Tu' : cqName(pid);
+    if (e.t === 'attack') {
+      const att = e.att.map(a => `${a.p === me ? 'toi' : cqName(a.p)} (${a.n})`).join(' et ');
+      const defTxt = e.def == null ? 'les neutres' : e.def === me ? 'toi' : cqName(e.def);
+      const won = e.win !== e.def;
+      return { icon: won ? '🚩' : '🛡️', z: e.z, from: e.att.flatMap(a => a.from), txt: won
+        ? `${cqZName(e.z)} tombe : ${e.win === me ? 'tu la prends' : cqName(e.win) + ' la prend'} à ${defTxt}${e.dn !== undefined ? ` (${e.att.reduce((s, a) => s + a.n, 0)} contre ${e.dn})` : ''}.`
+        : `${cqZName(e.z)} tient bon${e.fort ? ' (fortifiée)' : ''} face à ${att}.` };
+    }
+    if (e.t === 'clash') return { icon: '⚔️', z: e.a, from: [e.b], txt: `${who(e.pa)} et ${e.pb === me ? 'toi' : cqName(e.pb)} vous croisez entre ${cqZName(e.a)} et ${cqZName(e.b)} (${e.na} contre ${e.nb}).` };
+    if (e.t === 'move') return { icon: '➡️', z: e.to, from: [e.from], txt: `${e.p === me ? 'Tes' : 'Des'} renforts arrivent à ${cqZName(e.to)} (+${e.n}).` };
+    if (e.t === 'fort') return { icon: '🛡️', z: e.z, txt: `${who(e.p)} fortifie ${cqZName(e.z)}.` };
+    if (e.t === 'elim') return { icon: '💀', txt: `${e.p === me ? 'Tu es éliminé·e' : cqName(e.p) + ' est éliminé·e'} !` };
+    return null;
+  }
+
+  function cqLobby(isHost) {
+    const Q = S.cq || {};
+    const set = Q.set || { size: 'auto', rounds: 10, timer: 60, fog: true, fortify: true, spy: true };
+    const online = S.players.filter(p => p.connected).length;
+    const size = set.size === 'auto' ? (online <= 3 ? 'petite' : 'moyenne') : set.size;
+    const M = cqMap();
+    const active = M.zones.filter(z => M.sets[size].includes(z.region)).map(z => z.id);
+    const chip = (on, label, onclick) => h('button', { type: 'button', class: 'rev-chip' + (on ? ' on' : ''), disabled: !isHost || null, onclick }, label);
+    const setCq = v => act('settings', { cq: v });
+    const preview = cqMapSvg({ active, interactive: false });
+    preview.svg.classList.add('cq-preview');
+    requestAnimationFrame(() => { preview.fit(M.zones.map(z => z.id), 10); for (const L of Object.values(preview.labelEls)) L.g.style.display = 'none'; });
+    return h('div', { class: 'card stack' },
+      h('h3', {}, 'La carte'),
+      preview.svg,
+      h('p', { class: 'hint' }, `${active.length} zones en jeu (les terres hachurées ne sont pas jouées). 2 à 6 joueurs.`),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Taille de la carte'),
+        h('div', { class: 'rev-chips' }, [['auto', 'Auto'], ['petite', 'Petite · 16'], ['moyenne', 'Moyenne · 24'], ['grande', 'Grande · 30']].map(([k, l]) => chip(set.size === k, l, () => setCq({ size: k }))))),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Nombre de manches'),
+        h('div', { class: 'rev-chips' }, [6, 8, 10, 12, 15].map(n => chip(set.rounds === n, String(n), () => setCq({ rounds: n }))))),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps par manche'),
+        h('div', { class: 'rev-chips' }, [[30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s'], [0, 'Sans chrono']].map(([n, l]) => chip(set.timer === n, l, () => setCq({ timer: n }))))),
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.fog, disabled: !isHost || null, onchange: e => setCq({ fog: e.target.checked }) }), 'Brouillard de guerre (on ne voit les troupes que près de ses zones)'),
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.fortify, disabled: !isHost || null, onchange: e => setCq({ fortify: e.target.checked }) }), '🛡️ Fortifier : défense doublée sur une zone, une fois toutes les 3 manches'),
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.spy && !!set.fog, disabled: !isHost || !set.fog || null, onchange: e => setCq({ spy: e.target.checked }) }), '🔍 Espionner : révèle une zone cachée, 2 fois par partie'),
+      !isHost ? h('p', { class: 'hint' }, 'L\'hôte choisit les réglages.') : null,
+      h('details', { class: 'cn-rules' }, h('summary', {}, 'Les règles'),
+        h('ul', {},
+          h('li', {}, 'Chaque joueur commence avec 2 zones de 5 troupes. Les autres zones sont neutres (2 troupes).'),
+          h('li', {}, 'À chaque manche, tu reçois des renforts : 3, plus 1 par tranche de 3 zones, plus un bonus si tu possèdes une région entière.'),
+          h('li', {}, 'Tu donnes tes ordres en secret : attaquer une zone voisine, déplacer des troupes vers une de tes zones. Il faut toujours laisser 1 troupe.'),
+          h('li', {}, 'Quand tout le monde a validé (ou à la fin du chrono), tout se résout en même temps. Le défenseur est avantagé : il faut environ 1,5 fois plus de troupes pour prendre une zone.'),
+          h('li', {}, 'Deux attaques qui se croisent se battent au milieu. Plusieurs attaquants sur la même zone se battent d\'abord entre eux.'),
+          h('li', {}, 'Fin : après la dernière manche, le plus de zones gagne. Victoire immédiate avec les deux tiers de la carte. Points : 3, 2 et 1.'))));
+  }
+
+  function buildCq(key) {
+    const Q0 = S.cq;
+    const m = cqMapSvg({ active: Q0.zones, interactive: true });
+    const st = { sel: null, comp: null, info: null, L: null, sendT: null, replayed: 0, replayT: null, playing: false, fitted: false };
+    const hud = h('div', { class: 'cq-hud' });
+    const caption = h('div', { class: 'cq-caption', hidden: true });
+    const zoomBtns = h('div', { class: 'cq-zoom' },
+      h('button', { type: 'button', 'aria-label': 'Zoomer', onclick: () => zoomBy(0.75) }, '+'),
+      h('button', { type: 'button', 'aria-label': 'Dézoomer', onclick: () => zoomBy(1.33) }, '−'),
+      h('button', { type: 'button', 'aria-label': 'Recentrer la carte', title: 'Recentrer', onclick: () => {
+        const mine = Q().zones.filter(z => Q().owner[z] === S.you);
+        if (window.innerWidth < 900 && mine.length) phoneView(mine); else m.fit();
+      } }, '⌖'));
+    const mapBox = h('div', { class: 'cq-mapbox' }, m.svg, zoomBtns, caption);
+    const panel = h('div', { class: 'cq-panel' });
+    const el = h('div', { class: 'cq-game' }, hud, h('div', { class: 'cq-main' }, mapBox, panel));
+
+    // --- déplacement et zoom (doigts, souris, molette)
+    const ptrs = new Map();
+    let gest = null;
+    function zoomAt(f, px, py) {
+      const v = m.view, B = m.bounds();
+      const cw = m.svg.clientWidth, ch = m.svg.clientHeight;
+      const nw = Math.min(Math.max(v.w * f, 160), Math.max(B.w, B.h * cw / ch) * 1.5);
+      const ux = v.x + px / cw * v.w, uy = v.y + py / ch * (v.w * ch / cw);
+      v.x = ux - px / cw * nw; v.y = uy - py / ch * (nw * ch / cw); v.w = nw;
+      clamp(); m.apply();
+    }
+    function zoomBy(f) { zoomAt(f, m.svg.clientWidth / 2, m.svg.clientHeight / 2); }
+    function clamp() {
+      const v = m.view, B = m.bounds(), cw = m.svg.clientWidth, ch = m.svg.clientHeight, vh = v.w * ch / cw;
+      const mx = v.w * 0.5, my = vh * 0.5;
+      v.x = Math.min(Math.max(v.x, B.x - mx), B.x + B.w - v.w + mx);
+      v.y = Math.min(Math.max(v.y, B.y - my), B.y + B.h - vh + my);
+    }
+    m.svg.addEventListener('pointerdown', e => {
+      m.svg.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const r = m.svg.getBoundingClientRect();
+      if (ptrs.size === 1) gest = { type: 'pan', x0: e.clientX, y0: e.clientY, vx: m.view.x, vy: m.view.y, moved: false, target: e.target.closest && e.target.closest('[data-z]') };
+      else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        gest = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), w0: m.view.w, vx: m.view.x, vy: m.view.y, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top, moved: true };
+      }
+    });
+    m.svg.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId) || !gest) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const cw = m.svg.clientWidth, k = m.view.w / cw;
+      if (gest.type === 'pan' && ptrs.size === 1) {
+        const dx = e.clientX - gest.x0, dy = e.clientY - gest.y0;
+        if (!gest.moved && Math.hypot(dx, dy) > 7) gest.moved = true;
+        if (gest.moved) { m.view.x = gest.vx - dx * k; m.view.y = gest.vy - dy * k; clamp(); m.apply(); }
+      } else if (gest.type === 'pinch' && ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        m.view.w = gest.w0; m.view.x = gest.vx; m.view.y = gest.vy;
+        zoomAt(gest.d0 / d, gest.mx, gest.my);
+      }
+    });
+    const end = e => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (gest && gest.type === 'pan' && !gest.moved && e.type === 'pointerup') onTap(gest.target ? Number(gest.target.dataset.z) : null);
+      if (ptrs.size === 0) gest = null;
+      else if (ptrs.size === 1) { const [p] = [...ptrs.values()]; gest = { type: 'pan', x0: p.x, y0: p.y, vx: m.view.x, vy: m.view.y, moved: true }; }
+    };
+    m.svg.addEventListener('pointerup', end);
+    m.svg.addEventListener('pointercancel', end);
+    m.svg.addEventListener('wheel', e => { e.preventDefault(); const r = m.svg.getBoundingClientRect(); zoomAt(Math.pow(1.0016, e.deltaY), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    const onResize = () => { if (document.contains(m.svg)) { clamp(); m.apply(); } };
+    window.addEventListener('resize', onResize);
+
+    // --- ordres locaux (envoyés au serveur au fur et à mesure)
+    const me = () => S.cqMe || {};
+    const Q = () => S.cq;
+    const mineSet = () => new Set(Q().zones.filter(z => Q().owner[z] === S.you));
+    const placed = () => Object.values(st.L.place).reduce((a, b) => a + b, 0);
+    const reinLeft = () => (me().rein || 0) - placed();
+    const avail = (z, exceptIdx = -1) => (me().troops[z] || 0) + (st.L.place[z] || 0) - 1 - st.L.moves.reduce((a, mv, i) => a + (mv.from === z && i !== exceptIdx ? mv.n : 0), 0);
+    function send(ready) {
+      clearTimeout(st.sendT);
+      const go = () => api(`/rooms/${ctx.code}/cq-orders`, { token: ctx.token, place: st.L.place, moves: st.L.moves, fortify: st.L.fortify, ready: !!st.L.ready })
+        .catch(err => { toast(err.message); });
+      if (ready !== undefined) { st.L.ready = ready; go(); } else st.sendT = setTimeout(go, 250);
+    }
+    function changed() { if (st.L.ready) st.L.ready = false; send(); draw(); }
+    function onTap(z) {
+      if (st.playing) skipReplay();
+      if (!me().playing || st.L.ready) {
+        st.info = z; st.sel = null; st.comp = null;
+        if (st.L.ready && z != null && mineSet().has(z)) toast('Tes ordres sont validés. Touche « Modifier mes ordres » pour changer.');
+        return draw();
+      }
+      const mine = mineSet();
+      if (z == null) { st.sel = null; st.comp = null; st.info = null; return draw(); }
+      if (st.sel != null && z !== st.sel && cqMap().zones[st.sel].nb.includes(z) && Q().zones.includes(z)) {
+        if (st.L.fortify === st.sel) { toast('Une zone fortifiée ne peut pas envoyer de troupes.'); return; }
+        const a = avail(st.sel);
+        if (a < 1) { toast('Plus de troupes disponibles ici (il faut en laisser 1).'); return; }
+        const idx = st.L.moves.findIndex(mv => mv.from === st.sel && mv.to === z);
+        const cur = idx >= 0 ? st.L.moves[idx].n : 0;
+        const max = avail(st.sel, idx);
+        st.comp = { from: st.sel, to: z, idx, n: cur || Math.max(1, mine.has(z) ? Math.ceil(max / 2) : max), max };
+        st.info = null; return draw();
+      }
+      if (mine.has(z)) { st.sel = z; st.comp = null; st.info = null; }
+      else { st.sel = null; st.comp = null; st.info = z; }
+      draw();
+    }
+
+    // --- rejeu animé de la manche précédente
+    function skipReplay() { clearTimeout(st.replayT); st.playing = false; caption.hidden = true; m.gfx.replaceChildren(); drawArrows(); }
+    function replay() {
+      const L = me().last;
+      if (!L) return;
+      const items = L.ev.map(e => cqEvText(e, Q())).filter(Boolean).slice(0, 14);
+      if (!items.length) return;
+      st.playing = true;
+      let i = 0;
+      const step = () => {
+        if (!st.playing || i >= items.length) return skipReplay();
+        const it = items[i++];
+        m.gfx.replaceChildren(); m.garrows.replaceChildren();
+        if (it.z != null) {
+          const z = cqMap().zones[it.z];
+          m.gfx.append(sv('circle', { cx: z.x, cy: z.y, r: 30, class: 'cq-pulse' }));
+          for (const f of it.from || []) {
+            const fz = cqMap().zones[f];
+            m.gfx.append(sv('line', { x1: fz.x, y1: fz.y, x2: z.x, y2: z.y, class: 'cq-fxline', 'vector-effect': 'non-scaling-stroke' }));
+          }
+        }
+        caption.replaceChildren(h('span', {}, `${it.icon} ${it.txt}`), h('button', { type: 'button', class: 'btn ghost small', onclick: skipReplay }, 'Passer'));
+        caption.hidden = false;
+        st.replayT = setTimeout(step, 1700);
+      };
+      step();
+    }
+
+    function drawArrows() {
+      if (st.playing) return;
+      m.garrows.replaceChildren();
+      st.L.moves.forEach((mv, i) => cqArrow(m, Q(), mv, i, S.you));
+      if (st.comp) cqArrow(m, Q(), { from: st.comp.from, to: st.comp.to, n: st.comp.n }, -1, S.you, { cls: 'cq-draft', label: String(st.comp.n) });
+    }
+
+    function draw() {
+      const q = Q(), M = cqMap(), my = me();
+      const vis = my.visible ? new Set(my.visible) : null;
+      cqPaint(m, q, my.troops || {}, vis, { place: st.L.place, fortify: st.L.fortify, me: S.you });
+      // sélection
+      const mine = mineSet();
+      for (const z of q.zones) {
+        const zel = m.zoneEls[z];
+        zel.classList.toggle('sel', z === st.sel || z === st.info);
+        const tgt = st.sel != null && M.zones[st.sel].nb.includes(z);
+        zel.classList.toggle('tgt', tgt);
+        zel.classList.toggle('dim', st.sel != null && z !== st.sel && !tgt);
+        m.labelEls[z].g.classList.toggle('show', z === st.sel || tgt || z === st.info);
+        m.labelEls[z].first = z === st.sel || z === st.info ? 1 : 0;
+      }
+      drawArrows();
+      m.apply();
+      // bandeau du haut
+      const alive = q.players.filter(p => !q.eliminated.includes(p));
+      hud.replaceChildren(...[
+        h('span', { class: 'cq-round' }, `Manche ${q.round}/${q.maxRounds}`),
+        q.endsAt ? h('span', { class: 'timer', 'data-ends': String(q.endsAt) }, '⏱') : null,
+        h('div', { class: 'cq-players' }, q.players.map(pid => {
+          const col = cqColor(q, pid), out = q.eliminated.includes(pid);
+          return h('span', { class: 'cq-pl' + (pid === S.you ? ' me' : '') + (out ? ' out' : ''), title: `${cqName(pid)} : ${q.counts[pid]} zones` },
+            h('i', { style: `background:${col}` }), h('b', {}, pid === S.you ? 'Toi' : cqName(pid)), h('small', {}, out ? '💀' : `${q.counts[pid]}`),
+            !out && q.readyIds.includes(pid) ? h('em', {}, '✓') : null);
+        }))].filter(Boolean));
+      // panneau
+      const parts = [];
+      const rl = reinLeft();
+      if (!my.playing) {
+        parts.push(h('div', { class: 'cq-box' }, h('b', {}, q.eliminated.includes(S.you) ? '💀 Tu es éliminé·e' : '👀 Tu regardes la partie'), h('p', { class: 'hint' }, 'Tu vois toute la carte. Tu peux toujours écrire dans le chat.')));
+      } else {
+        parts.push(h('div', { class: 'cq-stats' },
+          h('span', { class: 'cq-chip' + (rl > 0 ? ' hot' : '') }, rl > 0 ? `🪖 ${rl} renfort${rl > 1 ? 's' : ''} à placer` : '🪖 Renforts placés'),
+          h('span', { class: 'cq-chip' }, `${st.L.moves.length} ordre${st.L.moves.length > 1 ? 's' : ''}`),
+          q.gset.fortify ? h('span', { class: 'cq-chip' }, my.fortReady ? '🛡️ prêt' : `🛡️ dans ${my.fortIn}`) : null,
+          q.gset.fog && q.gset.spy ? h('span', { class: 'cq-chip' }, `🔍 ${my.spyLeft}`) : null));
+      }
+      if (st.comp) {
+        const c = st.comp, attack = q.owner[c.to] !== S.you;
+        const tv = my.troops[c.to];
+        const setN = n => { c.n = Math.max(1, Math.min(c.max, n)); draw(); };
+        parts.push(h('div', { class: 'cq-box comp' },
+          h('b', {}, attack ? `⚔️ Attaquer ${cqZName(c.to)}` : `➡️ Déplacer vers ${cqZName(c.to)}`),
+          h('p', { class: 'hint' }, `Depuis ${cqZName(c.from)}. ${attack ? `En face : ${tv === undefined ? '? troupes (cachées)' : `${tv} troupe${tv > 1 ? 's' : ''}`}${q.owner[c.to] == null ? ', neutre' : ` de ${cqName(q.owner[c.to])}`}.` : ''}`),
+          h('div', { class: 'cq-step' },
+            h('button', { type: 'button', class: 'btn', onclick: () => setN(c.n - 1), 'aria-label': 'Moins' }, '−'),
+            h('span', { class: 'cq-n' }, String(c.n)),
+            h('button', { type: 'button', class: 'btn', onclick: () => setN(c.n + 1), 'aria-label': 'Plus' }, '+')),
+          h('div', { class: 'rev-chips' },
+            h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(1) }, '1'),
+            h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(Math.ceil(c.max / 2)) }, 'Moitié'),
+            h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(c.max) }, `Tout sauf 1 (${c.max})`)),
+          h('div', { class: 'cq-actions' },
+            h('button', { type: 'button', class: 'btn accent', onclick: () => {
+              const mv = { from: c.from, to: c.to, n: c.n };
+              if (c.idx >= 0) st.L.moves[c.idx] = mv; else st.L.moves.push(mv);
+              st.comp = null; changed();
+            } }, attack ? `Attaquer avec ${c.n}` : `Envoyer ${c.n}`),
+            c.idx >= 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.L.moves.splice(c.idx, 1); st.comp = null; changed(); } }, 'Supprimer') : null,
+            h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.comp = null; draw(); } }, 'Annuler'))));
+      } else if (st.sel != null && my.playing) {
+        const z = st.sel, zz = M.zones[z], pl = st.L.place[z] || 0;
+        const setPl = n => { n = Math.max(0, Math.min(n, pl + reinLeft())); if (n) st.L.place[z] = n; else delete st.L.place[z];
+          // garder des ordres possibles
+          while (avail(z) < 0 && st.L.moves.some(mv => mv.from === z)) { const i = st.L.moves.findIndex(mv => mv.from === z); st.L.moves[i].n -= 1; if (st.L.moves[i].n < 1) st.L.moves.splice(i, 1); }
+          changed(); };
+        const isFort = st.L.fortify === z;
+        parts.push(h('div', { class: 'cq-box' },
+          h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name), h('span', { class: 'hint' }, `${(my.troops[z] || 0) + pl} troupes${pl ? ` (+${pl})` : ''}`),
+            h('button', { type: 'button', class: 'cq-close', 'aria-label': 'Fermer', onclick: () => { st.sel = null; draw(); } }, '✕')),
+          h('div', { class: 'cq-actions' },
+            h('button', { type: 'button', class: 'btn ghost small', disabled: !pl || null, onclick: () => setPl(pl - 1) }, '− 1'),
+            h('button', { type: 'button', class: 'btn small', disabled: rl < 1 || null, onclick: () => setPl(pl + 1) }, '+1 renfort'),
+            h('button', { type: 'button', class: 'btn small', disabled: rl < 1 || null, onclick: () => setPl(pl + Math.min(5, rl)) }, `+${Math.max(1, Math.min(5, rl))}`),
+            rl > 0 ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => setPl(pl + rl) }, 'Tout ici') : null),
+          q.gset.fortify ? h('button', { type: 'button', class: 'btn ghost small', disabled: (!my.fortReady && !isFort) || null, onclick: () => {
+            if (isFort) st.L.fortify = null;
+            else { st.L.fortify = z; st.L.moves = st.L.moves.filter(mv => mv.from !== z); }
+            changed();
+          } }, isFort ? '🛡️ Fortifiée · annuler' : my.fortReady ? '🛡️ Fortifier' : `🛡️ dans ${my.fortIn} manche${my.fortIn > 1 ? 's' : ''}`) : null,
+          h('p', { class: 'hint' }, isFort ? 'Fortifiée : défense doublée, mais elle n\'envoie pas de troupes.' : 'Touche une zone voisine (bord jaune) pour attaquer ou déplacer.')));
+      } else if (st.info != null) {
+        const z = st.info, zz = M.zones[z], o = q.owner[z], tv = my.troops[z];
+        const reg = M.regions[zz.region];
+        const hidden = tv === undefined;
+        parts.push(h('div', { class: 'cq-box' },
+          h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name), h('button', { type: 'button', class: 'cq-close', 'aria-label': 'Fermer', onclick: () => { st.info = null; draw(); } }, '✕')),
+          h('p', {}, o == null ? 'Neutre' : o === S.you ? 'À toi' : `À ${cqName(o)}`, ' · ', hidden ? 'troupes cachées' : `${tv} troupe${tv > 1 ? 's' : ''}`, h('span', { class: 'hint' }, ` · ${reg.name} (+${reg.bonus} si complète)`)),
+          hidden && my.spyLeft > 0 && my.playing ? h('button', { type: 'button', class: 'btn small', onclick: () => act('cq-spy', { zone: z }) }, `🔍 Espionner (${my.spyLeft} restant${my.spyLeft > 1 ? 's' : ''})`) : null));
+      } else if (my.playing && !st.L.ready) {
+        parts.push(h('p', { class: 'hint cq-help' }, rl > 0 ? 'Touche une de tes zones pour placer tes renforts, puis une zone voisine pour attaquer.' : 'Touche une de tes zones, puis une zone voisine pour attaquer ou déplacer des troupes.'));
+      }
+      if (st.L.moves.length && my.playing) {
+        parts.push(h('ul', { class: 'cq-orders' }, st.L.moves.map((mv, i) => {
+          const attack = q.owner[mv.to] !== S.you;
+          return h('li', {},
+            h('button', { type: 'button', class: 'cq-ord', disabled: st.L.ready || null, onclick: () => { st.sel = mv.from; st.comp = { from: mv.from, to: mv.to, idx: i, n: mv.n, max: avail(mv.from, i) }; draw(); } },
+              `${attack ? '⚔️' : '➡️'} ${cqZName(mv.from)} → ${cqZName(mv.to)}`, h('b', {}, ` ${mv.n}`)),
+            st.L.ready ? null : h('button', { type: 'button', class: 'cq-x', 'aria-label': 'Supprimer l\'ordre', onclick: () => { st.L.moves.splice(i, 1); changed(); } }, '✕'));
+        })));
+      }
+      if (my.playing) {
+        const readyN = alive.filter(p => q.readyIds.includes(p)).length;
+        parts.push(h('div', { class: 'cq-validate' },
+          st.L.ready
+            ? h('button', { type: 'button', class: 'btn block', onclick: () => send(false) }, '✏️ Modifier mes ordres')
+            : h('button', { type: 'button', class: 'btn accent block', onclick: () => { st.sel = null; st.comp = null; st.L.ready = true; send(true); draw(); } }, rl > 0 ? `✅ Valider (${rl} renfort${rl > 1 ? 's' : ''} placé${rl > 1 ? 's' : ''} au hasard)` : '✅ Valider mes ordres'),
+          h('p', { class: 'vote-status' }, st.L.ready ? `Ordres envoyés. ${readyN}/${alive.length} prêts.` : `${readyN}/${alive.length} prêts`)));
+      }
+      if (S.hostId === S.you && q.readyIds.length < alive.length) parts.push(h('button', { type: 'button', class: 'btn ghost small', onclick: () => act('close') }, 'Résoudre la manche sans attendre'));
+      const L = my.last;
+      if (L && L.ev.length) {
+        const items = L.ev.map(e => cqEvText(e, q)).filter(Boolean);
+        parts.push(h('details', { class: 'cq-last' }, h('summary', {}, `Manche ${L.round} : ce qui s'est passé`),
+          h('ul', {}, items.map(it => h('li', {}, `${it.icon} ${it.txt}`))),
+          h('button', { type: 'button', class: 'btn ghost small', onclick: replay }, '▶︎ Revoir l\'animation')));
+      }
+      panel.replaceChildren(...parts);
+    }
+
+    function update(first) {
+      const q = Q();
+      const rk = `${q.round}`;
+      if (!st.L || st.L.key !== rk) {
+        const o = me().orders;
+        st.L = { key: rk, place: o ? { ...o.place } : {}, moves: o ? o.moves.map(x => ({ ...x })) : [], fortify: o ? o.fortify : null, ready: !!me().ready };
+        st.sel = null; st.comp = null;
+      }
+      if (st.sel != null && q.owner[st.sel] !== S.you) st.sel = null;
+      if (!st.fitted && m.svg.clientWidth) {
+        st.fitted = true;
+        const mine = q.zones.filter(z => q.owner[z] === S.you);
+        if (window.innerWidth < 900 && mine.length) phoneView(mine); else m.fit();
+      }
+      draw();
+      const L = me().last;
+      if (L && L.round > st.replayed) { st.replayed = L.round; if (!first || L.round === q.round - 1) setTimeout(replay, 300); }
+    }
+    // téléphone : vue centrée sur des zones, dans le tiers haut (le volet couvre le bas)
+    function phoneView(ids) {
+      const b = cqBounds(ids), v = m.view;
+      const cw = m.svg.clientWidth, ch = m.svg.clientHeight;
+      const vh = Math.max(b.h + 260, 520);
+      v.w = Math.max(vh * cw / ch, b.w + 120);
+      const H = v.w * ch / cw;
+      v.x = b.x + b.w / 2 - v.w / 2; v.y = b.y + b.h / 2 - H * 0.34;
+      m.apply();
+    }
+    function destroy() { window.removeEventListener('resize', onResize); clearTimeout(st.replayT); clearTimeout(st.sendT); }
+    return { key, el, update, destroy };
+  }
+
+  function cqFinal() {
+    const F = S.final;
+    if (!F || !F.ranking) return [emptyFinal('Aucune conquête jouée.')];
+    const out = [];
+    const win = F.ranking[0];
+    out.push(h('div', { class: 'card stack center-text' },
+      h('div', { class: 'big-emoji' }, '👑'),
+      h('h2', { class: 'q-title' }, win.id === S.you ? 'Tu as conquis la carte !' : `${cqName(win.id)} gagne la conquête !`),
+      h('p', { class: 'hint' }, `${win.zones} zones sur ${F.zones.length} après ${F.round} manche${F.round > 1 ? 's' : ''}.`)));
+    const m = cqMapSvg({ active: F.zones, interactive: false });
+    m.svg.classList.add('cq-preview', 'final');
+    const all = Object.fromEntries(F.zones.map(z => [z, (S.cqMe && S.cqMe.troops && S.cqMe.troops[z]) ?? 0]));
+    requestAnimationFrame(() => { m.fit(); cqPaint(m, F, all, null); });
+    out.push(h('div', { class: 'card stack' }, h('h3', {}, 'La carte finale'), m.svg));
+    out.push(h('div', { class: 'card stack' }, h('h3', {}, 'Classement'),
+      h('ol', { class: 'pu-rank' }, F.ranking.map((r, i) => h('li', { class: r.id === S.you ? 'me' : '' },
+        h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || (r.zones ? String(i + 1) : '💀')),
+        h('span', { class: 'cq-dot', style: `background:${cqColor(F, r.id)}` }),
+        h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.zones} zone${r.zones > 1 ? 's' : ''} · ${r.troops} troupes`)),
+        h('span', { class: 'pu-score' }, `+${[3, 2, 1][i] && (r.zones || i === 0) ? [3, 2, 1][i] : 0}`))))));
+    return out;
+  }
 
   // ================== AGENTS SECRETS ==================
   const CN_NAMES = { r: 'Rouge', b: 'Bleue' };
@@ -2839,6 +3393,8 @@
       parts.push(...rvFinal());
     } else if (S.game === 'codes') {
       parts.push(...cnFinal());
+    } else if (S.game === 'conquete') {
+      parts.push(...cqFinal());
     } else if (S.game === 'meme') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));

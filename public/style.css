@@ -1165,3 +1165,105 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .cn-word.long { font-size: clamp(9px, 2.6vw, 13.5px); letter-spacing: -.01em; }
 #topbar-right { display: flex; align-items: center; gap: 0; flex-wrap: nowrap; }
 @media (max-width: 400px) { .topbar .brand-name { font-size: 14px; } .topbar { padding-right: 10px; } #topbar-right .btn.small { padding-left: 12px; padding-right: 12px; } .chat-btn { margin-right: 6px; } }
+
+/* ---- Conquête Express ---- */
+.cq-game { display: flex; flex-direction: column; gap: 10px; }
+.cq-hud { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cq-round { font-family: var(--display); font-weight: 800; font-size: 17px; }
+.cq-players { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.cq-pl { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-size: 13px; }
+.cq-pl i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.cq-pl b { font-weight: 700; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cq-pl small { color: var(--muted); }
+.cq-pl em { font-style: normal; color: var(--ok); font-weight: 800; }
+.cq-pl.me { border-color: var(--ink); }
+.cq-pl.out { opacity: .5; }
+.cq-main { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.cq-mapbox { position: relative; border-radius: 14px; overflow: hidden; border: 2px solid var(--ink); background: #cfe3f1; height: min(64vh, 560px); min-height: 320px; }
+.cq-svg { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+.cq-svg.live { touch-action: none; cursor: grab; }
+.cq-svg.live:active { cursor: grabbing; }
+.cq-preview { width: 100%; height: auto; aspect-ratio: 1000 / 600; border-radius: 10px; border: 1.5px solid var(--line); display: block; }
+.cq-preview.final { aspect-ratio: 1000 / 640; }
+.cq-zone { stroke: #ffffff; stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: opacity .15s; }
+.cq-svg.live .cq-zone:not(.wild) { cursor: pointer; }
+.cq-zone.wild { stroke: #c9c3b8; }
+.cq-zone.sel { stroke: #1a2140; stroke-width: 3.5; }
+.cq-zone.tgt { stroke: #f5c400; stroke-width: 3; }
+.cq-zone.dim { opacity: .55; }
+.cq-rname { font: italic 700 21px var(--display); fill: rgba(60, 55, 40, .32); letter-spacing: .02em; }
+.cq-rname.wild { fill: rgba(90, 85, 75, .35); font-size: 17px; }
+.cq-badge { stroke-width: 2; }
+.cq-num { font: 800 12px var(--body); }
+.cq-plus { font: 800 10px var(--body); fill: #0b7a3e; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.cq-shield { font-size: 11px; }
+.cq-zname { font: 700 10px var(--body); fill: #1a2140; paint-order: stroke; stroke: rgba(255,255,255,.9); stroke-width: 3px; }
+.cq-svg.far .cq-zname { display: none; }
+.cq-svg.far .show .cq-zname { display: block; }
+.cq-anum { font: 800 11px var(--body); }
+.cq-draft { opacity: .55; }
+.cq-pulse { fill: rgba(245, 230, 99, .35); stroke: #f5c400; stroke-width: 3; vector-effect: non-scaling-stroke; animation: cqpulse 1.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.cq-fxline { stroke: #1a2140; stroke-width: 3; stroke-dasharray: 6 6; }
+@keyframes cqpulse { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.5); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .cq-pulse { animation: none; } }
+.cq-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.cq-zoom button { width: 40px; height: 40px; border-radius: 10px; border: 1.5px solid var(--ink); background: rgba(255,255,255,.92); font-size: 20px; font-weight: 800; color: var(--ink); cursor: pointer; }
+.cq-caption { position: absolute; left: 10px; right: 60px; bottom: 10px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(26,33,64,.92); color: #fff; font-size: 15px; line-height: 1.35; }
+.cq-caption[hidden] { display: none; }
+.cq-caption span { flex: 1; }
+.cq-caption .btn { color: #fff; border-color: rgba(255,255,255,.5); background: transparent; }
+.cq-panel { display: flex; flex-direction: column; gap: 10px; }
+.cq-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.cq-chip { padding: 5px 10px; border-radius: 999px; background: var(--surface-2); border: 1.5px solid var(--line); font-size: 14px; font-weight: 700; }
+.cq-chip.hot { background: var(--gold); border-color: var(--ink); }
+.cq-box { padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1.5px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.cq-box p { margin: 0; }
+.cq-box.comp { border: 2px solid var(--ink); background: #fffbe0; }
+.cq-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cq-step { display: flex; align-items: center; gap: 14px; }
+.cq-step .btn { width: 52px; height: 52px; padding: 0; font-size: 24px; }
+.cq-n { font: 800 34px var(--display); min-width: 52px; text-align: center; }
+.cq-help { margin: 0; }
+.cq-orders { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cq-orders li { display: flex; gap: 6px; }
+.cq-ord { flex: 1; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font: inherit; font-size: 15px; cursor: pointer; color: var(--ink); }
+.cq-x { width: 40px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; color: var(--a); font-weight: 800; }
+.cq-validate .vote-status { margin: 6px 0 0; }
+.cq-last summary { cursor: pointer; font-weight: 700; }
+.cq-last ul { margin: 8px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 15px; }
+.cq-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.room:has(.cq-game) .room-head h1 { font-size: 22px; }
+@media (min-width: 900px) {
+  .cq-main { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+  .cq-mapbox { height: calc(100vh - 230px); min-height: 480px; max-height: 760px; }
+  .cq-panel { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; }
+}
+@media (max-width: 899px) { .cq-mapbox { height: min(62vh, 560px); } }
+/* en partie : en-tête compact pour laisser la place à la carte */
+.room:has(.cq-game) .room-head h1 { display: none; }
+.room:has(.cq-game) .code-pill { display: none; }
+.room:has(.cq-game) .room-head { gap: 6px; }
+.room:has(.cq-game) .debug-band { font-size: 12px; padding: 6px 10px; }
+@media (max-width: 899px) { .room:has(.cq-game) .room-head .title span { font-size: 13px; } .room:has(.cq-game) .head-actions .btn { padding: 6px 10px; font-size: 13px; } }
+.cq-boxhead { display: flex; align-items: baseline; gap: 8px; }
+.cq-boxhead b { font-size: 17px; }
+.cq-close { margin-left: auto; width: 32px; height: 32px; flex: none; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface-2); cursor: pointer; font-weight: 800; color: var(--ink); align-self: center; }
+.cq-rname { fill: rgba(60, 55, 40, .24); }
+/* téléphone : la carte prend l'écran, les actions sont dans un volet posé en bas de la carte */
+@media (max-width: 899px) {
+  .cq-main { position: relative; }
+  .cq-mapbox { height: calc(100dvh - 150px); min-height: 440px; max-height: none; }
+  .cq-panel { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 50%; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: 16px; background: rgba(255,255,255,.97); border: 2px solid var(--ink); box-shadow: 0 -4px 20px rgba(26,33,64,.18); gap: 8px; z-index: 5; }
+  .cq-panel .cq-box { padding: 10px 12px; gap: 6px; }
+  .cq-panel .cq-step .btn { width: 46px; height: 46px; }
+  .cq-panel .cq-n { font-size: 28px; }
+  .cq-panel .cq-validate .btn { min-height: 46px; }
+  .cq-panel .vote-status { margin: 4px 0 0; font-size: 13px; }
+  .cq-panel .cq-chip { font-size: 13px; padding: 4px 9px; }
+  .cq-zoom { top: 8px; right: 8px; }
+  .cq-zoom button { width: 38px; height: 38px; }
+  .cq-caption { top: 8px; bottom: auto; right: 56px; font-size: 14px; }
+  .cq-hud { gap: 6px; }
+  .cq-pl { font-size: 12px; }
+}
+@media (max-width: 899px) { .cq-panel .cq-stats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .cq-panel .cq-chip { white-space: nowrap; } }

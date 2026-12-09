@@ -20,7 +20,8 @@ const { DEFIS } = require('./missions-defis');
 const PURETE = require('./purete-questions');
 const POLITIQUE = require('./politique-questions');
 const CN_WORDS = require('./mots-codes');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'purete', 'politique', 'revision'];
+const CQ_MAP = require('./public/conquete-carte.js');
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'conquete', 'purete', 'politique', 'revision'];
 // Deux sites, un seul code : SITE_MODE=revision → « Fini les bêtises » (révisions uniquement)
 const SITE_MODE = process.env.SITE_MODE === 'revision' ? 'revision' : 'fun';
 const SITE_GAMES = SITE_MODE === 'revision' ? ['revision'] : GAMES.filter(g => g !== 'revision');
@@ -119,6 +120,8 @@ function createRoom(game) {
     po: null,                // Test politique
     chat: [],                // chat général du groupe (garde les 100 derniers messages)
     cn: null,                // Agents Secrets
+    cq: null,                // Conquête Express
+    cqSet: { size: 'auto', rounds: 10, timer: 60, fog: true, fortify: true, spy: true },
     cnSet: { mode: 'auto', mute: true },
     cnTeams: {},             // id -> 'r' | 'b' (gardé d'une partie à l'autre)
     cnCaps: { r: null, b: null },
@@ -182,6 +185,7 @@ function checkProgress(room) {
   if (room.game === 'politique') return poCheck(room);
   if (room.game === 'revision') return rvCheck(room);
   if (room.game === 'codes') return cnCheck(room);
+  if (room.game === 'conquete') return cqCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -777,6 +781,238 @@ function raPrivate(room, pid) {
     myAnswerId: mine ? mine.id : null,
     myVote: r.votes.get(pid) || null,
   };
+}
+
+// ---------- Conquête Express ----------
+const CQ_Z = Object.fromEntries(CQ_MAP.zones.map(z => [z.id, z]));
+const CQ_MAX_PLAYERS = 6;
+function cqClearTimer(room) { const q = room.cq; if (q && q.timer) { clearTimeout(q.timer); q.timer = null; } }
+// combat : chaque troupe engagée (6 max par passe) touche avec une probabilité ; le défenseur est avantagé
+function cqBattle(a, d, mode) {
+  const pa = 0.5, pd = mode === 'fort' ? 0.8 : mode === 'def' ? 0.6 : 0.5;
+  while (a > 0 && d > 0) {
+    let ha = 0, hd = 0;
+    for (let i = 0; i < Math.min(a, 6); i++) if (crypto.randomInt(1000) < pa * 1000) ha++;
+    for (let i = 0; i < Math.min(d, 6); i++) if (crypto.randomInt(1000) < pd * 1000) hd++;
+    d -= ha; a -= hd;
+  }
+  return [Math.max(0, a), Math.max(0, d)];
+}
+function cqSize(room, n) {
+  const s = room.cqSet.size;
+  return s === 'auto' ? (n <= 3 ? 'petite' : 'moyenne') : s;
+}
+function cqDist(active, from) {
+  const dist = { [from]: 0 }; const qq = [from];
+  while (qq.length) { const x = qq.shift(); for (const y of CQ_Z[x].nb) if (active.has(y) && dist[y] === undefined) { dist[y] = dist[x] + 1; qq.push(y); } }
+  return dist;
+}
+function cqStart(room) {
+  const online = connectedPlayers(room);
+  if (online.length < 2) return 'Il faut au moins 2 joueurs.';
+  if (online.length > CQ_MAX_PLAYERS) return `${CQ_MAX_PLAYERS} joueurs maximum pour Conquête Express.`;
+  cqClearTimer(room);
+  const size = cqSize(room, online.length);
+  const regions = CQ_MAP.sets[size];
+  const zones = CQ_MAP.zones.filter(z => regions.includes(z.region)).map(z => z.id);
+  const active = new Set(zones);
+  const players = shuffle(online.map(p => p.id));
+  const owner = {}, troops = {};
+  for (const z of zones) { owner[z] = null; troops[z] = 2; }
+  // départs : 2 zones voisines par joueur, le plus loin possible des autres
+  const taken = [];
+  for (const pid of players) {
+    const far = z => taken.length ? Math.min(...taken.map(t => { const d = cqDist(active, t)[z]; return d === undefined ? 99 : d; })) : crypto.randomInt(10);
+    const free = zones.filter(z => owner[z] === null);
+    const best = Math.max(...free.map(far));
+    const a = pick(free.filter(z => far(z) === best));
+    owner[a] = pid; troops[a] = 5; taken.push(a);
+    const nbs = CQ_Z[a].nb.filter(z => active.has(z) && owner[z] === null);
+    if (nbs.length) { const b = nbs.reduce((x, y) => (far(y) > far(x) ? y : x)); owner[b] = pid; troops[b] = 5; taken.push(b); }
+  }
+  room.cq = { size, zones, owner, troops, players, colors: Object.fromEntries(players.map((p, i) => [p, i])),
+    round: 0, maxRounds: room.cqSet.rounds, set: { ...room.cqSet }, orders: new Map(), ready: new Set(), rein: {},
+    fortCd: {}, spyLeft: Object.fromEntries(players.map(p => [p, 2])), spied: {}, eliminated: [], last: null,
+    endsAt: null, timer: null, winner: null, ranking: null, scores: new Map(), history: [] };
+  room.phase = 'cqplay';
+  cqRound(room);
+  return null;
+}
+const cqAlive = q => q.players.filter(p => !q.eliminated.includes(p));
+const cqZonesOf = (q, pid) => q.zones.filter(z => q.owner[z] === pid);
+function cqRegionsHeld(q, pid) {
+  return CQ_MAP.regions.filter(r => CQ_MAP.sets[q.size].includes(r.id) && r.zones.every(z => q.owner[z] === pid));
+}
+function cqRein(q, pid) {
+  const n = cqZonesOf(q, pid).length;
+  return 3 + Math.floor(n / 3) + cqRegionsHeld(q, pid).reduce((a, r) => a + r.bonus, 0);
+}
+function cqRound(room) {
+  const q = room.cq;
+  cqClearTimer(room);
+  q.round += 1;
+  q.orders = new Map(); q.ready = new Set(); q.spied = {};
+  q.rein = Object.fromEntries(cqAlive(q).map(p => [p, cqRein(q, p)]));
+  room.round = q.round;
+  if (q.set.timer) {
+    q.endsAt = Date.now() + q.set.timer * 1000;
+    q.timer = setTimeout(() => { if (room.cq === q && room.phase === 'cqplay') { cqResolve(room); broadcast(room); } }, q.set.timer * 1000 + 400);
+  } else q.endsAt = null;
+}
+function cqVisible(q, pid) {
+  if (!q.set.fog || !q.players.includes(pid) || q.eliminated.includes(pid) || q.winner) return null; // tout visible
+  const v = new Set();
+  for (const z of cqZonesOf(q, pid)) { v.add(z); for (const n of CQ_Z[z].nb) v.add(n); }
+  for (const z of q.spied[pid] || []) v.add(z);
+  return v;
+}
+// nettoie et vérifie les ordres d'un joueur ; renvoie une erreur ou l'ordre propre
+function cqCleanOrders(q, pid, body) {
+  const mine = new Set(cqZonesOf(q, pid));
+  const place = {};
+  let total = 0;
+  for (const [k, v] of Object.entries(body.place || {})) {
+    const z = Number(k), n = Number(v);
+    if (!mine.has(z) || !Number.isInteger(n) || n < 0) return 'Renfort invalide.';
+    if (n) { place[z] = n; total += n; }
+  }
+  if (total > (q.rein[pid] || 0)) return 'Trop de renforts placés.';
+  let fortify = null;
+  if (body.fortify !== undefined && body.fortify !== null) {
+    const z = Number(body.fortify);
+    if (!q.set.fortify) return 'Fortifier est désactivé.';
+    if (!mine.has(z)) return 'Tu ne peux fortifier que tes zones.';
+    if ((q.fortCd[pid] || 0) > q.round) return 'Fortifier n\'est pas encore rechargé.';
+    fortify = z;
+  }
+  const moves = [], used = {};
+  for (const m of Array.isArray(body.moves) ? body.moves.slice(0, 60) : []) {
+    const from = Number(m.from), to = Number(m.to), n = Number(m.n);
+    if (!mine.has(from) || !q.zones.includes(to) || !CQ_Z[from].nb.includes(to)) return 'Ordre invalide : zones non voisines.';
+    if (from === fortify) return 'Une zone fortifiée ne peut pas envoyer de troupes.';
+    if (!Number.isInteger(n) || n < 1) return 'Nombre de troupes invalide.';
+    used[from] = (used[from] || 0) + n;
+    if (used[from] > q.troops[from] + (place[from] || 0) - 1) return `Pas assez de troupes à ${CQ_Z[from].name} (il faut en laisser 1).`;
+    moves.push({ from, to, n });
+  }
+  return { place, moves, fortify };
+}
+function cqCheck(room) {
+  const q = room.cq;
+  if (!q || room.phase !== 'cqplay') return;
+  const need = cqAlive(q).filter(id => room.players.has(id) && isConnected(room.players.get(id)));
+  if (need.length && need.every(id => q.ready.has(id))) cqResolve(room);
+}
+function cqResolve(room) {
+  const q = room.cq;
+  cqClearTimer(room);
+  const ev = [];
+  const before = { owner: { ...q.owner }, troops: { ...q.troops } };
+  const alive = cqAlive(q);
+  const ord = pid => q.orders.get(pid) || { place: {}, moves: [], fortify: null };
+  // 1. renforts (ceux qui ne sont pas placés vont sur les frontières)
+  for (const pid of alive) {
+    const o = ord(pid), mine = cqZonesOf(q, pid);
+    let left = q.rein[pid] || 0;
+    for (const [z, n] of Object.entries(o.place)) { const k = Math.min(n, left); q.troops[z] += k; left -= k; }
+    const border = mine.filter(z => CQ_Z[z].nb.some(n => q.zones.includes(n) && q.owner[n] !== pid));
+    const pool = border.length ? border : mine;
+    while (left > 0 && pool.length) { q.troops[pick(pool)] += 1; left -= 1; }
+  }
+  // 2. fortifications
+  const fort = new Set();
+  for (const pid of alive) { const f = ord(pid).fortify; if (f !== null && f !== undefined && q.owner[f] === pid) { fort.add(Number(f)); q.fortCd[pid] = q.round + 3; ev.push({ t: 'fort', z: Number(f), p: pid }); } }
+  // 3. départs
+  const moves = [];
+  for (const pid of alive) for (const m of ord(pid).moves) {
+    if (q.owner[m.from] !== pid || fort.has(m.from)) continue;
+    const n = Math.min(m.n, q.troops[m.from] - 1);
+    if (n < 1) continue;
+    q.troops[m.from] -= n;
+    moves.push({ p: pid, from: m.from, to: m.to, n, attack: before.owner[m.to] !== pid });
+  }
+  // 4. attaques qui se croisent sur le même chemin : combat au milieu
+  for (const a of moves) for (const b of moves) {
+    if (a === b || a.done || b.done || !a.attack || !b.attack || a.p === b.p) continue;
+    if (a.from === b.to && a.to === b.from) {
+      const [x, y] = cqBattle(a.n, b.n, 'open');
+      ev.push({ t: 'clash', a: a.from, b: b.from, pa: a.p, pb: b.p, na: a.n, nb: b.n, ra: x, rb: y });
+      a.n = x; b.n = y; a.done = b.done = true;
+    }
+  }
+  // 5. déplacements vers ses propres zones
+  for (const m of moves) if (!m.attack && m.n > 0) { q.troops[m.to] += m.n; ev.push({ t: 'move', from: m.from, to: m.to, p: m.p, n: m.n }); }
+  // 6. attaques, regroupées par cible
+  const byTarget = {};
+  for (const m of moves) if (m.attack && m.n > 0) (byTarget[m.to] = byTarget[m.to] || []).push(m);
+  for (const [tz, list] of Object.entries(byTarget)) {
+    const z = Number(tz);
+    const sides = {};
+    for (const m of list) { sides[m.p] = sides[m.p] || { p: m.p, n: 0, from: [] }; sides[m.p].n += m.n; sides[m.p].from.push(m.from); }
+    let att = Object.values(sides).sort((x, y) => y.n - x.n);
+    const startAtt = att.map(x => ({ p: x.p, n: x.n, from: x.from }));
+    // plusieurs attaquants : ils se battent d'abord entre eux
+    let cur = att[0];
+    for (const other of att.slice(1)) {
+      const [x, y] = cqBattle(cur.n, other.n, 'open');
+      if (x > 0) cur.n = x; else if (y > 0) { cur = other; cur.n = y; } else { cur = { p: null, n: 0 }; }
+    }
+    const defP = q.owner[z], defN = q.troops[z];
+    if (!cur.p || cur.n <= 0) { ev.push({ t: 'attack', z, att: startAtt, def: defP, dn: defN, win: defP, left: defN, multi: att.length > 1 }); continue; }
+    if (defP === cur.p) { q.troops[z] += cur.n; continue; }
+    const [x, y] = defN > 0 ? cqBattle(cur.n, defN, fort.has(z) ? 'fort' : 'def') : [cur.n, 0];
+    if (x > 0 && y === 0) { q.owner[z] = cur.p; q.troops[z] = x; }
+    else q.troops[z] = Math.max(1, y);
+    ev.push({ t: 'attack', z, att: startAtt, def: defP, dn: defN, fort: fort.has(z), win: q.owner[z], left: q.troops[z], multi: att.length > 1 });
+  }
+  // 7. éliminations, fin de partie
+  for (const pid of alive) if (!cqZonesOf(q, pid).length) { q.eliminated.push(pid); ev.push({ t: 'elim', p: pid }); }
+  q.last = { round: q.round, ev, before };
+  q.history.push({ round: q.round, counts: Object.fromEntries(q.players.map(p => [p, cqZonesOf(q, p).length])) });
+  const still = cqAlive(q);
+  const top = still.map(p => [p, cqZonesOf(q, p).length]).sort((a, b) => b[1] - a[1]);
+  if (still.length <= 1 || q.round >= q.maxRounds || (top[0] && top[0][1] >= Math.ceil(q.zones.length * 2 / 3))) return cqEnd(room);
+  cqRound(room);
+}
+function cqEnd(room) {
+  const q = room.cq;
+  cqClearTimer(room);
+  q.endsAt = null;
+  const tot = p => cqZonesOf(q, p).reduce((a, z) => a + q.troops[z], 0);
+  q.ranking = q.players.map(p => ({ id: p, zones: cqZonesOf(q, p).length, troops: tot(p), out: q.eliminated.indexOf(p) }))
+    .sort((a, b) => b.zones - a.zones || b.troops - a.troops || b.out - a.out);
+  q.winner = q.ranking[0].id;
+  [3, 2, 1].forEach((pts, i) => { const r = q.ranking[i]; if (r && (r.zones > 0 || i === 0)) q.scores.set(r.id, (q.scores.get(r.id) || 0) + pts); });
+  room.phase = 'final';
+}
+function cqState(room) {
+  const q = room.cq;
+  const base = { set: room.cqSet, maxPlayers: CQ_MAX_PLAYERS };
+  if (!q) return base;
+  return { ...base, size: q.size, zones: q.zones, owner: q.owner, players: q.players, colors: q.colors, round: q.round, maxRounds: q.maxRounds,
+    gset: q.set, endsAt: q.endsAt, readyIds: [...q.ready], eliminated: q.eliminated, winner: q.winner, ranking: q.ranking,
+    held: Object.fromEntries(q.players.map(p => [p, cqRegionsHeld(q, p).map(r => r.id)])), counts: Object.fromEntries(q.players.map(p => [p, cqZonesOf(q, p).length])),
+    history: q.history, scores: Object.fromEntries(q.scores) };
+}
+// ce que chaque joueur a le droit de voir (brouillard de guerre)
+function cqPrivate(room, pid) {
+  const q = room.cq;
+  if (!q) return null;
+  const vis = cqVisible(q, pid);
+  const can = z => !vis || vis.has(Number(z));
+  const troops = {}; for (const z of q.zones) if (can(z)) troops[z] = q.troops[z];
+  let last = null;
+  if (q.last) {
+    const seen = e => !vis || [e.z, e.from, e.to, e.a, e.b].some(z => z !== undefined && vis.has(z)) || e.t === 'elim' || e.p === pid || e.pa === pid || e.pb === pid || e.def === pid || (e.att || []).some(x => x.p === pid);
+    const prevVis = !vis ? null : new Set([...vis]);
+    last = { round: q.last.round, ev: q.last.ev.filter(seen), beforeOwner: q.last.before.owner,
+      beforeTroops: Object.fromEntries(Object.entries(q.last.before.troops).filter(([z]) => !prevVis || prevVis.has(Number(z)))) };
+  }
+  const me = q.players.includes(pid) && !q.eliminated.includes(pid);
+  return { troops, visible: vis ? [...vis] : null, last, playing: me,
+    rein: me ? q.rein[pid] || 0 : 0, orders: me ? q.orders.get(pid) || null : null, ready: q.ready.has(pid),
+    fortReady: me && q.set.fortify && (q.fortCd[pid] || 0) <= q.round, fortIn: Math.max(0, (q.fortCd[pid] || 0) - q.round),
+    spyLeft: me && q.set.fog && q.set.spy ? q.spyLeft[pid] : 0, spied: [...(q.spied[pid] || [])] };
 }
 
 // ---------- Agents Secrets ----------
@@ -1552,6 +1788,27 @@ function botTodo(room, b) {
         t.push([`mj${x.pid}:${x.claimAt}`, soon(), post('ms-judge', { pid: x.pid, vote: crypto.randomInt(4) ? 'yes' : 'fire' })]);
     }
   }
+  const cq = room.cq;
+  if (room.game === 'conquete' && cq && ph === 'cqplay' && cqAlive(cq).includes(b.id) && !cq.ready.has(b.id)) {
+    t.push([`cq${cq.round}`, 2500 + crypto.randomInt(4000), () => {
+      if (room.cq !== cq || room.phase !== 'cqplay') return;
+      const mine = cqZonesOf(cq, b.id);
+      const foes = z => CQ_Z[z].nb.filter(n => cq.zones.includes(n) && cq.owner[n] !== b.id);
+      const border = mine.filter(z => foes(z).length);
+      const place = {};
+      const tr = Object.fromEntries(mine.map(z => [z, cq.troops[z]]));
+      for (let i = 0; i < (cq.rein[b.id] || 0); i++) { const z = pick(border.length ? border : mine); place[z] = (place[z] || 0) + 1; tr[z] += 1; }
+      const moves = [];
+      for (const z of mine) {
+        const free = tr[z] - 1;
+        if (free < 1) continue;
+        const targets = foes(z).sort((x, y) => cq.troops[x] - cq.troops[y]);
+        if (targets.length && free >= Math.ceil(cq.troops[targets[0]] * 1.4) + 1) moves.push({ from: z, to: targets[0], n: free });
+        else if (!targets.length) { const nb = CQ_Z[z].nb.filter(n => border.includes(n)); if (nb.length) moves.push({ from: z, to: pick(nb), n: free }); }
+      }
+      return botPost(room, b, 'cq-orders', { place, moves, fortify: null, ready: true });
+    }]);
+  }
   const cn = room.cn;
   if (room.game === 'codes' && cn && ph === 'cnplay') {
     if (cn.step === 'clue' && cnGiver(room) === b.id) {
@@ -1597,6 +1854,7 @@ function gameScores(room) {
     case 'meme': return room.mm ? Object.fromEntries(room.mm.scores) : {};
     case 'revision': return room.rv ? Object.fromEntries(room.rv.scores) : {};
     case 'codes': return room.cn ? Object.fromEntries(room.cn.scores) : {};
+    case 'conquete': return room.cq ? Object.fromEntries(room.cq.scores) : {};
     case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
     case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
     case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
@@ -1643,6 +1901,7 @@ function finalState(room) {
     case 'politique': return room.po ? poResults(room) : { themes: [], rows: [], levels: [], total: 0 };
     case 'revision': return rvResults(room);
     case 'codes': return room.cn ? cnState(room) : null;
+    case 'conquete': return room.cq ? cqState(room) : null;
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -1657,6 +1916,7 @@ function publicState(room) {
   if (qdn) voteMap = room.phase === 'prompts' ? new Map([...room.q.ready].map(id => [id, true])) : room.q.votes;
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
+  if (room.game === 'conquete') voteMap = room.cq && room.phase === 'cqplay' ? new Map([...room.cq.ready].map(id => [id, true])) : new Map();
   if (room.game === 'codes') voteMap = room.cn && room.phase === 'cnplay' && room.cn.step === 'guess' ? room.cn.votes : new Map();
   if (room.game === 'revision') voteMap = room.rv && room.phase === 'rvq' ? room.rv.answers : new Map();
   if (room.game === 'politique') voteMap = room.po && room.phase === 'polq' ? new Map([...room.po.answers.keys()].filter(id => poDone(room, id)).map(id => [id, true])) : new Map();
@@ -1700,6 +1960,7 @@ function publicState(room) {
     mm: room.game === 'meme' ? mmState(room) : null,
     rv: room.game === 'revision' ? rvState(room) : null,
     cn: room.game === 'codes' ? cnState(room) : null,
+    cq: room.game === 'conquete' ? cqState(room) : null,
     site: SITE_MODE,
     po: room.game === 'politique' ? { total: room.po ? room.po.qs.length : POLITIQUE.themes.reduce((a, t) => a + t.items.length, 0),
       qs: room.po && room.phase === 'polq' ? room.po.qs.map(q => ({ theme: q.theme, t: q.t })) : null,
@@ -1739,7 +2000,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, cnMe: room.game === 'codes' ? cnPrivate(room, p.id) : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null } : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, cnMe: room.game === 'codes' ? cnPrivate(room, p.id) : null, cqMe: room.game === 'conquete' ? cqPrivate(room, p.id) : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null } : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -1768,7 +2029,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -1883,6 +2144,13 @@ async function handleApi(req, res, url) {
       if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
       if (typeof body.puAdult === 'boolean') room.puAdult = body.puAdult;
       if (['auto', 'equipes', 'fantome', 'duo'].includes(body.cnMode)) room.cnSet.mode = body.cnMode;
+      if (body.cq && typeof body.cq === 'object') {
+        const C = body.cq, cs = room.cqSet;
+        if (['auto', 'petite', 'moyenne', 'grande'].includes(C.size)) cs.size = C.size;
+        if ([6, 8, 10, 12, 15].includes(C.rounds)) cs.rounds = C.rounds;
+        if ([0, 30, 45, 60, 90].includes(C.timer)) cs.timer = C.timer;
+        for (const k of ['fog', 'fortify', 'spy']) if (typeof C[k] === 'boolean') cs[k] = C[k];
+      }
       if (typeof body.cnMute === 'boolean') room.cnSet.mute = body.cnMute;
       if (body.cnShuffle === true) {
         const online = shuffle(connectedPlayers(room));
@@ -1922,6 +2190,12 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'conquete') {
+        const err = cqStart(room);
+        if (err) return json(res, 409, { error: err });
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -2018,7 +2292,7 @@ async function handleApi(req, res, url) {
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       bankScores(room);
-      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -2181,6 +2455,33 @@ async function handleApi(req, res, url) {
       if (a.pid === p.id) return json(res, 400, { error: 'Tu ne peux pas voter pour ta propre réponse 😉' });
       room.ra.votes.set(p.id, a.id);
       raCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    // --- Conquête Express ---
+    case 'cq-orders': {
+      const q = room.cq;
+      if (room.game !== 'conquete' || room.phase !== 'cqplay') return json(res, 409, { error: 'La manche est terminée.' });
+      if (!cqAlive(q).includes(p.id)) return json(res, 403, { error: 'Tu ne joues pas cette partie.' });
+      const o = cqCleanOrders(q, p.id, body);
+      if (typeof o === 'string') return json(res, 400, { error: o });
+      q.orders.set(p.id, o);
+      if (body.ready === true) q.ready.add(p.id);
+      if (body.ready === false) q.ready.delete(p.id);
+      cqCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'cq-spy': {
+      const q = room.cq;
+      if (room.game !== 'conquete' || room.phase !== 'cqplay') return json(res, 409, { error: 'La manche est terminée.' });
+      if (!q.set.fog || !q.set.spy) return json(res, 409, { error: 'L\'espionnage est désactivé.' });
+      if (!cqAlive(q).includes(p.id) || !(q.spyLeft[p.id] > 0)) return json(res, 409, { error: 'Plus d\'espionnage disponible.' });
+      const z = Number(body.zone);
+      const vis = cqVisible(q, p.id);
+      if (!q.zones.includes(z) || (vis && vis.has(z))) return json(res, 400, { error: 'Cette zone est déjà visible.' });
+      q.spyLeft[p.id] -= 1;
+      (q.spied[p.id] = q.spied[p.id] || []).push(z);
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -2443,6 +2744,11 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'conquete' && room.cq && room.phase === 'cqplay') {
+        cqResolve(room); // « résoudre sans attendre »
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'revision' && room.rv) {
         if (room.phase === 'rvq') rvReveal(room);
         else { rvClearTimer(room); room.phase = 'final'; }
@@ -2493,10 +2799,10 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room);
+      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room);
       bankScores(room);
       if (SITE_GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null; room.cq = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -2533,7 +2839,7 @@ function indexHtml() {
       .replace('<body>', '<body data-site="revision">')
       .replace('<script src="/app.js"></script>', `${cfg}<script src="/revision/engine.js"></script><script src="/revision/all.js"></script><script src="/app.js"></script>`);
   } else {
-    html = html.replace('<script src="/app.js"></script>', `${cfg}<script src="/app.js"></script>`);
+    html = html.replace('<script src="/app.js"></script>', `${cfg}<script src="/conquete-carte.js"></script><script src="/app.js"></script>`);
   }
   return (INDEX_CACHE = html);
 }
