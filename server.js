@@ -970,8 +970,8 @@ function cqResolve(room) {
   q.last = { round: q.round, ev, before };
   q.history.push({ round: q.round, counts: Object.fromEntries(q.players.map(p => [p, cqZonesOf(q, p).length])) });
   const still = cqAlive(q);
-  const top = still.map(p => [p, cqZonesOf(q, p).length]).sort((a, b) => b[1] - a[1]);
-  if (still.length <= 1 || q.round >= q.maxRounds || (top[0] && top[0][1] >= Math.ceil(q.zones.length * 2 / 3))) return cqEnd(room);
+  // pas de limite de manches : on joue jusqu'au dernier survivant (garde-fou à 300 manches)
+  if (still.length <= 1 || q.round >= 300) return cqEnd(room);
   cqRound(room);
 }
 function cqEnd(room) {
@@ -2291,6 +2291,7 @@ async function handleApi(req, res, url) {
     // --- Finir le jeu (tous les jeux) ---
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
+      if (room.game === 'conquete' && room.cq && room.phase === 'cqplay') cqEnd(room); // partie arrêtée : classement aux territoires
       bankScores(room);
       if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });

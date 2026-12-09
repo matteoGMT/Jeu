@@ -470,7 +470,7 @@
     if (S.game === 'purete') return 'Test de pureté';
     if (S.game === 'politique') return 'Orientation politique';
     if (S.game === 'codes') return 'Agents Secrets';
-    if (S.game === 'conquete') return S.cq && S.cq.round ? `Manche ${S.cq.round}/${S.cq.maxRounds}` : 'Conquête Express';
+    if (S.game === 'conquete') return S.cq && S.cq.round ? `Manche ${S.cq.round}` : 'Conquête Express';
     if (S.game === 'revision') return S.rv && S.rv.total ? `Question ${S.round}/${S.rv.total}` : 'Révisions';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
@@ -1646,8 +1646,6 @@
       h('p', { class: 'hint' }, `${active.length} zones en jeu (les terres hachurées ne sont pas jouées). 2 à 6 joueurs.`),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Taille de la carte'),
         h('div', { class: 'rev-chips' }, [['auto', 'Auto'], ['petite', 'Petite · 16'], ['moyenne', 'Moyenne · 24'], ['grande', 'Grande · 30']].map(([k, l]) => chip(set.size === k, l, () => setCq({ size: k }))))),
-      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Nombre de manches'),
-        h('div', { class: 'rev-chips' }, [6, 8, 10, 12, 15].map(n => chip(set.rounds === n, String(n), () => setCq({ rounds: n }))))),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps par manche'),
         h('div', { class: 'rev-chips' }, [[30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s'], [0, 'Sans chrono']].map(([n, l]) => chip(set.timer === n, l, () => setCq({ timer: n }))))),
       h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.fog, disabled: !isHost || null, onchange: e => setCq({ fog: e.target.checked }) }), 'Brouillard de guerre (on ne voit les troupes que près de ses zones)'),
@@ -1661,7 +1659,7 @@
           h('li', {}, 'Tu donnes tes ordres en secret : attaquer une zone voisine, déplacer des troupes vers une de tes zones. Il faut toujours laisser 1 troupe.'),
           h('li', {}, 'Quand tout le monde a validé (ou à la fin du chrono), tout se résout en même temps. Le défenseur est avantagé : il faut environ 1,5 fois plus de troupes pour prendre une zone.'),
           h('li', {}, 'Deux attaques qui se croisent se battent au milieu. Plusieurs attaquants sur la même zone se battent d\'abord entre eux.'),
-          h('li', {}, 'Fin : après la dernière manche, le plus de zones gagne. Victoire immédiate avec les deux tiers de la carte. Points : 3, 2 et 1.'))));
+          h('li', {}, 'Pas de limite de manches : la partie continue jusqu\'à ce qu\'il ne reste qu\'un joueur. Un joueur qui perd sa dernière zone est éliminé. Points : 3 pour le gagnant, 2 et 1 pour les derniers éliminés.'))));
   }
 
   function buildCq(key) {
@@ -1830,7 +1828,7 @@
       // bandeau du haut
       const alive = q.players.filter(p => !q.eliminated.includes(p));
       hud.replaceChildren(...[
-        h('span', { class: 'cq-round' }, `Manche ${q.round}/${q.maxRounds}`),
+        h('span', { class: 'cq-round' }, `Manche ${q.round}`),
         q.endsAt ? h('span', { class: 'timer', 'data-ends': String(q.endsAt) }, '⏱') : null,
         h('div', { class: 'cq-players' }, q.players.map(pid => {
           const col = cqColor(q, pid), out = q.eliminated.includes(pid);
