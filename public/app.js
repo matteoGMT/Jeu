@@ -143,7 +143,7 @@
   let live = null; // connexion SSE courante
   function stopLive() { if (live) { live.close(); live = null; } chatDestroy(); }
 
-  // ---------- chat général du groupe (fenêtre flottante, jamais reconstruite par les rendus) ----------
+  // ---------- chat du groupe + messages privés (fenêtre flottante, jamais reconstruite par les rendus) ----------
   let chat = null;
   function chatDestroy() {
     if (!chat) return;
@@ -154,78 +154,131 @@
   }
   function chatBuild() {
     const list = h('ol', { class: 'chat-list', 'aria-live': 'polite' });
-    const input = h('input', { class: 'input', maxlength: 300, placeholder: 'Écris un message…', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Message' });
+    const input = h('input', { class: 'input', maxlength: 300, placeholder: 'Écris au groupe…', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Message' });
     const send = h('button', { class: 'btn', type: 'submit', 'aria-label': 'Envoyer' }, 'Envoyer');
     const form = h('form', { class: 'chat-form', onsubmit: async e => {
       e.preventDefault();
       const text = input.value.trim(); if (!text) return;
       input.value = '';
-      try { await api(`/rooms/${ctx.code}/chat`, { token: ctx.token, text }); }
+      const body = { token: ctx.token, text };
+      if (chat.conv !== 'all') body.to = chat.conv;
+      try { await api(`/rooms/${ctx.code}/chat`, body); }
       catch (err) { input.value = input.value || text; toast(err.message); }
     } }, input, send);
     const badge = h('span', { class: 'chat-badge', hidden: true });
-    const peek = h('button', { class: 'chat-peek', type: 'button', hidden: true, onclick: () => chatOpen(true) });
-    const btn = h('button', { class: 'chat-btn', type: 'button', 'aria-label': 'Ouvrir le chat du groupe', onclick: () => chatOpen(!chat.open) }, '💬', badge);
-    const panel = h('section', { class: 'chat-panel', hidden: true, 'aria-label': 'Chat du groupe' },
-      h('header', {}, h('b', {}, 'Chat du groupe'), h('button', { class: 'chat-close', type: 'button', 'aria-label': 'Fermer le chat', onclick: () => chatOpen(false) }, '✕')),
-      list, form);
+    const peek = h('button', { class: 'chat-peek', type: 'button', hidden: true, onclick: () => chatOpen(true, peek.dataset.conv || 'all') });
+    const btn = h('button', { class: 'chat-btn', type: 'button', 'aria-label': 'Ouvrir le chat', onclick: () => chatOpen(!chat.open) }, '💬', badge);
+    const title = h('b', {}, 'Chat du groupe');
+    const tabs = h('div', { class: 'chat-tabs', role: 'tablist', 'aria-label': 'Conversations' });
+    const panel = h('section', { class: 'chat-panel', hidden: true, 'aria-label': 'Chat' },
+      h('header', {}, title, h('button', { class: 'chat-close', type: 'button', 'aria-label': 'Fermer le chat', onclick: () => chatOpen(false) }, '✕')),
+      tabs, list, form);
     const root = h('div', { class: 'chat-root' }, peek, panel);
     document.body.append(root);
     document.body.classList.add('has-chat');
-    chat = { code: ctx.code, root, list, input, badge, peek, panel, btn, open: false, lastId: 0, seen: store.get('chat:seen:' + ctx.code) || 0, peekT: null };
+    let seen = store.get('chat:seen:' + ctx.code) || {};
+    if (typeof seen === 'number') seen = { all: seen };
+    chat = { code: ctx.code, root, list, input, badge, peek, panel, btn, title, tabs, open: false, conv: 'all', msgs: { all: [] }, lastPub: 0, lastDm: 0, seen, peekT: null };
     // clavier du téléphone : garder la fenêtre au-dessus
     if (window.visualViewport) {
       chat.onVV = () => { const vv = visualViewport; const off = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); root.style.setProperty('--kb', off + 'px'); };
       visualViewport.addEventListener('resize', chat.onVV); visualViewport.addEventListener('scroll', chat.onVV);
     }
   }
-  function chatOpen(open) {
+  const chatPName = id => { const p = S && S.players.find(x => x.id === id); return p ? p.name : '?'; };
+  function chatOpen(open, conv) {
     if (!chat) return;
+    if (open && conv && conv !== chat.conv) chatSetConv(conv, true);
     chat.open = open;
     chat.panel.hidden = !open;
     chat.btn.classList.toggle('on', open);
-    chat.btn.setAttribute('aria-label', open ? 'Fermer le chat du groupe' : 'Ouvrir le chat du groupe');
+    chat.btn.setAttribute('aria-label', open ? 'Fermer le chat' : 'Ouvrir le chat');
     if (open) {
       chat.peek.hidden = true;
+      chatRenderTabs();
       chat.list.scrollTop = chat.list.scrollHeight;
       chatMarkSeen();
       chat.input.focus({ preventScroll: true });
     }
   }
+  // ouvrir directement une conversation privée (utilisé aussi par les jeux)
+  function chatOpenWith(pid) { chatSync(); chatOpen(true, pid); }
+  function chatMsgEl(m) {
+    const mine = m.pid === S.you;
+    const t = new Date(m.at);
+    return h('li', { class: mine ? 'me' : '' },
+      mine ? null : avatar({ id: m.pid, name: m.name }),
+      h('div', { class: 'chat-bubble' + (m.to ? ' dm' : '') },
+        mine || m.to ? null : h('b', {}, m.name),
+        h('p', {}, m.text),
+        h('time', {}, `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`)));
+  }
+  function chatSetConv(conv, silent) {
+    chat.conv = conv;
+    chat.title.textContent = conv === 'all' ? 'Chat du groupe' : `🔒 Privé avec ${chatPName(conv)}`;
+    chat.input.placeholder = conv === 'all' ? 'Écris au groupe…' : `Message privé à ${chatPName(conv)}…`;
+    chat.list.replaceChildren(...(chat.msgs[conv] || []).map(chatMsgEl));
+    if (!(chat.msgs[conv] || []).length) chat.list.dataset.empty = conv === 'all' ? '' : 'Seul·e ' + chatPName(conv) + ' verra tes messages.';
+    chat.list.scrollTop = chat.list.scrollHeight;
+    if (!silent) { chatMarkSeen(); chatRenderTabs(); chat.input.focus({ preventScroll: true }); }
+  }
+  const chatUnread = conv => (chat.msgs[conv] || []).filter(m => m.id > (chat.seen[conv] || 0) && m.pid !== S.you).length;
+  function chatRenderTabs() {
+    const others = S.players.filter(p => p.id !== S.you);
+    const ids = ['all', ...others.map(p => p.id)];
+    for (const k of Object.keys(chat.msgs)) if (!ids.includes(k)) ids.push(k);
+    chat.tabs.replaceChildren(...ids.map(id => {
+      const n = chat.conv === id && chat.open ? 0 : chatUnread(id);
+      return h('button', { type: 'button', role: 'tab', class: 'chat-tab' + (chat.conv === id ? ' on' : ''), 'aria-selected': chat.conv === id ? 'true' : 'false', onclick: () => chatSetConv(id) },
+        id === 'all' ? '👥 Groupe' : `🔒 ${chatPName(id)}`, n ? h('span', { class: 'chat-tdot' }, n > 9 ? '9+' : String(n)) : null);
+    }));
+  }
   function chatMarkSeen() {
-    chat.seen = chat.lastId; store.set('chat:seen:' + chat.code, chat.seen);
-    chat.badge.hidden = true;
+    const arr = chat.msgs[chat.conv] || [];
+    if (arr.length) chat.seen[chat.conv] = arr[arr.length - 1].id;
+    store.set('chat:seen:' + chat.code, chat.seen);
+    chatBadge();
+  }
+  function chatBadge() {
+    const total = Object.keys(chat.msgs).reduce((a, c) => a + (chat.open && c === chat.conv ? 0 : chatUnread(c)), 0);
+    chat.badge.hidden = !total; chat.badge.textContent = total > 9 ? '9+' : String(total);
+    chat.btn.classList.toggle('dm-new', Object.keys(chat.msgs).some(c => c !== 'all' && chatUnread(c) && !(chat.open && c === chat.conv)));
   }
   function chatSync() {
     if (REV || !S) return;
     if (chat && chat.code !== S.code) chatDestroy();
     if (!chat) chatBuild();
-    const msgs = S.chat || [];
-    const fresh = msgs.filter(m => m.id > chat.lastId);
-    if (!fresh.length) return;
+    const pub = (S.chat || []).filter(m => m.id > chat.lastPub);
+    const dm = (S.dm || []).filter(m => m.id > chat.lastDm);
+    if (!pub.length && !dm.length) return;
+    const first = chat.lastPub === 0 && chat.lastDm === 0;
+    if (pub.length) chat.lastPub = pub[pub.length - 1].id;
+    if (dm.length) chat.lastDm = dm[dm.length - 1].id;
+    const fresh = [...pub, ...dm].sort((a, b) => a.id - b.id);
     const nearBottom = chat.list.scrollHeight - chat.list.scrollTop - chat.list.clientHeight < 60;
     for (const m of fresh) {
-      const mine = m.pid === S.you;
-      const t = new Date(m.at);
-      chat.list.append(h('li', { class: mine ? 'me' : '' },
-        mine ? null : avatar({ id: m.pid, name: m.name }),
-        h('div', { class: 'chat-bubble' },
-          mine ? null : h('b', {}, m.name),
-          h('p', {}, m.text),
-          h('time', {}, `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`))));
+      const conv = m.to ? (m.pid === S.you ? m.to : m.pid) : 'all';
+      (chat.msgs[conv] = chat.msgs[conv] || []).push(m);
+      if (chat.msgs[conv].length > 150) chat.msgs[conv].shift();
+      if (conv === chat.conv) chat.list.append(chatMsgEl(m));
     }
-    while (chat.list.children.length > 120) chat.list.firstChild.remove();
-    const first = chat.lastId === 0;
-    chat.lastId = fresh[fresh.length - 1].id;
-    if (chat.open) { if (nearBottom || first) chat.list.scrollTop = chat.list.scrollHeight; chatMarkSeen(); return; }
-    const unread = msgs.filter(m => m.id > chat.seen && m.pid !== S.you).length;
-    chat.badge.hidden = !unread; chat.badge.textContent = unread > 9 ? '9+' : String(unread);
-    const last = fresh.filter(m => m.pid !== S.you && m.id > chat.seen).pop();
-    if (last && !first) {
-      chat.peek.textContent = `${last.name} : ${last.text}`;
-      chat.peek.hidden = false;
-      clearTimeout(chat.peekT); chat.peekT = setTimeout(() => { if (chat) chat.peek.hidden = true; }, 3500);
+    while (chat.list.children.length > 150) chat.list.firstChild.remove();
+    if (chat.open) {
+      if (nearBottom || first) chat.list.scrollTop = chat.list.scrollHeight;
+      chatMarkSeen(); chatRenderTabs();
     }
+    chatBadge();
+    if (first) return;
+    const last = fresh.filter(m => m.pid !== S.you).pop();
+    if (!last) return;
+    const conv = last.to ? last.pid : 'all';
+    if (chat.open && conv === chat.conv) return;
+    chat.peek.replaceChildren(last.to ? h('b', {}, `✉️ ${last.name} (privé)`) : h('b', {}, last.name), ` ${last.text}`);
+    chat.peek.dataset.conv = conv;
+    chat.peek.classList.toggle('dm', !!last.to);
+    chat.peek.hidden = false;
+    if (last.to && navigator.vibrate) try { navigator.vibrate(60); } catch {}
+    clearTimeout(chat.peekT); chat.peekT = setTimeout(() => { if (chat) chat.peek.hidden = true; }, last.to ? 5000 : 3500);
   }
 
   function route() {
@@ -1491,6 +1544,13 @@
   const cqName = pid => pid == null ? 'Neutre' : ((byId(pid) || {}).name || '?');
   const cqZName = z => cqMap().zones[z].name;
 
+  // frontières partagées (pour dessiner les remparts)
+  let cqBorderD = null;
+  const cqBorder = (a, b) => {
+    if (!cqBorderD) { cqBorderD = {}; for (const [x, y, d] of cqMap().borders || []) cqBorderD[`${Math.min(x, y)}-${Math.max(x, y)}`] = d; }
+    return cqBorderD[`${Math.min(a, b)}-${Math.max(a, b)}`];
+  };
+
   // dessin de la carte (utilisé en jeu, dans la salle d'attente et à la fin)
   function cqMapSvg({ active, interactive }) {
     const M = cqMap();
@@ -1512,8 +1572,11 @@
       if (!on) gwild.append(sv('path', { d: z.d, fill: 'url(#cq-hatch)', opacity: .5, 'pointer-events': 'none' }));
       else { const f = sv('path', { d: z.d, fill: 'url(#cq-fog)', 'pointer-events': 'none', class: 'cq-fog', style: 'display:none' }); fogEls[z.id] = f; gfog.append(f); }
     }
+    const gwalls = sv('g', { class: 'cq-walls', 'pointer-events': 'none' });
+    const glanes = sv('g', { class: 'cq-lanes', 'pointer-events': 'none' });
     const gr = sv('g', { class: 'cq-rnames', 'pointer-events': 'none' });
     for (const r of M.regions) {
+      if (r.nolabel) continue;
       const zs = r.zones.map(i => M.zones[i]);
       const x = zs.reduce((a, z) => a + z.x, 0) / zs.length, y = zs.reduce((a, z) => a + z.y, 0) / zs.length;
       const on = r.zones.every(i => act.has(i));
@@ -1526,15 +1589,16 @@
       if (!act.has(z.id)) continue;
       const badge = sv('circle', { r: 12, class: 'cq-badge' });
       const num = sv('text', { class: 'cq-num', 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5 });
-      const plus = sv('text', { class: 'cq-plus', x: 13, y: -10 });
-      const shield = sv('text', { class: 'cq-shield', x: -18, y: -9, text: '🛡️', style: 'display:none' });
+      const plus = sv('text', { class: 'cq-plus', x: 13, y: -9 });
+      const icons = sv('text', { class: 'cq-icons', 'text-anchor': 'middle', y: -17 });
+      const units = sv('text', { class: 'cq-units', x: 15, y: 9 });
       const name = sv('text', { class: 'cq-zname', 'text-anchor': 'middle', y: 25, text: z.name });
-      const g = sv('g', { transform: `translate(${z.x} ${z.y})` }, badge, num, plus, shield, name);
-      labelEls[z.id] = { g, badge, num, plus, shield, name };
+      const g = sv('g', { transform: `translate(${z.x} ${z.y})` }, badge, num, plus, icons, units, name);
+      labelEls[z.id] = { g, badge, num, plus, icons, units, name };
       glab.append(g);
     }
     const svg = sv('svg', { class: 'cq-svg' + (interactive ? ' live' : ''), xmlns: SVGNS, role: 'img', 'aria-label': 'Carte de Conquête Express' },
-      defs, sea, gz, gwild, gr, gfog, garrows, gfx, glab);
+      defs, sea, gz, gwild, gwalls, gr, gfog, glanes, garrows, gfx, glab);
     const view = { x: 0, y: 0, w: M.W };
     let k = 1, lastH = null, lastW = null;
     function apply() {
@@ -1570,27 +1634,54 @@
       view.w = w; view.x = b.x + b.w / 2 - w / 2; view.y = b.y + b.h / 2 - (w * ch / cw) / 2;
       apply();
     }
-    return { svg, zoneEls, fogEls, labelEls, garrows, gfx, view, apply, fit, getK: () => k, bounds: () => cqBounds(active) };
+    return { svg, zoneEls, fogEls, labelEls, garrows, gfx, gwalls, glanes, view, apply, fit, getK: () => k, bounds: () => cqBounds(active) };
   }
 
-  function cqPaint(m, Q, troops, vis, extra = {}) {
+  // P : ce que je vois (troops, treb, boats) ; extra.buy : mes achats pas encore validés
+  function cqPaint(m, Q, P, vis, extra = {}) {
     const M = cqMap();
+    const buy = extra.buy || { soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [] };
+    const forts = new Set(Q.forts || []), ports = new Set(Q.ports || []);
     for (const z of Q.zones) {
       const col = cqColor(Q, Q.owner[z]);
       m.zoneEls[z].setAttribute('fill', col ? mixHex(col, M.regions[M.zones[z].region].ground, 0.62) : M.regions[M.zones[z].region].ground);
       const L = m.labelEls[z];
       const seen = !vis || vis.has(z);
-      const n = troops[z];
-      const add = (extra.place && extra.place[z]) || 0;
+      const n = (P.troops || {})[z];
+      const add = buy.soldat[z] || 0;
       L.num.textContent = seen && n !== undefined ? String(n + add) : '?';
       L.badge.setAttribute('fill', col || '#ffffff');
       L.badge.setAttribute('stroke', col ? '#ffffff' : '#5b6170');
       L.num.setAttribute('fill', col ? '#ffffff' : '#1a2140');
       L.plus.textContent = add ? `+${add}` : '';
-      L.shield.style.display = extra.fortify === z ? '' : 'none';
+      const fortNew = buy.fort.includes(z), portNew = buy.port.includes(z);
+      L.icons.textContent = (forts.has(z) || fortNew ? '🏰' : '') + (ports.has(z) || portNew ? '⚓' : '');
+      L.icons.classList.toggle('new', fortNew || portNew);
+      const tr = ((P.treb || {})[z] || 0) + (buy.treb[z] || 0), bt = ((P.boats || {})[z] || 0) + (buy.bateau[z] || 0);
+      L.units.textContent = seen ? [bt ? `⛵${bt}` : '', tr ? `🪨${tr}` : ''].filter(Boolean).join(' ') : '';
       L.prio = extra.me && Q.owner[z] === extra.me ? 1 : 0;
       if (m.fogEls[z]) m.fogEls[z].style.display = seen ? 'none' : '';
     }
+    // remparts
+    m.gwalls.replaceChildren();
+    const drawWall = (key, pending) => {
+      const [a, b] = key.split('>').map(Number);
+      const d = cqBorder(a, b); if (!d) return;
+      m.gwalls.append(sv('path', { d, class: 'cq-wall-base' + (pending ? ' pending' : ''), 'vector-effect': 'non-scaling-stroke' }), sv('path', { d, class: 'cq-wall' + (pending ? ' pending' : ''), 'vector-effect': 'non-scaling-stroke' }));
+    };
+    for (const k of Q.walls || []) drawWall(k, false);
+    for (const r of buy.mur) for (const [a, b] of cqSegs(Q, r, extra.me)) drawWall(`${a}>${b}`, true);
+  }
+  // frontières d'une région où je touche un adversaire, sans rempart
+  function cqSegs(Q, r, me = S.you) {
+    const M = cqMap(), out = [];
+    if (!M.sets[Q.size] || !M.sets[Q.size].includes(r)) return out;
+    const walls = new Set(Q.walls || []);
+    for (const z of M.regions[r].zones) {
+      if (Q.owner[z] !== me) continue;
+      for (const n of M.zones[z].nb) if (Q.zones.includes(n) && Q.owner[n] && Q.owner[n] !== me && !walls.has(`${z}>${n}`)) out.push([z, n]);
+    }
+    return out;
   }
 
   function cqArrow(m, Q, mv, idx, pid, opts = {}) {
@@ -1598,18 +1689,22 @@
     const a = M.zones[mv.from], b = M.zones[mv.to];
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
     const sx = a.x + dx / len * 16, sy = a.y + dy / len * 16, ex = b.x - dx / len * 18, ey = b.y - dy / len * 18;
-    const cx = (sx + ex) / 2 - dy / len * len * 0.16, cy = (sy + ey) / 2 + dx / len * len * 0.16;
+    const bend = mv.sea ? 0.22 : 0.16;
+    const cx = (sx + ex) / 2 - dy / len * len * bend, cy = (sy + ey) / 2 + dx / len * len * bend;
     const ci = Q.colors[pid] % CQ_COLORS.length, col = CQ_COLORS[ci];
     const attack = Q.owner[mv.to] !== pid;
-    const path = sv('path', { d: `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`, fill: 'none', stroke: col, 'stroke-width': opts.w || 3.2, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': attack ? null : '6 5', 'marker-end': `url(#cq-ah${ci})`, class: opts.cls || '' });
+    const path = sv('path', { d: `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`, fill: 'none', stroke: col, 'stroke-width': opts.w || 3.2, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': mv.sea ? '2 6' : attack ? null : '6 5', 'marker-end': `url(#cq-ah${ci})`, class: opts.cls || '' });
     const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex, my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
+    const label = opts.label || `${mv.sea ? '⛵' : ''}${mv.n}${mv.t ? `+🪨${mv.t}` : ''}`;
+    const w = Math.max(24, label.length * 7 + 8);
     const tag = sv('g', { 'data-k': 1, 'data-x': mx, 'data-y': my, transform: `translate(${mx} ${my}) scale(${m.getK()})` },
-      sv('rect', { x: -12, y: -9, width: 24, height: 18, rx: 9, fill: '#fff', stroke: col, 'stroke-width': 2 }),
-      sv('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5, class: 'cq-anum', fill: col, text: opts.label || String(mv.n) }));
+      sv('rect', { x: -w / 2, y: -9, width: w, height: 18, rx: 9, fill: '#fff', stroke: col, 'stroke-width': 2 }),
+      sv('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5, class: 'cq-anum', fill: col, text: label }));
     m.garrows.append(path, tag);
   }
 
   // texte d'un événement de résolution
+  const CQ_BUILD = { port: ['⚓', 'construit un port à'], fort: ['🏰', 'construit un fort à'], treb: ['🪨', 'fabrique un trébuchet à'], bateau: ['⛵', 'construit un bateau à'] };
   function cqEvText(e, Q) {
     const me = S.you;
     const who = pid => pid === me ? 'Tu' : cqName(pid);
@@ -1617,23 +1712,32 @@
       const att = e.att.map(a => `${a.p === me ? 'toi' : cqName(a.p)} (${a.n})`).join(' et ');
       const defTxt = e.def == null ? 'les neutres' : e.def === me ? 'toi' : cqName(e.def);
       const won = e.win !== e.def;
-      return { icon: won ? '🚩' : '🛡️', z: e.z, from: e.att.flatMap(a => a.from), txt: won
+      const sea = e.att.some(a => a.sea) ? '⛵ ' : '';
+      const siege = (e.siege || []).length ? ` Les trébuchets détruisent ${e.siege.map(x => x === 'fort' ? 'le fort' : 'un rempart').join(' et ')}.` : '';
+      return { icon: won ? '🚩' : '🛡️', z: e.z, from: e.att.flatMap(a => a.from), txt: sea + (won
         ? `${cqZName(e.z)} tombe : ${e.win === me ? 'tu la prends' : cqName(e.win) + ' la prend'} à ${defTxt}${e.dn !== undefined ? ` (${e.att.reduce((s, a) => s + a.n, 0)} contre ${e.dn})` : ''}.`
-        : `${cqZName(e.z)} tient bon${e.fort ? ' (fortifiée)' : ''} face à ${att}.` };
+        : `${cqZName(e.z)} tient bon${e.fort ? ' grâce à son fort' : e.wall ? ' derrière ses remparts' : ''} face à ${att}.`) + siege };
     }
     if (e.t === 'clash') return { icon: '⚔️', z: e.a, from: [e.b], txt: `${who(e.pa)} et ${e.pb === me ? 'toi' : cqName(e.pb)} vous croisez entre ${cqZName(e.a)} et ${cqZName(e.b)} (${e.na} contre ${e.nb}).` };
-    if (e.t === 'move') return { icon: '➡️', z: e.to, from: [e.from], txt: `${e.p === me ? 'Tes' : 'Des'} renforts arrivent à ${cqZName(e.to)} (+${e.n}).` };
-    if (e.t === 'fort') return { icon: '🛡️', z: e.z, txt: `${who(e.p)} fortifie ${cqZName(e.z)}.` };
+    if (e.t === 'move') return { icon: e.sea ? '⛵' : '➡️', z: e.to, from: [e.from], txt: `${e.p === me ? 'Tes' : 'Des'} troupes arrivent à ${cqZName(e.to)}${e.sea ? ' par la mer' : ''} (+${e.n}${e.tr ? ` et ${e.tr} trébuchet${e.tr > 1 ? 's' : ''}` : ''}).` };
+    if (e.t === 'build' && e.k === 'mur') return { icon: '🧱', z: e.z, txt: `${who(e.p)} ${e.p === me ? 'construis' : 'construit'} ${e.n} rempart${e.n > 1 ? 's' : ''} en ${cqMap().regions[e.r].name}.` };
+    if (e.t === 'build' && CQ_BUILD[e.k]) { const [ic, v] = CQ_BUILD[e.k]; return { icon: ic, z: e.z, txt: `${who(e.p)} ${e.p === me ? v.replace('construit', 'construis').replace('fabrique', 'fabriques') : v} ${cqZName(e.z)}${e.n > 1 ? ` (×${e.n})` : ''}.` }; }
+    if (e.t === 'tradeEnd') {
+      const pair = `${e.a === me ? 'toi' : cqName(e.a)} et ${e.b === me ? 'toi' : cqName(e.b)}`;
+      return { icon: '💔', txt: `Fin de la route commerciale entre ${pair}${e.why === 'attaque' ? ' : il y a eu une attaque' : e.why === 'port' ? ' : un port est perdu' : ''}.` };
+    }
     if (e.t === 'elim') return { icon: '💀', txt: `${e.p === me ? 'Tu es éliminé·e' : cqName(e.p) + ' est éliminé·e'} !` };
     return null;
   }
 
   function cqLobby(isHost) {
     const Q = S.cq || {};
-    const set = Q.set || { size: 'auto', rounds: 10, timer: 60, fog: true, fortify: true, spy: true };
+    const set = Q.set || { size: 'auto', timer: 90, fog: true, spy: true };
+    const P = Q.price || { soldat: 2, treb: 8, fort: 10, mur: 2, port: 8, bateau: 5 };
     const online = S.players.filter(p => p.connected).length;
-    const size = set.size === 'auto' ? (online <= 3 ? 'petite' : 'moyenne') : set.size;
+    const size = set.size === 'auto' ? (online <= 2 ? 'petite' : online <= 4 ? 'moyenne' : 'grande') : set.size;
     const M = cqMap();
+    const n = k => M.zones.filter(z => M.sets[k].includes(z.region)).length;
     const active = M.zones.filter(z => M.sets[size].includes(z.region)).map(z => z.id);
     const chip = (on, label, onclick) => h('button', { type: 'button', class: 'rev-chip' + (on ? ' on' : ''), disabled: !isHost || null, onclick }, label);
     const setCq = v => act('settings', { cq: v });
@@ -1643,29 +1747,31 @@
     return h('div', { class: 'card stack' },
       h('h3', {}, 'La carte'),
       preview.svg,
-      h('p', { class: 'hint' }, `${active.length} zones en jeu (les terres hachurées ne sont pas jouées). 2 à 6 joueurs.`),
+      h('p', { class: 'hint' }, `${active.length} zones en jeu, îles comprises (les terres hachurées ne sont pas jouées). 2 à 6 joueurs.`),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Taille de la carte'),
-        h('div', { class: 'rev-chips' }, [['auto', 'Auto'], ['petite', 'Petite · 16'], ['moyenne', 'Moyenne · 24'], ['grande', 'Grande · 30']].map(([k, l]) => chip(set.size === k, l, () => setCq({ size: k }))))),
+        h('div', { class: 'rev-chips' }, [['auto', 'Auto'], ['petite', `Petite · ${n('petite')}`], ['moyenne', `Moyenne · ${n('moyenne')}`], ['grande', `Grande · ${n('grande')}`]].map(([k, l]) => chip(set.size === k, l, () => setCq({ size: k }))))),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps par manche'),
-        h('div', { class: 'rev-chips' }, [[30, '30 s'], [45, '45 s'], [60, '60 s'], [90, '90 s'], [0, 'Sans chrono']].map(([n, l]) => chip(set.timer === n, l, () => setCq({ timer: n }))))),
-      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.fog, disabled: !isHost || null, onchange: e => setCq({ fog: e.target.checked }) }), 'Brouillard de guerre (on ne voit les troupes que près de ses zones)'),
-      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.fortify, disabled: !isHost || null, onchange: e => setCq({ fortify: e.target.checked }) }), '🛡️ Fortifier : défense doublée sur une zone, une fois toutes les 3 manches'),
+        h('div', { class: 'rev-chips' }, [[45, '45 s'], [60, '60 s'], [90, '90 s'], [120, '2 min'], [0, 'Sans chrono']].map(([k, l]) => chip(set.timer === k, l, () => setCq({ timer: k }))))),
+      h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.fog, disabled: !isHost || null, onchange: e => setCq({ fog: e.target.checked }) }), 'Brouillard de guerre (on ne voit les troupes que près de ses zones et de ses ports)'),
       h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: !!set.spy && !!set.fog, disabled: !isHost || !set.fog || null, onchange: e => setCq({ spy: e.target.checked }) }), '🔍 Espionner : révèle une zone cachée, 2 fois par partie'),
       !isHost ? h('p', { class: 'hint' }, 'L\'hôte choisit les réglages.') : null,
       h('details', { class: 'cn-rules' }, h('summary', {}, 'Les règles'),
         h('ul', {},
-          h('li', {}, 'Chaque joueur commence avec 2 zones de 5 troupes. Les autres zones sont neutres (2 troupes).'),
-          h('li', {}, 'À chaque manche, tu reçois des renforts : 3, plus 1 par tranche de 3 zones, plus un bonus si tu possèdes une région entière.'),
-          h('li', {}, 'Tu donnes tes ordres en secret : attaquer une zone voisine, déplacer des troupes vers une de tes zones. Il faut toujours laisser 1 troupe.'),
-          h('li', {}, 'Quand tout le monde a validé (ou à la fin du chrono), tout se résout en même temps. Le défenseur est avantagé : il faut environ 1,5 fois plus de troupes pour prendre une zone.'),
-          h('li', {}, 'Deux attaques qui se croisent se battent au milieu. Plusieurs attaquants sur la même zone se battent d\'abord entre eux.'),
-          h('li', {}, 'Pas de limite de manches : la partie continue jusqu\'à ce qu\'il ne reste qu\'un joueur. Un joueur qui perd sa dernière zone est éliminé. Points : 3 pour le gagnant, 2 et 1 pour les derniers éliminés.'))));
+          h('li', {}, 'Chaque joueur commence sur le continent avec 2 zones de 5 soldats. Les autres zones sont neutres (2 soldats, 3 sur les îles).'),
+          h('li', {}, 'À chaque manche, tu gagnes des pièces 🪙 : 4, plus 1 par zone, plus le double du bonus de chaque région que tu possèdes entièrement, plus tes routes commerciales. Les pièces non dépensées sont gardées.'),
+          h('li', {}, `Boutique : 🪖 soldat ${P.soldat}🪙 · 🪨 trébuchet ${P.treb}🪙 · 🏰 fort ${P.fort}🪙 · 🧱 rempart ${P.mur}🪙 par frontière · ⚓ port ${P.port}🪙 · ⛵ bateau ${P.bateau}🪙.`),
+          h('li', {}, '🏰 Un fort double la défense de sa zone. 🧱 Les remparts se posent sur une région : sur chaque frontière où un adversaire te touche. Une attaque qui passe par un rempart est plus difficile.'),
+          h('li', {}, '🪨 Les trébuchets ne combattent pas les soldats, mais chacun détruit un fort ou un rempart avant l\'assaut. Ils doivent être accompagnés d\'au moins 1 soldat.'),
+          h('li', {}, '⚓ Un port (sur une zone au bord de la mer) permet de construire des ⛵ bateaux : chaque bateau transporte jusqu\'à 10 troupes vers une côte reliée en pointillés. C\'est le seul moyen d\'aller sur les îles.'),
+          h('li', {}, '🤝 Avec un port, tu peux proposer une route commerciale à un joueur qui a aussi un port : +3🪙 par manche pour chacun. Elle est rompue si l\'un attaque l\'autre ou perd son dernier port.'),
+          h('li', {}, 'Tu donnes tes ordres en secret, puis tout se résout en même temps. Le défenseur est avantagé. Il faut toujours laisser 1 soldat dans une zone.'),
+          h('li', {}, 'Pas de limite de manches : la partie continue jusqu\'à ce qu\'il ne reste qu\'un joueur. Points : 3 pour le gagnant, 2 et 1 pour les derniers éliminés.'))));
   }
 
   function buildCq(key) {
     const Q0 = S.cq;
     const m = cqMapSvg({ active: Q0.zones, interactive: true });
-    const st = { sel: null, comp: null, info: null, L: null, sendT: null, replayed: 0, replayT: null, playing: false, fitted: false };
+    const st = { sel: null, comp: null, info: null, trade: false, L: null, sendT: null, replayed: 0, replayT: null, playing: false, fitted: false, offersSeen: null };
     const hud = h('div', { class: 'cq-hud' });
     const caption = h('div', { class: 'cq-caption', hidden: true });
     const zoomBtns = h('div', { class: 'cq-zoom' },
@@ -1673,7 +1779,7 @@
       h('button', { type: 'button', 'aria-label': 'Dézoomer', onclick: () => zoomBy(1.33) }, '−'),
       h('button', { type: 'button', 'aria-label': 'Recentrer la carte', title: 'Recentrer', onclick: () => {
         const mine = Q().zones.filter(z => Q().owner[z] === S.you);
-        if (window.innerWidth < 900 && mine.length) phoneView(mine); else m.fit();
+        if (window.innerWidth < 900 && mine.length) phoneView(mine); else if (mine.length && !st.wide) { st.wide = true; homeView(mine); } else { st.wide = false; m.fit(); }
       } }, '⌖'));
     const mapBox = h('div', { class: 'cq-mapbox' }, m.svg, zoomBtns, caption);
     const panel = h('div', { class: 'cq-panel' });
@@ -1738,36 +1844,69 @@
     // --- ordres locaux (envoyés au serveur au fur et à mesure)
     const me = () => S.cqMe || {};
     const Q = () => S.cq;
+    const PR = () => Q().price;
     const mineSet = () => new Set(Q().zones.filter(z => Q().owner[z] === S.you));
-    const placed = () => Object.values(st.L.place).reduce((a, b) => a + b, 0);
-    const reinLeft = () => (me().rein || 0) - placed();
-    const avail = (z, exceptIdx = -1) => (me().troops[z] || 0) + (st.L.place[z] || 0) - 1 - st.L.moves.reduce((a, mv, i) => a + (mv.from === z && i !== exceptIdx ? mv.n : 0), 0);
+    const emptyBuy = () => ({ soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [] });
+    const B = () => st.L.buy;
+    const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+    function buyCost() {
+      const b = B(), P = PR();
+      return sum(b.soldat) * P.soldat + sum(b.treb) * P.treb + sum(b.bateau) * P.bateau + b.fort.length * P.fort + b.port.length * P.port
+        + b.mur.reduce((a, r) => a + cqSegs(Q(), r).length * P.mur, 0);
+    }
+    const coinsLeft = () => (me().coins || 0) - buyCost();
+    const hasPort = z => Q().ports.includes(z) || B().port.includes(z);
+    const boatsAt = z => ((me().boats || {})[z] || 0) + (B().bateau[z] || 0);
+    const availS = (z, ex = -1) => (me().troops[z] || 0) + (B().soldat[z] || 0) - 1 - st.L.moves.reduce((a, mv, i) => a + (mv.from === z && i !== ex ? mv.n : 0), 0);
+    const availT = (z, ex = -1) => ((me().treb || {})[z] || 0) + (B().treb[z] || 0) - st.L.moves.reduce((a, mv, i) => a + (mv.from === z && i !== ex ? (mv.t || 0) : 0), 0);
+    const seaCap = (z, ex = -1) => boatsAt(z) * Q().boat - st.L.moves.reduce((a, mv, i) => a + (mv.from === z && mv.sea && i !== ex ? mv.n + (mv.t || 0) : 0), 0);
     function send(ready) {
       clearTimeout(st.sendT);
-      const go = () => api(`/rooms/${ctx.code}/cq-orders`, { token: ctx.token, place: st.L.place, moves: st.L.moves, fortify: st.L.fortify, ready: !!st.L.ready })
+      const go = () => api(`/rooms/${ctx.code}/cq-orders`, { token: ctx.token, buy: st.L.buy, moves: st.L.moves, ready: !!st.L.ready })
         .catch(err => { toast(err.message); });
       if (ready !== undefined) { st.L.ready = ready; go(); } else st.sendT = setTimeout(go, 250);
     }
-    function changed() { if (st.L.ready) st.L.ready = false; send(); draw(); }
+    // après une modification : on garde des ordres cohérents (troupes, bateaux)
+    function fixMoves() {
+      for (let i = st.L.moves.length - 1; i >= 0; i--) {
+        const mv = st.L.moves[i];
+        if (mv.sea && !hasPort(mv.from)) { st.L.moves.splice(i, 1); continue; }
+        mv.n = Math.min(mv.n, Math.max(0, availS(mv.from, i)));
+        mv.t = Math.min(mv.t || 0, Math.max(0, availT(mv.from, i)));
+        if (mv.sea) { const cap = seaCap(mv.from, i); mv.n = Math.min(mv.n, cap); mv.t = Math.min(mv.t, cap - mv.n); }
+        if (mv.n + mv.t < 1 || (mv.n < 1 && Q().owner[mv.to] !== S.you)) st.L.moves.splice(i, 1);
+      }
+    }
+    function changed() { fixMoves(); if (st.L.ready) st.L.ready = false; send(); draw(); }
+    function openComp(from, to, sea, idx = -1) {
+      const cur = idx >= 0 ? st.L.moves[idx] : null;
+      const maxN = Math.max(0, availS(from, idx)), maxT = Math.max(0, availT(from, idx));
+      const cap = sea ? seaCap(from, idx) : Infinity;
+      const own = Q().owner[to] === S.you;
+      if (maxN < 1 && maxT < 1) { toast('Plus de troupes disponibles ici (il faut laisser 1 soldat).'); return; }
+      if (sea && cap < 1) { toast(boatsAt(from) ? 'Tes bateaux sont pleins (10 places chacun).' : `Construis d'abord un bateau à ${cqZName(from)}.`); return; }
+      const n0 = cur ? cur.n : Math.max(own ? 0 : 1, Math.min(cap, own ? Math.ceil(maxN / 2) : maxN));
+      st.comp = { from, to, sea, idx, n: n0, t: cur ? cur.t || 0 : 0, maxN, maxT, cap };
+      st.info = null; st.trade = false; draw();
+    }
     function onTap(z) {
       if (st.playing) skipReplay();
       if (!me().playing || st.L.ready) {
-        st.info = z; st.sel = null; st.comp = null;
+        st.info = z; st.sel = null; st.comp = null; st.trade = false;
         if (st.L.ready && z != null && mineSet().has(z)) toast('Tes ordres sont validés. Touche « Modifier mes ordres » pour changer.');
         return draw();
       }
-      const mine = mineSet();
+      const mine = mineSet(), M = cqMap();
       if (z == null) { st.sel = null; st.comp = null; st.info = null; return draw(); }
-      if (st.sel != null && z !== st.sel && cqMap().zones[st.sel].nb.includes(z) && Q().zones.includes(z)) {
-        if (st.L.fortify === st.sel) { toast('Une zone fortifiée ne peut pas envoyer de troupes.'); return; }
-        const a = avail(st.sel);
-        if (a < 1) { toast('Plus de troupes disponibles ici (il faut en laisser 1).'); return; }
-        const idx = st.L.moves.findIndex(mv => mv.from === st.sel && mv.to === z);
-        const cur = idx >= 0 ? st.L.moves[idx].n : 0;
-        const max = avail(st.sel, idx);
-        st.comp = { from: st.sel, to: z, idx, n: cur || Math.max(1, mine.has(z) ? Math.ceil(max / 2) : max), max };
-        st.info = null; return draw();
+      if (st.sel != null && z !== st.sel && Q().zones.includes(z)) {
+        const land = M.zones[st.sel].nb.includes(z);
+        const sea = !land && hasPort(st.sel) && M.zones[st.sel].sea.includes(z);
+        if (land || sea) {
+          const idx = st.L.moves.findIndex(mv => mv.from === st.sel && mv.to === z && !!mv.sea === sea);
+          return openComp(st.sel, z, sea, idx);
+        }
       }
+      st.trade = false;
       if (mine.has(z)) { st.sel = z; st.comp = null; st.info = null; }
       else { st.sel = null; st.comp = null; st.info = z; }
       draw();
@@ -1778,7 +1917,7 @@
     function replay() {
       const L = me().last;
       if (!L) return;
-      const items = L.ev.map(e => cqEvText(e, Q())).filter(Boolean).slice(0, 14);
+      const items = L.ev.map(e => cqEvText(e, Q())).filter(Boolean).slice(0, 16);
       if (!items.length) return;
       st.playing = true;
       let i = 0;
@@ -1805,22 +1944,47 @@
       if (st.playing) return;
       m.garrows.replaceChildren();
       st.L.moves.forEach((mv, i) => cqArrow(m, Q(), mv, i, S.you));
-      if (st.comp) cqArrow(m, Q(), { from: st.comp.from, to: st.comp.to, n: st.comp.n }, -1, S.you, { cls: 'cq-draft', label: String(st.comp.n) });
+      if (st.comp) cqArrow(m, Q(), { from: st.comp.from, to: st.comp.to, n: st.comp.n, t: st.comp.t, sea: st.comp.sea }, -1, S.you, { cls: 'cq-draft' });
+    }
+
+    // petite ligne de boutique : − n + ; ou bascule
+    function shopRow(icon, label, price, count, { onMinus, onPlus, extra = [], toggle = null, note = null, disabled = false }) {
+      const left = coinsLeft();
+      if (toggle) {
+        const on = toggle.on;
+        return h('div', { class: 'cq-shop-row' + (on ? ' on' : '') },
+          h('span', { class: 'cq-shop-ic', 'aria-hidden': 'true' }, icon),
+          h('span', { class: 'cq-shop-lb' }, label, note ? h('small', {}, note) : null),
+          h('button', { type: 'button', class: 'btn small' + (on ? ' ghost' : ''), disabled: (!on && (disabled || left < price)) || null, onclick: toggle.flip }, on ? 'Annuler' : `${price} 🪙`));
+      }
+      return h('div', { class: 'cq-shop-row' },
+        h('span', { class: 'cq-shop-ic', 'aria-hidden': 'true' }, icon),
+        h('span', { class: 'cq-shop-lb' }, label, h('small', {}, `${price} 🪙${note ? ` · ${note}` : ''}`)),
+        h('div', { class: 'cq-shop-ctl' },
+          h('button', { type: 'button', class: 'btn ghost small', disabled: !count || null, onclick: onMinus, 'aria-label': `Retirer : ${label}` }, '−'),
+          h('span', { class: 'cq-shop-n' }, String(count)),
+          h('button', { type: 'button', class: 'btn small', disabled: (disabled || left < price) || null, onclick: onPlus, 'aria-label': `Ajouter : ${label}` }, '+'),
+          ...extra));
     }
 
     function draw() {
-      const q = Q(), M = cqMap(), my = me();
+      const q = Q(), M = cqMap(), my = me(), P = PR(), b = B();
       const vis = my.visible ? new Set(my.visible) : null;
-      cqPaint(m, q, my.troops || {}, vis, { place: st.L.place, fortify: st.L.fortify, me: S.you });
-      // sélection
-      const mine = mineSet();
+      cqPaint(m, q, my, vis, { buy: b, me: S.you });
+      // sélection, cibles par la terre et par la mer
+      const selPort = st.sel != null && hasPort(st.sel);
+      const seaT = selPort ? M.zones[st.sel].sea.filter(z => q.zones.includes(z)) : [];
+      m.glanes.replaceChildren();
+      for (const t of seaT) { const a = M.zones[st.sel], c = M.zones[t]; m.glanes.append(sv('line', { x1: a.x, y1: a.y, x2: c.x, y2: c.y, class: 'cq-lane', 'vector-effect': 'non-scaling-stroke' })); }
       for (const z of q.zones) {
         const zel = m.zoneEls[z];
         zel.classList.toggle('sel', z === st.sel || z === st.info);
         const tgt = st.sel != null && M.zones[st.sel].nb.includes(z);
+        const tsea = seaT.includes(z);
         zel.classList.toggle('tgt', tgt);
-        zel.classList.toggle('dim', st.sel != null && z !== st.sel && !tgt);
-        m.labelEls[z].g.classList.toggle('show', z === st.sel || tgt || z === st.info);
+        zel.classList.toggle('tgt-sea', tsea);
+        zel.classList.toggle('dim', st.sel != null && z !== st.sel && !tgt && !tsea);
+        m.labelEls[z].g.classList.toggle('show', z === st.sel || tgt || tsea || z === st.info);
         m.labelEls[z].first = z === st.sel || z === st.info ? 1 : 0;
       }
       drawArrows();
@@ -1832,93 +1996,41 @@
         q.endsAt ? h('span', { class: 'timer', 'data-ends': String(q.endsAt) }, '⏱') : null,
         h('div', { class: 'cq-players' }, q.players.map(pid => {
           const col = cqColor(q, pid), out = q.eliminated.includes(pid);
+          const trade = q.trades.some(t => t.includes(pid) && t.includes(S.you));
           return h('span', { class: 'cq-pl' + (pid === S.you ? ' me' : '') + (out ? ' out' : ''), title: `${cqName(pid)} : ${q.counts[pid]} zones` },
             h('i', { style: `background:${col}` }), h('b', {}, pid === S.you ? 'Toi' : cqName(pid)), h('small', {}, out ? '💀' : `${q.counts[pid]}`),
+            trade ? h('em', { title: 'Route commerciale' }, '🤝') : null,
             !out && q.readyIds.includes(pid) ? h('em', {}, '✓') : null);
         }))].filter(Boolean));
       // panneau
       const parts = [];
-      const rl = reinLeft();
+      const left = coinsLeft();
       if (!my.playing) {
         parts.push(h('div', { class: 'cq-box' }, h('b', {}, q.eliminated.includes(S.you) ? '💀 Tu es éliminé·e' : '👀 Tu regardes la partie'), h('p', { class: 'hint' }, 'Tu vois toute la carte. Tu peux toujours écrire dans le chat.')));
       } else {
+        const inc = my.income || { total: 0 };
+        const nIn = (my.offersIn || []).length;
         parts.push(h('div', { class: 'cq-stats' },
-          h('span', { class: 'cq-chip' + (rl > 0 ? ' hot' : '') }, rl > 0 ? `🪖 ${rl} renfort${rl > 1 ? 's' : ''} à placer` : '🪖 Renforts placés'),
-          h('span', { class: 'cq-chip' }, `${st.L.moves.length} ordre${st.L.moves.length > 1 ? 's' : ''}`),
-          q.gset.fortify ? h('span', { class: 'cq-chip' }, my.fortReady ? '🛡️ prêt' : `🛡️ dans ${my.fortIn}`) : null,
+          h('span', { class: 'cq-chip coins' + (left > 0 ? ' hot' : ''), title: `Revenu : 4 de base + ${inc.zones} zones + ${inc.regions} régions + ${inc.trade} commerce` }, `🪙 ${left}`, h('small', {}, ` +${inc.total}/manche`)),
+          h('button', { type: 'button', class: 'cq-chip btn-chip' + (st.trade ? ' on' : '') + (nIn ? ' hot' : ''), onclick: () => { st.trade = !st.trade; st.sel = null; st.comp = null; st.info = null; draw(); } }, `🤝 Commerce${nIn ? ` (${nIn})` : ''}`),
           q.gset.fog && q.gset.spy ? h('span', { class: 'cq-chip' }, `🔍 ${my.spyLeft}`) : null));
       }
-      if (st.comp) {
-        const c = st.comp, attack = q.owner[c.to] !== S.you;
-        const tv = my.troops[c.to];
-        const setN = n => { c.n = Math.max(1, Math.min(c.max, n)); draw(); };
-        parts.push(h('div', { class: 'cq-box comp' },
-          h('b', {}, attack ? `⚔️ Attaquer ${cqZName(c.to)}` : `➡️ Déplacer vers ${cqZName(c.to)}`),
-          h('p', { class: 'hint' }, `Depuis ${cqZName(c.from)}. ${attack ? `En face : ${tv === undefined ? '? troupes (cachées)' : `${tv} troupe${tv > 1 ? 's' : ''}`}${q.owner[c.to] == null ? ', neutre' : ` de ${cqName(q.owner[c.to])}`}.` : ''}`),
-          h('div', { class: 'cq-step' },
-            h('button', { type: 'button', class: 'btn', onclick: () => setN(c.n - 1), 'aria-label': 'Moins' }, '−'),
-            h('span', { class: 'cq-n' }, String(c.n)),
-            h('button', { type: 'button', class: 'btn', onclick: () => setN(c.n + 1), 'aria-label': 'Plus' }, '+')),
-          h('div', { class: 'rev-chips' },
-            h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(1) }, '1'),
-            h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(Math.ceil(c.max / 2)) }, 'Moitié'),
-            h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(c.max) }, `Tout sauf 1 (${c.max})`)),
-          h('div', { class: 'cq-actions' },
-            h('button', { type: 'button', class: 'btn accent', onclick: () => {
-              const mv = { from: c.from, to: c.to, n: c.n };
-              if (c.idx >= 0) st.L.moves[c.idx] = mv; else st.L.moves.push(mv);
-              st.comp = null; changed();
-            } }, attack ? `Attaquer avec ${c.n}` : `Envoyer ${c.n}`),
-            c.idx >= 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.L.moves.splice(c.idx, 1); st.comp = null; changed(); } }, 'Supprimer') : null,
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.comp = null; draw(); } }, 'Annuler'))));
-      } else if (st.sel != null && my.playing) {
-        const z = st.sel, zz = M.zones[z], pl = st.L.place[z] || 0;
-        const setPl = n => { n = Math.max(0, Math.min(n, pl + reinLeft())); if (n) st.L.place[z] = n; else delete st.L.place[z];
-          // garder des ordres possibles
-          while (avail(z) < 0 && st.L.moves.some(mv => mv.from === z)) { const i = st.L.moves.findIndex(mv => mv.from === z); st.L.moves[i].n -= 1; if (st.L.moves[i].n < 1) st.L.moves.splice(i, 1); }
-          changed(); };
-        const isFort = st.L.fortify === z;
-        parts.push(h('div', { class: 'cq-box' },
-          h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name), h('span', { class: 'hint' }, `${(my.troops[z] || 0) + pl} troupes${pl ? ` (+${pl})` : ''}`),
-            h('button', { type: 'button', class: 'cq-close', 'aria-label': 'Fermer', onclick: () => { st.sel = null; draw(); } }, '✕')),
-          h('div', { class: 'cq-actions' },
-            h('button', { type: 'button', class: 'btn ghost small', disabled: !pl || null, onclick: () => setPl(pl - 1) }, '− 1'),
-            h('button', { type: 'button', class: 'btn small', disabled: rl < 1 || null, onclick: () => setPl(pl + 1) }, '+1 renfort'),
-            h('button', { type: 'button', class: 'btn small', disabled: rl < 1 || null, onclick: () => setPl(pl + Math.min(5, rl)) }, `+${Math.max(1, Math.min(5, rl))}`),
-            rl > 0 ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => setPl(pl + rl) }, 'Tout ici') : null),
-          q.gset.fortify ? h('button', { type: 'button', class: 'btn ghost small', disabled: (!my.fortReady && !isFort) || null, onclick: () => {
-            if (isFort) st.L.fortify = null;
-            else { st.L.fortify = z; st.L.moves = st.L.moves.filter(mv => mv.from !== z); }
-            changed();
-          } }, isFort ? '🛡️ Fortifiée · annuler' : my.fortReady ? '🛡️ Fortifier' : `🛡️ dans ${my.fortIn} manche${my.fortIn > 1 ? 's' : ''}`) : null,
-          h('p', { class: 'hint' }, isFort ? 'Fortifiée : défense doublée, mais elle n\'envoie pas de troupes.' : 'Touche une zone voisine (bord jaune) pour attaquer ou déplacer.')));
-      } else if (st.info != null) {
-        const z = st.info, zz = M.zones[z], o = q.owner[z], tv = my.troops[z];
-        const reg = M.regions[zz.region];
-        const hidden = tv === undefined;
-        parts.push(h('div', { class: 'cq-box' },
-          h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name), h('button', { type: 'button', class: 'cq-close', 'aria-label': 'Fermer', onclick: () => { st.info = null; draw(); } }, '✕')),
-          h('p', {}, o == null ? 'Neutre' : o === S.you ? 'À toi' : `À ${cqName(o)}`, ' · ', hidden ? 'troupes cachées' : `${tv} troupe${tv > 1 ? 's' : ''}`, h('span', { class: 'hint' }, ` · ${reg.name} (+${reg.bonus} si complète)`)),
-          hidden && my.spyLeft > 0 && my.playing ? h('button', { type: 'button', class: 'btn small', onclick: () => act('cq-spy', { zone: z }) }, `🔍 Espionner (${my.spyLeft} restant${my.spyLeft > 1 ? 's' : ''})`) : null));
-      } else if (my.playing && !st.L.ready) {
-        parts.push(h('p', { class: 'hint cq-help' }, rl > 0 ? 'Touche une de tes zones pour placer tes renforts, puis une zone voisine pour attaquer.' : 'Touche une de tes zones, puis une zone voisine pour attaquer ou déplacer des troupes.'));
+      if (st.trade && my.playing) parts.push(tradeBox());
+      else if (st.comp) parts.push(compBox());
+      else if (st.sel != null && my.playing) parts.push(shopBox(st.sel));
+      else if (st.info != null) parts.push(infoBox(st.info));
+      else if (my.playing && !st.L.ready) {
+        parts.push(h('p', { class: 'hint cq-help' }, 'Touche une de tes zones pour acheter (soldats, fort, port…), puis une zone voisine pour attaquer ou déplacer.'));
       }
-      if (st.L.moves.length && my.playing) {
-        parts.push(h('ul', { class: 'cq-orders' }, st.L.moves.map((mv, i) => {
-          const attack = q.owner[mv.to] !== S.you;
-          return h('li', {},
-            h('button', { type: 'button', class: 'cq-ord', disabled: st.L.ready || null, onclick: () => { st.sel = mv.from; st.comp = { from: mv.from, to: mv.to, idx: i, n: mv.n, max: avail(mv.from, i) }; draw(); } },
-              `${attack ? '⚔️' : '➡️'} ${cqZName(mv.from)} → ${cqZName(mv.to)}`, h('b', {}, ` ${mv.n}`)),
-            st.L.ready ? null : h('button', { type: 'button', class: 'cq-x', 'aria-label': 'Supprimer l\'ordre', onclick: () => { st.L.moves.splice(i, 1); changed(); } }, '✕'));
-        })));
-      }
+      const list = orderItems();
+      if (list.length && my.playing) parts.push(h('ul', { class: 'cq-orders' }, list));
       if (my.playing) {
         const readyN = alive.filter(p => q.readyIds.includes(p)).length;
         parts.push(h('div', { class: 'cq-validate' },
           st.L.ready
             ? h('button', { type: 'button', class: 'btn block', onclick: () => send(false) }, '✏️ Modifier mes ordres')
-            : h('button', { type: 'button', class: 'btn accent block', onclick: () => { st.sel = null; st.comp = null; st.L.ready = true; send(true); draw(); } }, rl > 0 ? `✅ Valider (${rl} renfort${rl > 1 ? 's' : ''} placé${rl > 1 ? 's' : ''} au hasard)` : '✅ Valider mes ordres'),
-          h('p', { class: 'vote-status' }, st.L.ready ? `Ordres envoyés. ${readyN}/${alive.length} prêts.` : `${readyN}/${alive.length} prêts`)));
+            : h('button', { type: 'button', class: 'btn accent block', onclick: () => { st.sel = null; st.comp = null; st.trade = false; st.L.ready = true; send(true); draw(); } }, '✅ Valider mes ordres'),
+          h('p', { class: 'vote-status' }, st.L.ready ? `Ordres envoyés. ${readyN}/${alive.length} prêts.` : `${readyN}/${alive.length} prêts${left > 0 ? ` · ${left} 🪙 gardées pour la suite` : ''}`)));
       }
       if (S.hostId === S.you && q.readyIds.length < alive.length) parts.push(h('button', { type: 'button', class: 'btn ghost small', onclick: () => act('close') }, 'Résoudre la manche sans attendre'));
       const L = my.last;
@@ -1931,23 +2043,164 @@
       panel.replaceChildren(...parts);
     }
 
+    const closeBtn = fn => h('button', { type: 'button', class: 'cq-close', 'aria-label': 'Fermer', onclick: fn }, '✕');
+
+    function shopBox(z) {
+      const q = Q(), M = cqMap(), my = me(), P = PR(), b = B(), zz = M.zones[z];
+      const sol = b.soldat[z] || 0, tr = b.treb[z] || 0, bt = b.bateau[z] || 0;
+      const setCount = (k, n) => { n = Math.max(0, n); if (n) b[k][z] = n; else delete b[k][z]; changed(); };
+      const maxAdd = price => Math.floor(coinsLeft() / price);
+      const flip = (k, extra) => () => { const i = b[k].indexOf(z); if (i >= 0) b[k].splice(i, 1); else b[k].push(z); if (extra) extra(); changed(); };
+      const rows = [];
+      rows.push(shopRow('🪖', 'Soldats', P.soldat, sol, { onMinus: () => setCount('soldat', sol - 1), onPlus: () => setCount('soldat', sol + 1),
+        extra: [h('button', { type: 'button', class: 'btn ghost small', disabled: maxAdd(P.soldat) < 1 || null, onclick: () => setCount('soldat', sol + maxAdd(P.soldat)) }, 'Max')] }));
+      rows.push(shopRow('🪨', 'Trébuchets', P.treb, tr, { onMinus: () => setCount('treb', tr - 1), onPlus: () => setCount('treb', tr + 1), note: 'casse forts et remparts' }));
+      if (!q.forts.includes(z)) rows.push(shopRow('🏰', 'Fort', P.fort, 0, { toggle: { on: b.fort.includes(z), flip: flip('fort') }, note: 'défense doublée' }));
+      if (zz.coast && !q.ports.includes(z) && zz.sea.some(n => q.zones.includes(n))) rows.push(shopRow('⚓', 'Port', P.port, 0, { toggle: { on: b.port.includes(z), flip: flip('port', () => { if (!b.port.includes(z)) delete b.bateau[z]; }) }, note: 'bateaux et commerce' }));
+      if (hasPort(z)) rows.push(shopRow('⛵', 'Bateaux', P.bateau, bt, { onMinus: () => setCount('bateau', bt - 1), onPlus: () => setCount('bateau', bt + 1), note: `${(my.boats || {})[z] || 0} au port · 10 places` }));
+      const r = zz.region, segs = cqSegs(q, r), onW = b.mur.includes(r);
+      if (segs.length) rows.push(shopRow('🧱', `Remparts : ${M.regions[r].name}`, segs.length * P.mur, 0, { toggle: { on: onW, flip: () => { const i = b.mur.indexOf(r); if (i >= 0) b.mur.splice(i, 1); else b.mur.push(r); changed(); } }, note: `${segs.length} frontière${segs.length > 1 ? 's' : ''} face à l'ennemi` }));
+      const icons = [q.forts.includes(z) ? '🏰 fort' : '', q.ports.includes(z) ? '⚓ port' : ''].filter(Boolean).join(' · ');
+      const nT = ((my.treb || {})[z] || 0) + tr;
+      return h('div', { class: 'cq-box' },
+        h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name),
+          h('span', { class: 'hint' }, `${(my.troops[z] || 0) + sol} soldats${sol ? ` (+${sol})` : ''}${nT ? ` · ${nT} 🪨` : ''}${icons ? ` · ${icons}` : ''}`),
+          closeBtn(() => { st.sel = null; draw(); })),
+        h('div', { class: 'cq-shop' }, rows),
+        h('p', { class: 'hint' }, hasPort(z) ? 'Touche une zone voisine (bord jaune) ou une côte reliée en pointillés (⛵) pour envoyer des troupes.' : 'Touche une zone voisine (bord jaune) pour attaquer ou déplacer.'));
+    }
+
+    function compBox() {
+      const q = Q(), my = me(), c = st.comp, attack = q.owner[c.to] !== S.you;
+      const tv = my.troops[c.to];
+      const setN = n => { c.n = Math.max(0, Math.min(c.maxN, n, c.cap - c.t)); draw(); };
+      const setT = n => { c.t = Math.max(0, Math.min(c.maxT, n, c.cap - c.n)); draw(); };
+      const capTxt = c.sea ? ` · ⛵ ${Math.min(c.cap, 999)} places` : '';
+      const okN = attack ? c.n >= 1 : c.n + c.t >= 1;
+      const title = c.sea ? (attack ? `⛵ Débarquer à ${cqZName(c.to)}` : `⛵ Transporter vers ${cqZName(c.to)}`) : attack ? `⚔️ Attaquer ${cqZName(c.to)}` : `➡️ Déplacer vers ${cqZName(c.to)}`;
+      const defense = [q.forts.includes(c.to) ? '🏰 fort' : '', (q.walls || []).some(k => k === `${c.to}>${c.from}`) ? '🧱 rempart' : ''].filter(Boolean).join(' et ');
+      const fullN = Math.min(c.maxN, c.cap - c.t);
+      return h('div', { class: 'cq-box comp' },
+        h('b', {}, title),
+        h('p', { class: 'hint' }, `Depuis ${cqZName(c.from)}${capTxt}. ${attack ? `En face : ${tv === undefined ? '? soldats (cachés)' : `${tv} soldat${tv > 1 ? 's' : ''}`}${q.owner[c.to] == null ? ', neutre' : ` de ${cqName(q.owner[c.to])}`}${defense ? `, protégé par ${defense}` : ''}.` : ''}`),
+        h('div', { class: 'cq-step' },
+          h('span', { class: 'cq-step-lb' }, '🪖'),
+          h('button', { type: 'button', class: 'btn', onclick: () => setN(c.n - 1), 'aria-label': 'Un soldat de moins' }, '−'),
+          h('span', { class: 'cq-n' }, String(c.n)),
+          h('button', { type: 'button', class: 'btn', onclick: () => setN(c.n + 1), 'aria-label': 'Un soldat de plus' }, '+')),
+        h('div', { class: 'rev-chips' },
+          h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(1) }, '1'),
+          h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(Math.ceil(fullN / 2)) }, 'Moitié'),
+          h('button', { type: 'button', class: 'rev-chip', onclick: () => setN(fullN) }, `Max (${fullN})`)),
+        c.maxT > 0 ? h('div', { class: 'cq-step small' },
+          h('span', { class: 'cq-step-lb' }, '🪨'),
+          h('button', { type: 'button', class: 'btn', onclick: () => setT(c.t - 1), 'aria-label': 'Un trébuchet de moins' }, '−'),
+          h('span', { class: 'cq-n' }, String(c.t)),
+          h('button', { type: 'button', class: 'btn', onclick: () => setT(c.t + 1), 'aria-label': 'Un trébuchet de plus' }, '+')) : null,
+        h('div', { class: 'cq-actions' },
+          h('button', { type: 'button', class: 'btn accent', disabled: !okN || null, onclick: () => {
+            const mv = { from: c.from, to: c.to, n: c.n, t: c.t }; if (c.sea) mv.sea = true;
+            if (c.idx >= 0) st.L.moves[c.idx] = mv; else st.L.moves.push(mv);
+            st.comp = null; changed();
+          } }, attack ? `Attaquer avec ${c.n}` : `Envoyer ${c.n + c.t}`),
+          c.idx >= 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.L.moves.splice(c.idx, 1); st.comp = null; changed(); } }, 'Supprimer') : null,
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.comp = null; draw(); } }, 'Annuler')));
+    }
+
+    function infoBox(z) {
+      const q = Q(), M = cqMap(), my = me(), zz = M.zones[z], o = q.owner[z], tv = my.troops[z];
+      const reg = M.regions[zz.region];
+      const hidden = tv === undefined;
+      const tr = (my.treb || {})[z] || 0, bt = (my.boats || {})[z] || 0;
+      const nWalls = (q.walls || []).filter(k => k.startsWith(`${z}>`)).length;
+      const extras = [q.forts.includes(z) ? '🏰 fort' : '', q.ports.includes(z) ? '⚓ port' : '', nWalls ? `🧱 ${nWalls} rempart${nWalls > 1 ? 's' : ''}` : '', tr ? `🪨 ${tr}` : '', bt ? `⛵ ${bt}` : '', zz.isl ? '🏝️ île' : ''].filter(Boolean).join(' · ');
+      return h('div', { class: 'cq-box' },
+        h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name), closeBtn(() => { st.info = null; draw(); })),
+        h('p', {}, o == null ? 'Neutre' : o === S.you ? 'À toi' : `À ${cqName(o)}`, ' · ', hidden ? 'soldats cachés' : `${tv} soldat${tv > 1 ? 's' : ''}`, h('span', { class: 'hint' }, ` · ${reg.name} (+${reg.bonus * 2}🪙 si complète)`)),
+        extras ? h('p', { class: 'hint' }, extras) : null,
+        h('div', { class: 'cq-actions' },
+          hidden && my.spyLeft > 0 && my.playing ? h('button', { type: 'button', class: 'btn small', onclick: () => act('cq-spy', { zone: z }) }, `🔍 Espionner (${my.spyLeft})`) : null,
+          o && o !== S.you ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => chatOpenWith(o) }, `✉️ Écrire à ${cqName(o)}`) : null));
+    }
+
+    function tradeBox() {
+      const q = Q(), my = me();
+      const others = q.players.filter(p => p !== S.you && !q.eliminated.includes(p));
+      const portOf = pid => q.ports.some(z => q.owner[z] === pid);
+      const mine = q.trades.filter(t => t.includes(S.you)).length;
+      const T = (to, op) => act('cq-trade', { to, op });
+      return h('div', { class: 'cq-box' },
+        h('div', { class: 'cq-boxhead' }, h('b', {}, '🤝 Commerce'), h('span', { class: 'hint' }, `${mine}/${q.maxTrades} routes`), closeBtn(() => { st.trade = false; draw(); })),
+        h('p', { class: 'hint' }, `Une route commerciale rapporte +${q.tradeGain} 🪙 par manche à chacun. Il faut un port des deux côtés. Elle est rompue si l'un attaque l'autre.`),
+        !my.hasPort ? h('p', { class: 'cq-warn' }, '⚓ Construis d\'abord un port sur une zone au bord de la mer.') : null,
+        h('ul', { class: 'cq-trades' }, others.map(pid => {
+          const route = q.trades.some(t => t.includes(pid) && t.includes(S.you));
+          const inc = (my.offersIn || []).includes(pid), out = (my.offersOut || []).includes(pid);
+          let ctl;
+          if (route) ctl = [h('span', { class: 'cq-tag ok' }, `✅ +${q.tradeGain}🪙`), h('button', { type: 'button', class: 'btn ghost small', onclick: () => T(pid, 'cancel') }, 'Rompre')];
+          else if (inc) ctl = [h('button', { type: 'button', class: 'btn accent small', onclick: () => T(pid, 'accept') }, 'Accepter'), h('button', { type: 'button', class: 'btn ghost small', onclick: () => T(pid, 'refuse') }, 'Refuser')];
+          else if (out) ctl = [h('span', { class: 'cq-tag' }, 'En attente…'), h('button', { type: 'button', class: 'btn ghost small', onclick: () => T(pid, 'cancel') }, 'Annuler')];
+          else ctl = [h('button', { type: 'button', class: 'btn small', disabled: (!my.hasPort || !portOf(pid)) || null, onclick: () => T(pid, 'offer') }, portOf(pid) ? 'Proposer' : 'Pas de port')];
+          return h('li', { class: inc ? 'hot' : '' },
+            h('span', { class: 'cq-dot', style: `background:${cqColor(q, pid)}` }),
+            h('b', {}, cqName(pid)), inc ? h('small', {}, ' te propose une route') : null,
+            h('span', { class: 'cq-trade-ctl' }, ...ctl,
+              h('button', { type: 'button', class: 'btn ghost small', 'aria-label': `Message privé à ${cqName(pid)}`, title: 'Message privé', onclick: () => chatOpenWith(pid) }, '✉️')));
+        })));
+    }
+
+    function orderItems() {
+      const q = Q(), M = cqMap(), P = PR(), b = B(), ro = st.L.ready;
+      const item = (txt, cost, onEdit, onDel) => h('li', {},
+        h('button', { type: 'button', class: 'cq-ord', disabled: ro || !onEdit || null, onclick: onEdit }, txt, cost ? h('small', {}, ` −${cost}🪙`) : null),
+        ro ? null : h('button', { type: 'button', class: 'cq-x', 'aria-label': 'Supprimer', onclick: onDel }, '✕'));
+      const sel = z => () => { st.sel = z; st.comp = null; st.info = null; st.trade = false; draw(); };
+      const out = [];
+      for (const z of b.port) out.push(item(`⚓ Port à ${cqZName(z)}`, P.port, sel(z), () => { b.port.splice(b.port.indexOf(z), 1); delete b.bateau[z]; changed(); }));
+      for (const z of b.fort) out.push(item(`🏰 Fort à ${cqZName(z)}`, P.fort, sel(z), () => { b.fort.splice(b.fort.indexOf(z), 1); changed(); }));
+      for (const r of b.mur) { const n = cqSegs(q, r).length; out.push(item(`🧱 Remparts ${M.regions[r].name} (${n})`, n * P.mur, null, () => { b.mur.splice(b.mur.indexOf(r), 1); changed(); })); }
+      for (const [k, ic, nm, pr] of [['soldat', '🪖', 'soldat', P.soldat], ['treb', '🪨', 'trébuchet', P.treb], ['bateau', '⛵', 'bateau', P.bateau]])
+        for (const [zz, n] of Object.entries(b[k])) { const z = Number(zz); out.push(item(`${ic} ${n} ${nm}${n > 1 ? 's' : ''} à ${cqZName(z)}`, n * pr, sel(z), () => { delete b[k][z]; changed(); })); }
+      st.L.moves.forEach((mv, i) => {
+        const attack = q.owner[mv.to] !== S.you;
+        out.push(h('li', {},
+          h('button', { type: 'button', class: 'cq-ord', disabled: ro || null, onclick: () => { st.sel = mv.from; openComp(mv.from, mv.to, !!mv.sea, i); } },
+            `${mv.sea ? '⛵' : attack ? '⚔️' : '➡️'} ${cqZName(mv.from)} → ${cqZName(mv.to)}`, h('b', {}, ` ${mv.n}${mv.t ? ` +🪨${mv.t}` : ''}`)),
+          ro ? null : h('button', { type: 'button', class: 'cq-x', 'aria-label': 'Supprimer l\'ordre', onclick: () => { st.L.moves.splice(i, 1); changed(); } }, '✕')));
+      });
+      return out;
+    }
+
     function update(first) {
-      const q = Q();
+      const q = Q(), my = me();
       const rk = `${q.round}`;
       if (!st.L || st.L.key !== rk) {
-        const o = me().orders;
-        st.L = { key: rk, place: o ? { ...o.place } : {}, moves: o ? o.moves.map(x => ({ ...x })) : [], fortify: o ? o.fortify : null, ready: !!me().ready };
+        const o = my.orders;
+        const ob = o && o.buy ? o.buy : emptyBuy();
+        st.L = { key: rk, buy: { soldat: { ...ob.soldat }, treb: { ...ob.treb }, fort: [...ob.fort], port: [...ob.port], bateau: { ...ob.bateau }, mur: [...ob.mur] }, moves: o ? o.moves.map(x => ({ ...x })) : [], ready: !!my.ready };
         st.sel = null; st.comp = null;
       }
       if (st.sel != null && q.owner[st.sel] !== S.you) st.sel = null;
+      // nouvelle proposition commerciale : petite notification
+      const offers = my.offersIn || [];
+      if (st.offersSeen) for (const pid of offers) if (!st.offersSeen.includes(pid)) toast(`🤝 ${cqName(pid)} te propose une route commerciale`);
+      st.offersSeen = offers.slice();
       if (!st.fitted && m.svg.clientWidth) {
         st.fitted = true;
         const mine = q.zones.filter(z => q.owner[z] === S.you);
-        if (window.innerWidth < 900 && mine.length) phoneView(mine); else m.fit();
+        if (window.innerWidth < 900 && mine.length) phoneView(mine); else if (mine.length) homeView(mine); else m.fit();
       }
       draw();
-      const L = me().last;
+      const L = my.last;
       if (L && L.round > st.replayed) { st.replayed = L.round; if (!first || L.round === q.round - 1) setTimeout(replay, 300); }
+    }
+    // PC : vue centrée sur tes zones, avec de la marge autour
+    function homeView(ids) {
+      const b = cqBounds(ids), v = m.view;
+      const cw = m.svg.clientWidth, ch = m.svg.clientHeight;
+      v.w = Math.max(b.w + 520, (b.h + 380) * cw / ch);
+      v.x = b.x + b.w / 2 - v.w / 2; v.y = b.y + b.h / 2 - (v.w * ch / cw) / 2;
+      clamp(); m.apply();
     }
     // téléphone : vue centrée sur des zones, dans le tiers haut (le volet couvre le bas)
     function phoneView(ids) {
@@ -1975,13 +2228,13 @@
     const m = cqMapSvg({ active: F.zones, interactive: false });
     m.svg.classList.add('cq-preview', 'final');
     const all = Object.fromEntries(F.zones.map(z => [z, (S.cqMe && S.cqMe.troops && S.cqMe.troops[z]) ?? 0]));
-    requestAnimationFrame(() => { m.fit(); cqPaint(m, F, all, null); });
+    requestAnimationFrame(() => { m.fit(); cqPaint(m, F, { troops: all }, null); });
     out.push(h('div', { class: 'card stack' }, h('h3', {}, 'La carte finale'), m.svg));
     out.push(h('div', { class: 'card stack' }, h('h3', {}, 'Classement'),
       h('ol', { class: 'pu-rank' }, F.ranking.map((r, i) => h('li', { class: r.id === S.you ? 'me' : '' },
         h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || (r.zones ? String(i + 1) : '💀')),
         h('span', { class: 'cq-dot', style: `background:${cqColor(F, r.id)}` }),
-        h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.zones} zone${r.zones > 1 ? 's' : ''} · ${r.troops} troupes`)),
+        h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.zones} zone${r.zones > 1 ? 's' : ''} · ${r.troops} soldats`)),
         h('span', { class: 'pu-score' }, `+${[3, 2, 1][i] && (r.zones || i === 0) ? [3, 2, 1][i] : 0}`))))));
     return out;
   }

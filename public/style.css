@@ -1267,3 +1267,63 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
   .cq-pl { font-size: 12px; }
 }
 @media (max-width: 899px) { .cq-panel .cq-stats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .cq-panel .cq-chip { white-space: nowrap; } }
+/* messages privés */
+.chat-tabs { display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1.5px solid var(--line); flex: none; }
+.chat-tabs::-webkit-scrollbar { display: none; }
+.chat-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font: 600 13px/1.2 var(--body); cursor: pointer; white-space: nowrap; }
+.chat-tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.chat-tdot { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--a); color: #fff; font: 700 11px/18px var(--body); text-align: center; }
+.chat-list:empty::before { content: attr(data-empty); }
+.chat-list:not([data-empty]):empty::before, .chat-list[data-empty=""]:empty::before { content: 'Aucun message pour l\'instant.'; }
+.chat-bubble.dm { background: #efe6ff; }
+.chat-list li.me .chat-bubble.dm { background: #6a3fc2; }
+.chat-peek b { margin-right: 4px; }
+.chat-peek.dm { background: #6a3fc2; }
+.chat-btn.dm-new { animation: dmPulse 1.2s ease-in-out 3; }
+@keyframes dmPulse { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .chat-btn.dm-new { animation: none; } }
+/* Conquête : économie, constructions, mer */
+.cq-preview { aspect-ratio: 3 / 2; }
+.cq-preview.final { aspect-ratio: 3 / 2; }
+.cq-icons { font-size: 11px; }
+.cq-icons.new { opacity: .6; }
+.cq-units { font: 800 9.5px var(--body); fill: #1a2140; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.cq-wall-base { fill: none; stroke: #4a3a28; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.cq-wall { fill: none; stroke: #c9b48c; stroke-width: 3.5; stroke-dasharray: 5 3; stroke-linecap: butt; stroke-linejoin: round; }
+.cq-wall-base.pending { stroke: #7a6a50; opacity: .5; }
+.cq-wall.pending { opacity: .6; }
+.cq-lane { stroke: #1e6fb3; stroke-width: 2.5; stroke-dasharray: 2 7; stroke-linecap: round; opacity: .85; }
+.cq-zone.tgt-sea { stroke: #1e6fb3; stroke-width: 3; stroke-dasharray: 7 4; }
+.cq-chip.coins { background: #fff3c4; border-color: #d9a400; }
+.cq-chip.coins small { font-weight: 600; color: var(--muted); }
+.btn-chip { cursor: pointer; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); }
+.btn-chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn-chip.hot:not(.on) { background: var(--gold); border-color: var(--ink); }
+.cq-shop { display: grid; gap: 6px; }
+.cq-shop-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--surface-2); }
+.cq-shop-row.on { background: #e6f5ea; box-shadow: inset 0 0 0 1.5px #2f9a57; }
+.cq-shop-ic { font-size: 19px; text-align: center; }
+.cq-shop-lb { font-weight: 700; font-size: 14.5px; line-height: 1.2; min-width: 0; }
+.cq-shop-lb small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+.cq-shop-ctl { display: flex; align-items: center; gap: 4px; }
+.cq-shop-ctl .btn { min-width: 34px; height: 34px; padding: 0 8px; }
+.cq-shop-n { min-width: 22px; text-align: center; font-weight: 800; }
+.cq-shop-row > .btn { min-height: 34px; padding: 0 10px; white-space: nowrap; }
+.cq-step-lb { font-size: 20px; width: 26px; text-align: center; }
+.cq-step.small .btn { width: 42px; height: 42px; font-size: 20px; }
+.cq-step.small .cq-n { font-size: 24px; }
+.cq-warn { padding: 8px 10px; border-radius: 10px; background: #fff3c4; font-size: 14px; }
+.cq-trades { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cq-trades li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 7px 8px; border-radius: 10px; background: var(--surface-2); }
+.cq-trades li.hot { background: #fff3c4; box-shadow: inset 0 0 0 1.5px #d9a400; }
+.cq-trades li small { color: var(--muted); }
+.cq-trade-ctl { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.cq-trade-ctl .btn { min-height: 34px; padding: 0 10px; }
+.cq-tag { font-size: 13px; font-weight: 700; color: var(--muted); }
+.cq-tag.ok { color: var(--ok); }
+@media (min-width: 900px) { .cq-main { grid-template-columns: minmax(0, 1fr) 360px; } }
+@media (max-width: 899px) {
+  .cq-panel .cq-shop-row { padding: 5px 7px; }
+  .cq-panel .cq-step.small .btn { width: 40px; height: 40px; }
+}
+@media (max-width: 899px) { .cq-panel .cq-stats { flex-wrap: wrap; overflow: visible; } .cq-panel .cq-chip { font-size: 13px; padding: 4px 9px; } }
