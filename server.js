@@ -21,7 +21,7 @@ const PURETE = require('./purete-questions');
 const POLITIQUE = require('./politique-questions');
 const CN_WORDS = require('./mots-codes');
 const CQ_MAP = require('./public/conquete-carte.js');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'conquete', 'roulette', 'purete', 'politique', 'revision'];
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'conquete', 'roulette', 'blackjack', 'purete', 'politique', 'revision'];
 // Deux sites, un seul code : SITE_MODE=revision → « Fini les bêtises » (révisions uniquement)
 const SITE_MODE = process.env.SITE_MODE === 'revision' ? 'revision' : 'fun';
 const SITE_GAMES = SITE_MODE === 'revision' ? ['revision'] : GAMES.filter(g => g !== 'revision');
@@ -125,6 +125,7 @@ function createRoom(game) {
     cqSet: { size: 'auto', timer: 90, fog: true, spy: true },
     cnSet: { mode: 'auto', mute: true },
     ruSet: { timer: 25 },
+    bjSet: { timer: 20 },
     cnTeams: {},             // id -> 'r' | 'b' (gardé d'une partie à l'autre)
     cnCaps: { r: null, b: null },
     rv: null,                // Révisions en groupe
@@ -189,6 +190,7 @@ function checkProgress(room) {
   if (room.game === 'codes') return cnCheck(room);
   if (room.game === 'conquete') return cqCheck(room);
   if (room.game === 'roulette') return ruCheck(room);
+  if (room.game === 'blackjack') return bjCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -1252,6 +1254,225 @@ function ruSetBets(room, pid, list) {
   return null;
 }
 
+// ---------- Blackjack ----------
+// Règles d'un vrai casino : sabot de 6 jeux, la banque tire jusqu'à 16 et reste sur tous les 17,
+// blackjack payé 3 pour 2, assurance 2 pour 1, double sur 2 cartes (aussi après séparation),
+// séparation jusqu'à 4 mains (as séparés : une seule carte chacun). La banque vérifie son blackjack
+// quand elle montre un as ou un 10. Pas de manches : les tours s'enchaînent jusqu'à ce que l'hôte arrête.
+const BJ_START = 1000, BJ_MIN = 5, BJ_MAX = 500, BJ_DECKS = 6;
+const BJ_TURN_MS = 25000, BJ_INS_MS = 12000, BJ_RES_MS = 6000, BJ_STEP_MS = 900;
+const BJ_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const BJ_SUITS = ['♠', '♥', '♦', '♣'];
+const bjVal = c => { const r = c.slice(0, -1); return r === 'A' ? 11 : ['J', 'Q', 'K', '10'].includes(r) ? 10 : Number(r); };
+function bjTotal(cards) {
+  let t = 0, aces = 0;
+  for (const c of cards) { t += bjVal(c); if (c.startsWith('A')) aces++; }
+  while (t > 21 && aces) { t -= 10; aces--; }
+  return { t, soft: aces > 0 && t <= 21 };
+}
+const bjIsBJ = (cards, split) => !split && cards.length === 2 && bjTotal(cards).t === 21;
+function bjNewShoe(b) {
+  const s = [];
+  for (let d = 0; d < BJ_DECKS; d++) for (const su of BJ_SUITS) for (const r of BJ_RANKS) s.push(r + su);
+  b.shoe = shuffle(s);
+  b.cut = s.length - (60 + crypto.randomInt(25)); // carte de coupe : environ 75 % du sabot
+  b.pos = 0; b.shuffled = true;
+}
+const bjDraw = b => b.shoe[b.pos++];
+function bjClearTimer(room) { const b = room.bj; if (b && b.timer) { clearTimeout(b.timer); b.timer = null; } }
+function bjLater(room, ms, fn) { const b = room.bj; bjClearTimer(room); b.timer = setTimeout(() => { if (room.bj === b) { b.timer = null; fn(); broadcast(room); } }, ms); }
+function bjStart(room) {
+  bjClearTimer(room);
+  const bank = {};
+  for (const p of connectedPlayers(room)) bank[p.id] = BJ_START;
+  room.bj = { bank, bets: {}, lastBet: {}, ready: new Set(), stage: 'bet', endsAt: null, timer: null, round: 0, seats: [], hands: {},
+    dealer: { cards: [], hidden: true }, turn: null, ins: {}, results: null, set: { ...room.bjSet }, best: {}, scores: new Map(), ranking: null, shoe: [], pos: 0, cut: 0, shuffled: false };
+  bjNewShoe(room.bj);
+  room.phase = 'bjplay';
+}
+const bjBank = (b, pid) => b.bank[pid] === undefined ? BJ_START : b.bank[pid];
+function bjCheck(room) {
+  const b = room.bj;
+  if (!b || room.phase !== 'bjplay') return;
+  if (b.stage === 'bet') {
+    const bettors = Object.keys(b.bets).filter(id => b.bets[id] > 0);
+    if (!bettors.length) { if (b.endsAt) { bjClearTimer(room); b.endsAt = null; } return; }
+    const can = connectedPlayers(room).filter(p => bjBank(b, p.id) >= BJ_MIN || b.bets[p.id]);
+    if (can.every(p => b.ready.has(p.id))) return bjDeal(room);
+    if (!b.endsAt) { b.endsAt = Date.now() + b.set.timer * 1000; bjLater(room, b.set.timer * 1000 + 200, () => bjDeal(room)); }
+  } else if (b.stage === 'insure') {
+    const need = b.seats.filter(id => b.ins[id] === undefined && room.players.has(id) && isConnected(room.players.get(id)));
+    if (!need.length) bjAfterInsurance(room);
+  }
+}
+function bjDeal(room) {
+  const b = room.bj;
+  bjClearTimer(room);
+  b.shuffled = false;
+  if (b.pos >= b.cut) bjNewShoe(b);
+  b.round += 1;
+  b.seats = Object.keys(b.bets).filter(id => b.bets[id] > 0 && room.players.has(id));
+  b.seats.sort((x, y) => [...room.players.keys()].indexOf(x) - [...room.players.keys()].indexOf(y));
+  b.hands = {}; b.ins = {}; b.results = null; b.turn = null;
+  for (const id of b.seats) { b.bank[id] = bjBank(b, id) - b.bets[id]; b.lastBet[id] = b.bets[id]; b.hands[id] = [{ cards: [], bet: b.bets[id], done: false, split: false, doubled: false }]; }
+  b.dealer = { cards: [], hidden: true };
+  // distribution dans l'ordre du casino : une carte à chacun, une à la banque, une deuxième à chacun, la carte cachée
+  for (const id of b.seats) b.hands[id][0].cards.push(bjDraw(b));
+  b.dealer.cards.push(bjDraw(b));
+  for (const id of b.seats) b.hands[id][0].cards.push(bjDraw(b));
+  b.dealer.cards.push(bjDraw(b));
+  b.bets = {}; b.ready = new Set();
+  b.stage = 'deal'; b.endsAt = null;
+  bjLater(room, 650 * (b.seats.length * 2 + 2) + 400, () => bjAfterDeal(room));
+}
+function bjAfterDeal(room) {
+  const b = room.bj;
+  if (b.dealer.cards[0].startsWith('A')) {
+    b.stage = 'insure'; b.endsAt = Date.now() + BJ_INS_MS;
+    bjLater(room, BJ_INS_MS, () => { for (const id of b.seats) if (b.ins[id] === undefined) b.ins[id] = 0; bjAfterInsurance(room); });
+    return;
+  }
+  bjAfterInsurance(room);
+}
+function bjAfterInsurance(room) {
+  const b = room.bj;
+  bjClearTimer(room);
+  // la banque regarde sa carte cachée si elle montre un as ou un 10
+  if (bjVal(b.dealer.cards[0]) >= 10 && bjIsBJ(b.dealer.cards)) { b.dealer.hidden = false; b.dealerBJ = true; return bjSettle(room); }
+  b.dealerBJ = false;
+  // l'assurance est perdue
+  b.stage = 'play'; b.turn = { i: -1, h: 0 };
+  bjNext(room);
+}
+// passe à la prochaine main à jouer
+function bjNext(room) {
+  const b = room.bj;
+  bjClearTimer(room);
+  let { i, h } = b.turn;
+  for (;;) {
+    if (i >= 0) {
+      const hands = b.hands[b.seats[i]];
+      h += 1;
+      if (h < hands.length) { const hd = hands[h]; if (bjPrepareHand(b, hd)) { b.turn = { i, h }; break; } continue; }
+    }
+    i += 1; h = -1;
+    if (i >= b.seats.length) return bjDealer(room);
+  }
+  b.endsAt = Date.now() + BJ_TURN_MS;
+  bjLater(room, BJ_TURN_MS, () => { const hd = bjCur(b); if (hd) hd.done = true; bjNext(room); });
+}
+// une main est-elle à jouer ? (complète aussi les mains séparées qui n'ont qu'une carte)
+function bjPrepareHand(b, hd) {
+  if (hd.cards.length === 1) hd.cards.push(bjDraw(b));
+  if (hd.splitAces) hd.done = true;
+  const t = bjTotal(hd.cards).t;
+  if (bjIsBJ(hd.cards, hd.split) || t >= 21) hd.done = true;
+  return !hd.done;
+}
+const bjCur = b => b.turn && b.turn.i >= 0 && b.seats[b.turn.i] ? b.hands[b.seats[b.turn.i]][b.turn.h] : null;
+function bjDealer(room) {
+  const b = room.bj;
+  b.stage = 'dealer'; b.turn = null; b.endsAt = null;
+  const live = b.seats.some(id => b.hands[id].some(hd => bjTotal(hd.cards).t <= 21 && !bjIsBJ(hd.cards, hd.split)));
+  const step = () => {
+    if (b.dealer.hidden) { b.dealer.hidden = false; return bjLater(room, BJ_STEP_MS, step); }
+    const { t, soft } = bjTotal(b.dealer.cards);
+    if (live && (t < 17)) { b.dealer.cards.push(bjDraw(b)); return bjLater(room, BJ_STEP_MS, step); }
+    bjSettle(room);
+  };
+  bjLater(room, 700, step);
+}
+function bjSettle(room) {
+  const b = room.bj;
+  bjClearTimer(room);
+  const d = bjTotal(b.dealer.cards).t, dBJ = bjIsBJ(b.dealer.cards);
+  const res = {};
+  for (const id of b.seats) {
+    let ret = 0, staked = 0; const lines = [];
+    for (const hd of b.hands[id]) {
+      const t = bjTotal(hd.cards).t, pBJ = bjIsBJ(hd.cards, hd.split);
+      let r, out;
+      if (t > 21) { r = 'bust'; out = 0; }
+      else if (pBJ && !dBJ) { r = 'bj'; out = hd.bet * 2.5; }
+      else if (dBJ && !pBJ) { r = 'lose'; out = 0; }
+      else if (pBJ && dBJ) { r = 'push'; out = hd.bet; }
+      else if (d > 21 || t > d) { r = 'win'; out = hd.bet * 2; }
+      else if (t === d) { r = 'push'; out = hd.bet; }
+      else { r = 'lose'; out = 0; }
+      hd.result = r; hd.out = out; ret += out; staked += hd.bet; lines.push(r);
+    }
+    const ins = b.ins[id] || 0;
+    let insRet = 0;
+    if (ins) { staked += ins; if (dBJ) insRet = ins * 3; ret += insRet; }
+    b.bank[id] = bjBank(b, id) + ret;
+    const net = ret - staked;
+    res[id] = { staked, ret, net, ins, insRet };
+    if (net > (b.best[id] || 0)) b.best[id] = net;
+  }
+  b.results = res; b.dealerBJ = dBJ;
+  b.stage = 'res'; b.turn = null; b.endsAt = Date.now() + BJ_RES_MS;
+  if (!connectedPlayers(room).some(p => bjBank(b, p.id) >= BJ_MIN)) return bjEnd(room);
+  bjLater(room, BJ_RES_MS, () => { b.stage = 'bet'; b.endsAt = null; });
+}
+function bjEnd(room) {
+  const b = room.bj;
+  if (!b) return;
+  bjClearTimer(room);
+  // tour pas fini : les mises sont rendues
+  if (['deal', 'insure', 'play', 'dealer'].includes(b.stage)) for (const id of b.seats) { b.bank[id] = bjBank(b, id) + b.hands[id].reduce((a, hd) => a + hd.bet, 0) + (b.ins[id] || 0); }
+  b.stage = 'end'; b.endsAt = null;
+  b.ranking = Object.keys(b.bank).filter(id => room.players.has(id)).map(id => ({ id, bank: b.bank[id], best: b.best[id] || 0 }))
+    .sort((x, y) => y.bank - x.bank || y.best - x.best);
+  b.ranking.slice(0, 3).forEach((x, i) => { if (x.bank > 0 || i === 0) b.scores.set(x.id, [3, 2, 1][i]); });
+  room.phase = 'final';
+}
+function bjState(room) {
+  const b = room.bj;
+  const base = { set: room.bjSet, start: BJ_START, min: BJ_MIN, max: BJ_MAX, decks: BJ_DECKS };
+  if (!b) return base;
+  const hand = hd => { const tt = bjTotal(hd.cards); return { cards: hd.cards, bet: hd.bet, done: hd.done, split: hd.split, doubled: hd.doubled, t: tt.t, soft: tt.soft, bj: bjIsBJ(hd.cards, hd.split), result: hd.result || null, out: hd.out || 0 }; };
+  const dc = b.dealer.hidden ? [b.dealer.cards[0], '??'].slice(0, b.dealer.cards.length) : b.dealer.cards;
+  const dt = bjTotal(b.dealer.hidden ? b.dealer.cards.slice(0, 1) : b.dealer.cards);
+  return { ...base, bank: b.bank, bets: b.bets, readyIds: [...b.ready], stage: b.stage, endsAt: b.endsAt, round: b.round, seats: b.seats,
+    hands: Object.fromEntries(Object.entries(b.hands).map(([id, hs]) => [id, hs.map(hand)])),
+    dealer: { cards: dc, hidden: b.dealer.hidden, t: dt.t, soft: dt.soft, bj: !b.dealer.hidden && bjIsBJ(b.dealer.cards) },
+    turn: b.turn && b.turn.i >= 0 ? { pid: b.seats[b.turn.i], h: b.turn.h } : null, ins: b.ins, results: b.results,
+    shoe: { left: b.shoe.length - b.pos, total: b.shoe.length, cut: b.shoe.length - b.cut, shuffled: b.shuffled },
+    lastBet: b.lastBet, best: b.best, ranking: b.ranking, scores: Object.fromEntries(b.scores), dealerBJ: !!b.dealerBJ && !b.dealer.hidden };
+}
+// une action du joueur sur sa main en cours ; renvoie une erreur ou null
+function bjAct(room, pid, move) {
+  const b = room.bj;
+  if (b.stage !== 'play' || !b.turn || b.seats[b.turn.i] !== pid) return 'Ce n\'est pas ton tour.';
+  const hands = b.hands[pid], hd = hands[b.turn.h];
+  const two = hd.cards.length === 2;
+  if (move === 'hit') {
+    hd.cards.push(bjDraw(b));
+    if (bjTotal(hd.cards).t >= 21) hd.done = true;
+  } else if (move === 'stand') hd.done = true;
+  else if (move === 'double') {
+    if (!two) return 'On ne peut doubler que sur les deux premières cartes.';
+    if (bjBank(b, pid) < hd.bet) return 'Pas assez d\'argent pour doubler.';
+    b.bank[pid] -= hd.bet; hd.bet *= 2; hd.doubled = true;
+    hd.cards.push(bjDraw(b)); hd.done = true;
+  } else if (move === 'split') {
+    if (!two || bjVal(hd.cards[0]) !== bjVal(hd.cards[1])) return 'On ne sépare que deux cartes de même valeur.';
+    if (hands.length >= 4) return '4 mains maximum.';
+    if (hd.splitAces) return 'On ne resépare pas les as.';
+    if (bjBank(b, pid) < hd.bet) return 'Pas assez d\'argent pour séparer.';
+    b.bank[pid] -= hd.bet;
+    const aces = hd.cards[0].startsWith('A');
+    const nh = { cards: [hd.cards.pop()], bet: hd.bet, done: false, split: true, doubled: false, splitAces: aces };
+    hd.split = true; hd.splitAces = aces;
+    hands.splice(b.turn.h + 1, 0, nh);
+    hd.cards.push(bjDraw(b));
+    if (aces || bjTotal(hd.cards).t >= 21) hd.done = true;
+  } else return 'Action inconnue.';
+  if (hd.done) bjNext(room);
+  else { b.endsAt = Date.now() + BJ_TURN_MS; bjLater(room, BJ_TURN_MS, () => { const c = bjCur(b); if (c) c.done = true; bjNext(room); }); }
+  return null;
+}
+
 // ---------- Agents Secrets ----------
 // Modes : 'equipes' (rouge contre bleu), 'fantome' (une équipe contre le site), 'duo' (2 joueurs, deux cartes croisées)
 const CN_TEAM = { r: 'rouge', b: 'bleue' };
@@ -2027,6 +2248,30 @@ function botTodo(room, b) {
     }
   }
   const cq = room.cq;
+  const bj = room.bj;
+  if (room.game === 'blackjack' && bj && ph === 'bjplay') {
+    const bank = bj.bank[b.id] === undefined ? BJ_START : bj.bank[b.id];
+    if (bj.stage === 'bet' && !bj.bets[b.id] && bank >= BJ_MIN)
+      t.push([`bjb${bj.round}`, 2000 + crypto.randomInt(4000), () => { if (room.bj !== bj || bj.stage !== 'bet') return; const a = Math.min(bank, BJ_MAX, pick([5, 10, 10, 25, 25, 50, 100])); return botPost(room, b, 'bj-bet', { amount: a, ready: true }); }]);
+    if (bj.stage === 'insure' && bj.seats.includes(b.id) && bj.ins[b.id] === undefined)
+      t.push([`bji${bj.round}`, 1500 + crypto.randomInt(2000), () => botPost(room, b, 'bj-ins', { take: false })]);
+    if (bj.stage === 'play' && bj.turn && bj.seats[bj.turn.i] === b.id) {
+      const hd = bj.hands[b.id][bj.turn.h];
+      t.push([`bjp${bj.round}:${bj.turn.h}:${hd.cards.length}`, 1300 + crypto.randomInt(1500), () => {
+        if (room.bj !== bj || bj.stage !== 'play' || !bj.turn || bj.seats[bj.turn.i] !== b.id) return;
+        const h2 = bj.hands[b.id][bj.turn.h], { t: tot, soft } = bjTotal(h2.cards), up = bjVal(bj.dealer.cards[0]);
+        const two = h2.cards.length === 2, money = bj.bank[b.id] >= h2.bet;
+        // stratégie de base simplifiée
+        let move = 'stand';
+        if (two && money && bjVal(h2.cards[0]) === bjVal(h2.cards[1]) && [11, 8].includes(bjVal(h2.cards[0])) && bj.hands[b.id].length < 4 && !h2.splitAces) move = 'split';
+        else if (two && money && !soft && (tot === 11 || (tot === 10 && up < 10))) move = 'double';
+        else if (soft) move = tot <= 17 ? 'hit' : 'stand';
+        else if (tot <= 11) move = 'hit';
+        else if (tot <= 16) move = up >= 7 ? 'hit' : 'stand';
+        return botPost(room, b, 'bj-act', { move });
+      }]);
+    }
+  }
   const ru = room.ru;
   if (room.game === 'roulette' && ru && ph === 'ruplay' && ru.stage === 'bet' && !(ru.bets[b.id] || []).length && (ru.bank[b.id] ?? RU_START) > 0) {
     t.push([`ru${ru.spins}`, 2500 + crypto.randomInt(5000), () => {
@@ -2128,6 +2373,7 @@ function gameScores(room) {
     case 'codes': return room.cn ? Object.fromEntries(room.cn.scores) : {};
     case 'conquete': return room.cq ? Object.fromEntries(room.cq.scores) : {};
     case 'roulette': return room.ru ? Object.fromEntries(room.ru.scores) : {};
+    case 'blackjack': return room.bj ? Object.fromEntries(room.bj.scores) : {};
     case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
     case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
     case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
@@ -2176,6 +2422,7 @@ function finalState(room) {
     case 'codes': return room.cn ? cnState(room) : null;
     case 'conquete': return room.cq ? cqState(room) : null;
     case 'roulette': return room.ru ? ruState(room) : null;
+    case 'blackjack': return room.bj ? bjState(room) : null;
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -2191,6 +2438,7 @@ function publicState(room) {
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
   if (room.game === 'conquete') voteMap = room.cq && room.phase === 'cqplay' ? new Map([...room.cq.ready].map(id => [id, true])) : new Map();
+  if (room.game === 'blackjack') voteMap = room.bj && room.phase === 'bjplay' ? new Map([...room.bj.ready].map(id => [id, true])) : new Map();
   if (room.game === 'roulette') voteMap = room.ru && room.phase === 'ruplay' ? new Map([...room.ru.ready].map(id => [id, true])) : new Map();
   if (room.game === 'codes') voteMap = room.cn && room.phase === 'cnplay' && room.cn.step === 'guess' ? room.cn.votes : new Map();
   if (room.game === 'revision') voteMap = room.rv && room.phase === 'rvq' ? room.rv.answers : new Map();
@@ -2237,6 +2485,7 @@ function publicState(room) {
     cn: room.game === 'codes' ? cnState(room) : null,
     cq: room.game === 'conquete' ? cqState(room) : null,
     ru: room.game === 'roulette' ? ruState(room) : null,
+    bj: room.game === 'blackjack' ? bjState(room) : null,
     site: SITE_MODE,
     po: room.game === 'politique' ? { total: room.po ? room.po.qs.length : POLITIQUE.themes.reduce((a, t) => a + t.items.length, 0),
       qs: room.po && room.phase === 'polq' ? room.po.qs.map(q => ({ theme: q.theme, t: q.t })) : null,
@@ -2305,7 +2554,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); bjClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -2420,6 +2669,7 @@ async function handleApi(req, res, url) {
       if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
       if (typeof body.puAdult === 'boolean') room.puAdult = body.puAdult;
       if (['auto', 'equipes', 'fantome', 'duo'].includes(body.cnMode)) room.cnSet.mode = body.cnMode;
+      if (body.bj && typeof body.bj === 'object' && [10, 20, 30].includes(body.bj.timer)) room.bjSet.timer = body.bj.timer;
       if (body.ru && typeof body.ru === 'object' && [15, 25, 40, 60].includes(body.ru.timer)) room.ruSet.timer = body.ru.timer;
       if (body.cq && typeof body.cq === 'object') {
         const C = body.cq, cs = room.cqSet;
@@ -2466,6 +2716,11 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'blackjack') {
+        bjStart(room);
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -2574,8 +2829,9 @@ async function handleApi(req, res, url) {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (room.game === 'conquete' && room.cq && room.phase === 'cqplay') cqEnd(room); // partie arrêtée : classement aux territoires
       if (room.game === 'roulette' && room.ru && room.phase === 'ruplay') { if (room.ru.stage === 'spin') ruResolve(room); ruEnd(room); }
+      if (room.game === 'blackjack' && room.bj && room.phase === 'bjplay') bjEnd(room);
       bankScores(room);
-      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); bjClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -2752,6 +3008,41 @@ async function handleApi(req, res, url) {
       if (body.ready === true) q.ready.add(p.id);
       if (body.ready === false) q.ready.delete(p.id);
       cqCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'bj-bet': {
+      const b = room.bj;
+      if (room.game !== 'blackjack' || room.phase !== 'bjplay' || !b) return json(res, 409, { error: 'La partie n\'est pas en cours.' });
+      if (b.stage !== 'bet') return json(res, 409, { error: 'Les mises sont fermées.' });
+      if (b.bank[p.id] === undefined) b.bank[p.id] = BJ_START;
+      const a = Number(body.amount);
+      if (!Number.isInteger(a) || a < 0) return json(res, 400, { error: 'Mise invalide.' });
+      if (a && a < BJ_MIN) return json(res, 400, { error: `Mise minimum : ${BJ_MIN} €.` });
+      if (a > BJ_MAX) return json(res, 400, { error: `Mise maximum : ${BJ_MAX} €.` });
+      if (a > b.bank[p.id]) return json(res, 400, { error: 'Tu n\'as pas assez d\'argent.' });
+      b.bets[p.id] = a;
+      if (typeof body.ready === 'boolean') { if (body.ready && a) b.ready.add(p.id); else b.ready.delete(p.id); }
+      if (!a) b.ready.delete(p.id);
+      bjCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'bj-ins': {
+      const b = room.bj;
+      if (room.game !== 'blackjack' || !b || b.stage !== 'insure') return json(res, 409, { error: 'Trop tard pour l\'assurance.' });
+      if (!b.seats.includes(p.id) || b.ins[p.id] !== undefined) return json(res, 409, { error: 'Déjà choisi.' });
+      const half = Math.floor(b.hands[p.id][0].bet / 2);
+      if (body.take && half > 0 && b.bank[p.id] >= half) { b.bank[p.id] -= half; b.ins[p.id] = half; } else b.ins[p.id] = 0;
+      bjCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'bj-act': {
+      const b = room.bj;
+      if (room.game !== 'blackjack' || !b) return json(res, 409, { error: 'La partie n\'est pas en cours.' });
+      const err = bjAct(room, p.id, String(body.move || ''));
+      if (err) return json(res, 409, { error: err });
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -3076,6 +3367,14 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'blackjack' && room.bj && room.phase === 'bjplay') {
+        const b = room.bj;
+        if (b.stage === 'bet' && Object.values(b.bets).some(x => x > 0)) bjDeal(room); // distribuer tout de suite
+        else if (b.stage === 'insure') { for (const id of b.seats) if (b.ins[id] === undefined) b.ins[id] = 0; bjAfterInsurance(room); }
+        else if (b.stage === 'play' && b.turn) { const c = bjCur(b); if (c) c.done = true; bjNext(room); } // passer le joueur qui traîne
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'roulette' && room.ru && room.phase === 'ruplay') {
         if (room.ru.stage === 'bet' && Object.values(room.ru.bets).some(b => b.length)) ruSpin(room); // lancer la bille tout de suite
         broadcast(room);
@@ -3136,10 +3435,10 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room);
+      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); bjClearTimer(room);
       bankScores(room);
       if (SITE_GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null; room.cq = null; room.ru = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null; room.cq = null; room.ru = null; room.bj = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }

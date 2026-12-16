@@ -35,6 +35,9 @@
     { id: 'conquete', title: 'Conquête Express', art: '🗺️', eyebrow: 'Stratégie',
       desc: 'Une carte avec des îles, des pièces à dépenser, des ordres secrets joués en même temps. Le dernier survivant gagne. De 2 à 6 joueurs.',
       long: 'Chaque manche, tu gagnes des pièces : soldats, forts, remparts, trébuchets, ports et bateaux. Commerce avec les autres ou attaque-les. Tout le monde donne ses ordres en secret et tout se résout d\'un coup, jusqu\'à ce qu\'il ne reste qu\'un joueur.' },
+    { id: 'blackjack', title: 'Blackjack', art: '🃏', eyebrow: 'Casino',
+      desc: 'Bats la banque sans dépasser 21. Sabot de 6 jeux, blackjack payé 3 pour 2, double, séparation, assurance. 1 000 € chacun.',
+      long: 'Les vraies règles du casino : la banque tire jusqu\'à 16 et reste sur 17, le blackjack paie 3 pour 2, tu peux doubler, séparer tes paires ou t\'assurer. Les mains s\'enchaînent sans manches, le plus riche gagne.' },
     { id: 'roulette', title: 'Roulette', art: '🎰', eyebrow: 'Casino',
       desc: 'Une vraie roulette européenne : 1 000 € de jetons chacun, les vraies mises et les vrais gains. Le plus riche gagne.',
       long: 'Pose tes jetons sur le tapis : plein, cheval, carré, douzaine, rouge ou noir… La roue tourne en continu, sans manches, jusqu\'à ce que l\'hôte arrête. Argent fictif, émotions réelles.' },
@@ -308,7 +311,7 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', conquete: '🗺️', roulette: '🎰', purete: '😇', politique: '🧭' };
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', conquete: '🗺️', roulette: '🎰', blackjack: '🃏', purete: '😇', politique: '🧭' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
@@ -517,7 +520,8 @@
   let shell = null;
   let courtView = null;   // tribunal de « Qui de nous ? » (mis à jour sur place)
   let cqView = null;
-  let ruView = null;      // table de roulette (mise à jour sur place)      // carte de Conquête Express (mise à jour sur place)
+  let ruView = null;
+  let bjView = null;      // table de blackjack (mise à jour sur place)      // table de roulette (mise à jour sur place)      // carte de Conquête Express (mise à jour sur place)
   let lastPhase = null;   // pour déclencher l'animation d'entrée au tribunal
 
   function phaseTitle() {
@@ -528,6 +532,7 @@
     if (S.game === 'politique') return 'Orientation politique';
     if (S.game === 'codes') return 'Agents Secrets';
     if (S.game === 'conquete') return S.cq && S.cq.round ? `Manche ${S.cq.round}` : 'Conquête Express';
+    if (S.game === 'blackjack') return S.bj && S.bj.round ? `Blackjack · main ${S.bj.round}` : 'Blackjack';
     if (S.game === 'roulette') return S.ru && S.ru.spins ? `Roulette · tour ${S.ru.spins + (S.ru.stage === 'bet' ? 1 : 0)}` : 'Roulette';
     if (S.game === 'revision') return S.rv && S.rv.total ? `Question ${S.round}/${S.rv.total}` : 'Révisions';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
@@ -636,6 +641,18 @@
       }
       ruView = buildRu(key);
     } else if (ruView) { ruView.destroy(); ruView = null; }
+    // Blackjack : la table reste en place (animations des cartes, mise en cours)
+    const inBj = S.game === 'blackjack' && S.phase === 'bjplay' && S.bj && S.bj.bank;
+    if (inBj) {
+      const key = `${S.code}:bj`;
+      if (bjView && bjView.key === key && shell && document.contains(bjView.el)) {
+        shell.head.replaceWith(head); shell.banner.replaceWith(banner);
+        shell = { head, banner };
+        bjView.update();
+        return;
+      }
+      bjView = buildBj(key);
+    } else if (bjView) { bjView.destroy(); bjView = null; }
     if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
     if (!(S.game === 'meilleure-reponse' && jEl && jEl._key === `${S.phase}:${S.round}`)) jEl = null;
 
@@ -651,6 +668,7 @@
     else if (S.phase === 'final') body = renderFinal(isHost);
     else if (S.game === 'purete') body = renderPuQ(isHost);
     else if (S.game === 'codes') body = renderCn(isHost);
+    else if (S.game === 'blackjack') body = bjView ? bjView.el : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Ouverture de la table…');
     else if (S.game === 'roulette') body = ruView ? ruView.el : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Ouverture de la table…');
     else if (S.game === 'conquete') body = cqView ? cqView.el : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Préparation de la carte…');
     else if (S.game === 'politique') body = renderPoQ(isHost);
@@ -727,6 +745,7 @@
     if (courtView) courtView.update(true);
     if (cqView) cqView.update(true);
     if (ruView) ruView.update();
+    if (bjView) bjView.update();
 
     if (!grafted && keep && document.contains(keep.el)) {
       keep.el.focus({ preventScroll: true });
@@ -830,9 +849,11 @@
     const cn = S.game === 'codes';
     const cq = S.game === 'conquete';
     const ru = S.game === 'roulette';
-    const canStart = ru ? online >= 1 : cq ? online >= 2 && online <= 6 : cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const bjk = S.game === 'blackjack';
+    const canStart = ru || bjk ? online >= 1 : cq ? online >= 2 && online <= 6 : cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (ru) label = `🎰 Ouvrir la table · ${online} joueur${online > 1 ? 's' : ''}`;
+    if (bjk) label = `🃏 Ouvrir la table · ${online} joueur${online > 1 ? 's' : ''}`;
+    else if (ru) label = `🎰 Ouvrir la table · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (cq) label = online < 2 ? 'Il faut au moins 2 joueurs' : online > 6 ? '6 joueurs maximum' : `🗺️ Lancer la conquête · ${online} joueurs`;
     else if (cn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `🕶️ Lancer la mission · ${online} joueurs`;
     else if (rv) label = `📚 Lancer la révision · ${online} joueur${online > 1 ? 's' : ''}`;
@@ -845,7 +866,7 @@
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn || cq || ru) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn || cq || ru || bjk) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -878,7 +899,8 @@
       cn ? cnLobby(isHost) : null,
       cq ? cqLobby(isHost) : null,
       ru ? ruLobby(isHost) : null,
-      isHost && !ms && !mm && !pu && !po && !rv && !cn && !cq && !ru ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      bjk ? bjLobby(isHost) : null,
+      isHost && !ms && !mm && !pu && !po && !rv && !cn && !cq && !ru && !bjk ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -2653,6 +2675,197 @@
     ];
   }
 
+  // ================== BLACKJACK ==================
+  const BJ_CHIPS = [[5, '#c62828', '#fff'], [10, '#1f4fb8', '#fff'], [25, '#1b7a3e', '#fff'], [100, '#1a1a1a', '#fff'], [500, '#6a3fc2', '#fff']];
+  const bjFmt = n => `${(Math.round(n * 10) / 10).toLocaleString('fr-FR')} €`;
+  const bjRes = { bj: ['Blackjack !', 'win'], win: ['Gagné', 'win'], push: ['Égalité', 'push'], lose: ['Perdu', 'lose'], bust: ['Sauté', 'lose'] };
+  const bjTot = x => x.bj ? 'BJ' : x.soft && x.t < 21 ? `${x.t - 10}/${x.t}` : String(x.t);
+  function bjCard(c, opts = {}) {
+    if (c === '??') return h('div', { class: 'bj-card back' + (opts.anim ? ' deal' : ''), style: opts.delay ? `--d:${opts.delay}s` : null, 'aria-label': 'Carte cachée' });
+    const s = c.slice(-1), r = c.slice(0, -1), red = s === '♥' || s === '♦';
+    const name = { A: 'As', J: 'Valet', Q: 'Dame', K: 'Roi' }[r] || r;
+    const suit = { '♠': 'pique', '♥': 'cœur', '♦': 'carreau', '♣': 'trèfle' }[s];
+    const R = { J: 'V', Q: 'D', K: 'R' }[r] || r;
+    return h('div', { class: 'bj-card' + (red ? ' red' : '') + (opts.anim ? ' deal' : '') + (opts.flip ? ' flip' : ''), style: opts.delay ? `--d:${opts.delay}s` : null, role: 'img', 'aria-label': `${name} de ${suit}` },
+      h('span', { class: 'cr' }, R, h('i', {}, s)), h('span', { class: 'cs' }, ['V', 'D', 'R'].includes(R) ? R : s), h('span', { class: 'cr b' }, R, h('i', {}, s)));
+  }
+
+  function bjLobby(isHost) {
+    const B = S.bj || {};
+    const set = B.set || { timer: 20 };
+    const chip = (on, label, onclick) => h('button', { type: 'button', class: 'rev-chip' + (on ? ' on' : ''), disabled: !isHost || null, onclick }, label);
+    return h('div', { class: 'card stack' },
+      h('h3', {}, '🃏 La table'),
+      h('p', {}, `Chaque joueur reçoit 1 000 € de jetons fictifs et joue contre la banque. Mise de 5 € à 500 € par main. Pas de manches : les mains s'enchaînent jusqu'à ce que l'hôte arrête. Le plus riche gagne.`),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps pour miser'),
+        h('div', { class: 'rev-chips' }, [10, 20, 30].map(n => chip(set.timer === n, `${n} s`, () => act('settings', { bj: { timer: n } }))))),
+      !isHost ? h('p', { class: 'hint' }, 'L\'hôte choisit les réglages.') : null,
+      h('details', { class: 'cn-rules' }, h('summary', {}, 'Les règles du casino'),
+        h('ul', {},
+          h('li', {}, 'Sabot de 6 jeux de 52 cartes, remélangé à la carte de coupe (environ 75 %).'),
+          h('li', {}, 'But : battre la banque en s\'approchant de 21 sans dépasser. Les figures valent 10, l\'as vaut 1 ou 11.'),
+          h('li', {}, 'Blackjack (as + 10 avec les deux premières cartes) : payé 3 pour 2. Une main gagnée est payée 1 pour 1. Égalité : mise rendue.'),
+          h('li', {}, 'La banque tire jusqu\'à 16 et reste sur tous les 17. Elle regarde sa carte cachée quand elle montre un as ou un 10 : si elle a blackjack, le tour s\'arrête tout de suite.'),
+          h('li', {}, 'Doubler : sur tes deux premières cartes (aussi après une séparation), tu doubles ta mise et tu reçois une seule carte.'),
+          h('li', {}, 'Séparer : deux cartes de même valeur deviennent deux mains (jusqu\'à 4). Les as séparés reçoivent une seule carte chacun, et un as + 10 après séparation vaut 21, pas blackjack.'),
+          h('li', {}, 'Assurance : quand la banque montre un as, tu peux miser la moitié de ta mise. Elle paie 2 pour 1 si la banque a blackjack.'),
+          h('li', {}, 'Tu as 25 secondes pour jouer ta main, sinon tu restes.'))));
+  }
+
+  function buildBj(key) {
+    const st = { bet: 0, sendT: null, ready: false, seen: new Set(), round: null, wasHidden: true, betKey: null };
+    const felt = h('div', { class: 'bj-felt' });
+    const controls = h('div', { class: 'bj-controls' });
+    const side = h('div', { class: 'bj-side' });
+    const el = h('div', { class: 'bj-game' }, h('div', { class: 'bj-layout' }, h('div', { class: 'bj-mainc' }, felt, controls), side));
+    const B = () => S.bj;
+    const myBank = () => { const b = B().bank[S.you]; return b === undefined ? B().start : b; };
+    const rc = (node, ...kids) => node.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
+    function sendBet(ready) {
+      clearTimeout(st.sendT);
+      const body = { token: ctx.token, amount: st.bet };
+      if (ready !== undefined) body.ready = ready;
+      const go = () => api(`/rooms/${ctx.code}/bj-bet`, body).catch(err => toast(err.message));
+      if (ready !== undefined) go(); else st.sendT = setTimeout(go, 200);
+    }
+    const move = m => api(`/rooms/${ctx.code}/bj-act`, { token: ctx.token, move: m }).catch(err => toast(err.message));
+    const insure = take => api(`/rooms/${ctx.code}/bj-ins`, { token: ctx.token, take }).catch(err => toast(err.message));
+
+    // ordre de distribution des deux premières cartes (pour décaler l'animation)
+    function dealDelay(b, who, idx) {
+      const n = b.seats.length;
+      if (who === 'dealer') return idx === 0 ? n : idx === 1 ? 2 * n + 1 : 0;
+      const si = b.seats.indexOf(who);
+      return idx === 0 ? si : idx === 1 ? n + 1 + si : 0;
+    }
+    function cards(b, who, hi, list) {
+      return list.map((c, i) => {
+        const k = `${b.round}:${who}:${hi}:${i}`;
+        const isNew = !st.seen.has(k) && b.stage !== 'end';
+        st.seen.add(k);
+        const flip = who === 'dealer' && i === 1 && c !== '??' && st.wasHidden;
+        const first = b.stage === 'deal' && hi === 0 && i < 2;
+        return bjCard(c, { anim: isNew && c !== '??' ? true : isNew, delay: isNew && first ? dealDelay(b, who, i) * 0.65 : 0, flip });
+      });
+    }
+    function draw() {
+      const b = B(), me = S.you;
+      if (b.round !== st.round) { st.round = b.round; st.seen = new Set([...st.seen].filter(k => k.startsWith(b.round + ':'))); }
+      // la banque
+      const d = b.dealer;
+      const dealerCards = cards(b, 'dealer', 0, d.cards);
+      if (!d.hidden) st.wasHidden = false; else st.wasHidden = true;
+      const dealerTot = d.cards.length ? h('span', { class: 'bj-tot' + (d.t > 21 ? ' bust' : '') + (d.bj ? ' bj' : '') }, d.bj ? 'Blackjack' : d.t > 21 ? `${d.t} · sauté` : bjTot(d)) : null;
+      const shoe = b.shoe || { left: 312, total: 312 };
+      const seatsEls = b.seats.map(pid => {
+        const hands = b.hands[pid] || [], res = b.results && b.results[pid];
+        const turn = b.turn && b.turn.pid === pid;
+        const p = S.players.find(x => x.id === pid);
+        return h('div', { class: 'bj-seat' + (pid === me ? ' me' : '') + (turn ? ' turn' : '') },
+          h('div', { class: 'bj-hands' }, hands.map((hd, hi) => h('div', { class: 'bj-hand' + (turn && b.turn.h === hi ? ' active' : '') + (hd.result ? ' r-' + bjRes[hd.result][1] : '') },
+            h('div', { class: 'bj-cards' }, cards(b, pid, hi, hd.cards)),
+            h('div', { class: 'bj-under' },
+              h('span', { class: 'bj-chipbet' }, bjFmt(hd.bet), hd.doubled ? ' ×2' : ''),
+              h('span', { class: 'bj-tot' + (hd.t > 21 ? ' bust' : '') + (hd.bj ? ' bj' : '') }, hd.bj ? 'BJ' : hd.t > 21 ? `${hd.t} 💥` : bjTot(hd)),
+              hd.result ? h('span', { class: 'bj-rb ' + bjRes[hd.result][1] }, bjRes[hd.result][0]) : null)))),
+          h('div', { class: 'bj-name' }, h('b', {}, pid === me ? 'Toi' : (p ? p.name : '?')), h('small', {}, bjFmt(b.bank[pid] ?? b.start)),
+            b.ins && b.ins[pid] ? h('small', { class: 'bj-ins' }, `🛡️ ${bjFmt(b.ins[pid])}`) : null,
+            res ? h('small', { class: res.net > 0 ? 'win' : res.net < 0 ? 'lose' : '' }, res.net > 0 ? `+${bjFmt(res.net)}` : res.net < 0 ? `−${bjFmt(-res.net)}` : '±0') : null));
+      });
+      // joueurs qui misent (pendant le tour de mise)
+      const betting = b.stage === 'bet' ? S.players.filter(p => (b.bets[p.id] || 0) > 0 || p.id === me) : [];
+      rc(felt,
+        h('div', { class: 'bj-top' },
+          h('div', { class: 'bj-dealer' }, h('span', { class: 'bj-dlab' }, 'Banque'), h('div', { class: 'bj-cards' }, dealerCards), dealerTot),
+          h('div', { class: 'bj-shoe', title: `${shoe.left} cartes dans le sabot` }, h('span', {}, 'Sabot'), h('i', { style: `--p:${Math.round(shoe.left / shoe.total * 100)}%` }), h('small', {}, `${shoe.left}`))),
+        h('div', { class: 'bj-print' }, h('b', {}, 'LE BLACKJACK PAIE 3 POUR 2'), h('span', {}, 'La banque tire à 16 et reste à 17 · Assurance paie 2 pour 1')),
+        shoe.shuffled && b.stage === 'deal' ? h('div', { class: 'bj-shuffle' }, '🔀 Nouveau sabot mélangé') : null,
+        b.seats.length && b.stage !== 'bet' ? h('div', { class: 'bj-seats' }, seatsEls)
+          : h('div', { class: 'bj-seats betting' }, betting.map(p => h('div', { class: 'bj-seat' + (p.id === me ? ' me' : '') },
+              h('div', { class: 'bj-spot' }, (p.id === me ? st.bet : b.bets[p.id]) ? h('span', { class: 'bj-chipbig' }, bjFmt(p.id === me ? st.bet : b.bets[p.id])) : h('span', { class: 'hint' }, 'mise ?')),
+              h('div', { class: 'bj-name' }, h('b', {}, p.id === me ? 'Toi' : p.name), (b.readyIds || []).includes(p.id) ? h('em', {}, '✓') : null)))));
+      // commandes
+      const bank = myBank();
+      const timer = b.endsAt ? h('span', { class: 'timer', 'data-ends': String(b.endsAt) }, '⏱') : null;
+      const host = S.hostId === me;
+      let ctl = [];
+      if (b.stage === 'bet') {
+        if (bank < S.bj.min && !st.bet) ctl = [h('p', { class: 'bj-msg' }, '💸 Tu n\'as plus assez pour miser. Tu regardes la table.')];
+        else {
+          const add = v => { st.bet = Math.min(st.bet + v, Math.min(bank, S.bj.max)); st.ready = false; sendBet(false); draw(); };
+          const last = (b.lastBet || {})[me];
+          ctl = [
+            h('div', { class: 'bj-msg' }, h('b', {}, st.bet ? `Ta mise : ${bjFmt(st.bet)}` : 'Faites vos jeux'), h('small', {}, ` · ${bjFmt(bank - st.bet)} restants`), timer),
+            h('div', { class: 'ru-rack' }, BJ_CHIPS.map(([v, bg, fg]) => h('button', { type: 'button', class: 'ru-chip', style: `--bg:${bg};--fg:${fg}`, disabled: (st.bet + v > Math.min(bank, S.bj.max) && st.bet >= Math.min(bank, S.bj.max)) || null, 'aria-label': `Ajouter ${v} €`, onclick: () => add(v) }, String(v)))),
+            h('div', { class: 'ru-tools' },
+              h('button', { type: 'button', class: 'btn ghost small', disabled: !st.bet || null, onclick: () => { st.bet = 0; st.ready = false; sendBet(false); draw(); } }, '🗑 Effacer'),
+              last ? h('button', { type: 'button', class: 'btn ghost small', disabled: !!st.bet || last > bank || null, onclick: () => { st.bet = last; sendBet(false); draw(); } }, `↻ ${bjFmt(last)}`) : null,
+              h('button', { type: 'button', class: 'btn accent ru-go', disabled: st.bet < S.bj.min || null, onclick: () => { st.ready = !st.ready; sendBet(st.ready); draw(); } }, st.ready ? '✓ Prêt · en attente' : st.bet ? `✅ Miser ${bjFmt(st.bet)}` : `Mise min. ${S.bj.min} €`),
+              host && Object.values(b.bets).some(x => x > 0) ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => act('close') }, '🃏 Distribuer') : null)];
+        }
+      } else if (b.stage === 'deal') ctl = [h('p', { class: 'bj-msg' }, 'Distribution des cartes…')];
+      else if (b.stage === 'insure') {
+        const mine = b.seats.includes(me) && b.ins[me] === undefined;
+        const half = mine ? Math.floor(b.hands[me][0].bet / 2) : 0;
+        ctl = mine ? [h('p', { class: 'bj-msg' }, h('b', {}, `La banque montre un as. Assurance pour ${bjFmt(half)} ?`), timer),
+            h('div', { class: 'ru-tools' }, h('button', { type: 'button', class: 'btn', disabled: half < 1 || bank < half || null, onclick: () => insure(true) }, '🛡️ Je m\'assure'), h('button', { type: 'button', class: 'btn accent', onclick: () => insure(false) }, 'Non merci'))]
+          : [h('p', { class: 'bj-msg' }, 'La banque montre un as : assurance ?', timer), host ? h('div', { class: 'ru-tools' }, h('button', { type: 'button', class: 'btn ghost small', onclick: () => act('close') }, 'Continuer sans attendre')) : null];
+      } else if (b.stage === 'play' && b.turn) {
+        if (b.turn.pid === me) {
+          const hd = b.hands[me][b.turn.h], two = hd.cards.length === 2;
+          const pv = c => { const r = c.slice(0, -1); return r === 'A' ? 11 : ['10', 'J', 'Q', 'K'].includes(r) ? 10 : +r; };
+          const canSplit = two && pv(hd.cards[0]) === pv(hd.cards[1]) && b.hands[me].length < 4 && bank >= hd.bet;
+          const canDouble = two && bank >= hd.bet;
+          ctl = [h('p', { class: 'bj-msg' }, h('b', {}, b.hands[me].length > 1 ? `À toi · main ${b.turn.h + 1} : ${bjTot(hd)}` : `À toi : ${bjTot(hd)}`), timer),
+            h('div', { class: 'bj-moves' },
+              h('button', { type: 'button', class: 'btn bj-hit', onclick: () => move('hit') }, h('b', {}, 'Tirer'), h('small', {}, 'une carte')),
+              h('button', { type: 'button', class: 'btn bj-stand', onclick: () => move('stand') }, h('b', {}, 'Rester'), h('small', {}, `à ${hd.t}`)),
+              h('button', { type: 'button', class: 'btn bj-dbl', disabled: !canDouble || null, onclick: () => move('double') }, h('b', {}, 'Doubler'), h('small', {}, `+${bjFmt(hd.bet)}`)),
+              h('button', { type: 'button', class: 'btn bj-split', disabled: !canSplit || null, onclick: () => move('split') }, h('b', {}, 'Séparer'), h('small', {}, `+${bjFmt(hd.bet)}`)))];
+        } else ctl = [h('p', { class: 'bj-msg' }, `${cqName(b.turn.pid)} réfléchit…`, timer), host ? h('div', { class: 'ru-tools' }, h('button', { type: 'button', class: 'btn ghost small', onclick: () => act('close') }, 'Passer son tour')) : null];
+      } else if (b.stage === 'dealer') ctl = [h('p', { class: 'bj-msg' }, h('b', {}, 'La banque joue…'))];
+      else if (b.stage === 'res') {
+        const r = b.results && b.results[me];
+        ctl = [h('p', { class: 'bj-msg big' + (r ? r.net > 0 ? ' win' : r.net < 0 ? ' lose' : '' : '') },
+          b.dealerBJ ? 'La banque a blackjack. ' : '',
+          r ? (r.net > 0 ? `Tu gagnes ${bjFmt(r.net)} !` : r.net < 0 ? `Tu perds ${bjFmt(-r.net)}.` : 'Égalité, mise rendue.') : 'Main suivante dans quelques secondes…')];
+      }
+      rc(controls, ctl);
+      // classement de la table
+      const rows = S.players.map(p => ({ p, bank: b.bank[p.id] ?? b.start })).sort((x, y) => y.bank - x.bank);
+      rc(side, h('div', { class: 'ru-players' }, h('h3', {}, 'La table'),
+        h('ol', { class: 'ru-plist' }, rows.map(({ p, bank: bk }) => h('li', { class: p.id === me ? 'me' : '' },
+          h('b', {}, p.id === me ? 'Toi' : p.name), h('span', { class: 'ru-pb' }, bjFmt(bk)),
+          bk < b.start ? h('small', { class: 'lose' }, `−${bjFmt(b.start - bk)}`) : bk > b.start ? h('small', { class: 'win' }, `+${bjFmt(bk - b.start)}`) : h('small', {}, '±0'))))),
+        h('p', { class: 'hint bj-round' }, `Main n° ${b.round || 1} · sabot de ${S.bj.decks} jeux`));
+    }
+    function update() {
+      const b = B();
+      const bk = `${b.round}:${b.stage === 'bet'}`;
+      if (st.betKey !== bk) { if (b.stage === 'bet') { st.bet = b.bets[S.you] || 0; st.ready = (b.readyIds || []).includes(S.you); } st.betKey = bk; }
+      draw();
+    }
+    function destroy() { clearTimeout(st.sendT); }
+    return { key, el, update, destroy };
+  }
+
+  function bjFinal() {
+    const F = S.final;
+    if (!F || !F.ranking) return [emptyFinal('Aucune main jouée.')];
+    const win = F.ranking[0];
+    return [
+      h('div', { class: 'card stack center-text' },
+        h('div', { class: 'big-emoji' }, '🃏'),
+        h('h2', { class: 'q-title' }, win.id === S.you ? 'Tu as battu la banque !' : `${cqName(win.id)} repart le plus riche !`),
+        h('p', { class: 'hint' }, `${bjFmt(win.bank)} après ${F.round} main${F.round > 1 ? 's' : ''} (départ : ${bjFmt(F.start)}).`)),
+      h('div', { class: 'card stack' }, h('h3', {}, 'Classement'),
+        h('ol', { class: 'pu-rank' }, F.ranking.map((r, i) => h('li', { class: r.id === S.you ? 'me' : '' },
+          h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || (r.bank > 0 ? String(i + 1) : '💸')),
+          h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.bank >= F.start ? '+' : '−'}${bjFmt(Math.abs(r.bank - F.start))}${r.best ? ` · plus gros gain : ${bjFmt(r.best)}` : ''}`)),
+          h('span', { class: 'ru-fscore' }, bjFmt(r.bank)))))),
+    ];
+  }
+
   // ================== AGENTS SECRETS ==================
   const CN_NAMES = { r: 'Rouge', b: 'Bleue' };
   const CN_MODES = [['auto', 'Auto'], ['equipes', 'Deux équipes'], ['fantome', 'Contre le fantôme'], ['duo', 'Duo croisé']];
@@ -4062,6 +4275,8 @@
       parts.push(...cqFinal());
     } else if (S.game === 'roulette') {
       parts.push(...ruFinal());
+    } else if (S.game === 'blackjack') {
+      parts.push(...bjFinal());
     } else if (S.game === 'meme') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));
