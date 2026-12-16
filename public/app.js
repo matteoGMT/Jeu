@@ -33,8 +33,11 @@
       desc: 'Un capitaine fait deviner les mots de son équipe avec un seul indice. Gare à l\'assassin. De 2 à 8 joueurs.',
       long: 'Une grille de 25 mots. Seuls les capitaines savent lesquels sont à leur équipe. Ils donnent un mot et un nombre, l\'équipe doit retrouver ses agents… sans toucher l\'assassin.' },
     { id: 'conquete', title: 'Conquête Express', art: '🗺️', eyebrow: 'Stratégie',
-      desc: 'Une carte, des troupes, des ordres secrets joués en même temps. Le plus grand territoire gagne. De 2 à 6 joueurs.',
-      long: 'Place tes renforts, attaque les zones voisines, déplace tes troupes. Tout le monde donne ses ordres en secret et tout se résout d\'un coup. Après la dernière manche, celui qui contrôle le plus de zones gagne.' },
+      desc: 'Une carte avec des îles, des pièces à dépenser, des ordres secrets joués en même temps. Le dernier survivant gagne. De 2 à 6 joueurs.',
+      long: 'Chaque manche, tu gagnes des pièces : soldats, forts, remparts, trébuchets, ports et bateaux. Commerce avec les autres ou attaque-les. Tout le monde donne ses ordres en secret et tout se résout d\'un coup, jusqu\'à ce qu\'il ne reste qu\'un joueur.' },
+    { id: 'roulette', title: 'Roulette', art: '🎰', eyebrow: 'Casino',
+      desc: 'Une vraie roulette européenne : 1 000 € de jetons chacun, les vraies mises et les vrais gains. Le plus riche gagne.',
+      long: 'Pose tes jetons sur le tapis : plein, cheval, carré, douzaine, rouge ou noir… La roue tourne en continu, sans manches, jusqu\'à ce que l\'hôte arrête. Argent fictif, émotions réelles.' },
     { id: 'purete', title: 'Test de pureté', art: '😇', eyebrow: 'Ange ou démon',
       desc: 'Oui ou non, chacun répond en secret. Score de pureté sur 100 en alcool, drogue, moral, hygiène et sexe, puis comparaison du groupe.',
       long: 'Une série de « As-tu déjà… ? ». Tu réponds oui ou non, en secret et à ton rythme. À la fin, chacun a un score de pureté sur 100, catégorie par catégorie, et on compare tout le groupe. Personne ne voit tes réponses, seulement les scores.' },
@@ -305,7 +308,7 @@
       if (c.length !== 5) return toast('Le code fait 5 caractères.');
       location.hash = '#/salon/' + c;
     } }, joinCode, h('button', { class: 'btn', type: 'submit' }, 'Rejoindre un groupe'));
-    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', conquete: '🗺️', purete: '😇', politique: '🧭' };
+    const DOODLE = { 'tu-preferes': '⚖️', 'qui-de-nous': '👉', 'meilleure-reponse': '🎤', imposteur: '🕵️', reponses: '🎭', mission: '🤫', meme: '🖼️', codes: '🕶️', conquete: '🗺️', roulette: '🎰', purete: '😇', politique: '🧭' };
     $app.replaceChildren(...[
       lastSession ? h('a', { class: 'resume', href: '#/salon/' + last },
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
@@ -513,7 +516,8 @@
 
   let shell = null;
   let courtView = null;   // tribunal de « Qui de nous ? » (mis à jour sur place)
-  let cqView = null;      // carte de Conquête Express (mise à jour sur place)
+  let cqView = null;
+  let ruView = null;      // table de roulette (mise à jour sur place)      // carte de Conquête Express (mise à jour sur place)
   let lastPhase = null;   // pour déclencher l'animation d'entrée au tribunal
 
   function phaseTitle() {
@@ -524,6 +528,7 @@
     if (S.game === 'politique') return 'Orientation politique';
     if (S.game === 'codes') return 'Agents Secrets';
     if (S.game === 'conquete') return S.cq && S.cq.round ? `Manche ${S.cq.round}` : 'Conquête Express';
+    if (S.game === 'roulette') return S.ru && S.ru.spins ? `Roulette · tour ${S.ru.spins + (S.ru.stage === 'bet' ? 1 : 0)}` : 'Roulette';
     if (S.game === 'revision') return S.rv && S.rv.total ? `Question ${S.round}/${S.rv.total}` : 'Révisions';
     if (S.game === 'meme') return { mmup: 'Vos photos', mmcap: `Mème ${S.round} · légendes`, mmvote: `Mème ${S.round} · vote`, mmres: `Mème ${S.round} · résultat` }[S.phase] || 'Le Mème';
     if (S.game === 'mission') return { mwrite: 'Vos défis', mdraw: '🎰 Le tirage', mplay: 'Missions en cours' }[S.phase] || 'Mission Secrète';
@@ -619,6 +624,18 @@
       }
       cqView = buildCq(key);
     } else if (cqView) { cqView.destroy(); cqView = null; }
+    // Roulette : la roue et le tapis restent en place (animation, jetons)
+    const inRu = S.game === 'roulette' && S.phase === 'ruplay' && S.ru && S.ru.bank;
+    if (inRu) {
+      const key = `${S.code}:ru`;
+      if (ruView && ruView.key === key && shell && document.contains(ruView.el)) {
+        shell.head.replaceWith(head); shell.banner.replaceWith(banner);
+        shell = { head, banner };
+        ruView.update();
+        return;
+      }
+      ruView = buildRu(key);
+    } else if (ruView) { ruView.destroy(); ruView = null; }
     if (!(S.game === 'qui-de-nous' && S.phase === 'prompts')) promptEl = null;
     if (!(S.game === 'meilleure-reponse' && jEl && jEl._key === `${S.phase}:${S.round}`)) jEl = null;
 
@@ -634,6 +651,7 @@
     else if (S.phase === 'final') body = renderFinal(isHost);
     else if (S.game === 'purete') body = renderPuQ(isHost);
     else if (S.game === 'codes') body = renderCn(isHost);
+    else if (S.game === 'roulette') body = ruView ? ruView.el : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Ouverture de la table…');
     else if (S.game === 'conquete') body = cqView ? cqView.el : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Préparation de la carte…');
     else if (S.game === 'politique') body = renderPoQ(isHost);
     else if (S.game === 'revision') body = S.phase === 'rvr' ? renderRvR(isHost) : renderRvQ(isHost);
@@ -708,6 +726,7 @@
     shell = { head, banner };
     if (courtView) courtView.update(true);
     if (cqView) cqView.update(true);
+    if (ruView) ruView.update();
 
     if (!grafted && keep && document.contains(keep.el)) {
       keep.el.focus({ preventScroll: true });
@@ -810,9 +829,11 @@
     const rv = S.game === 'revision';
     const cn = S.game === 'codes';
     const cq = S.game === 'conquete';
-    const canStart = cq ? online >= 2 && online <= 6 : cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
+    const ru = S.game === 'roulette';
+    const canStart = ru ? online >= 1 : cq ? online >= 2 && online <= 6 : cn ? online >= 2 : rv ? online >= 1 && S.rv && S.rv.set.parts.length > 0 : pu || po ? online >= 1 : im || ra || ms || mm ? online >= 3 : qdn || jg ? online >= 2 : (Object.values(S.tpPacks || {}).some(p => p.on) || S.customCount);
     let label;
-    if (cq) label = online < 2 ? 'Il faut au moins 2 joueurs' : online > 6 ? '6 joueurs maximum' : `🗺️ Lancer la conquête · ${online} joueurs`;
+    if (ru) label = `🎰 Ouvrir la table · ${online} joueur${online > 1 ? 's' : ''}`;
+    else if (cq) label = online < 2 ? 'Il faut au moins 2 joueurs' : online > 6 ? '6 joueurs maximum' : `🗺️ Lancer la conquête · ${online} joueurs`;
     else if (cn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `🕶️ Lancer la mission · ${online} joueurs`;
     else if (rv) label = `📚 Lancer la révision · ${online} joueur${online > 1 ? 's' : ''}`;
     else if (po) label = `🧭 Commencer le test · ${online} joueur${online > 1 ? 's' : ''}`;
@@ -824,7 +845,7 @@
     else if (jg) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Lancer la première manche · ${online} joueurs`;
     else if (qdn) label = online < 2 ? 'Il faut au moins 2 joueurs' : `Écrire les propositions · ${online} joueurs`;
     else label = online < 2 ? 'Lancer quand même (seul·e)' : `Lancer la partie · ${online} joueurs`;
-    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn || cq) lobbyEl = null;
+    if (qdn || jg || im || ra || ms || mm || pu || po || rv || cn || cq || ru) lobbyEl = null;
     return h('div', { class: 'room' },
       h('div', { class: 'card invite' },
         h('span', { class: 'label' }, 'Code du groupe'),
@@ -856,7 +877,8 @@
       rv ? rvSettingsCard(isHost) : null,
       cn ? cnLobby(isHost) : null,
       cq ? cqLobby(isHost) : null,
-      isHost && !ms && !mm && !pu && !po && !rv && !cn && !cq ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
+      ru ? ruLobby(isHost) : null,
+      isHost && !ms && !mm && !pu && !po && !rv && !cn && !cq && !ru ? (ra ? raSettings() : im ? imSettings() : qdn ? qdnSettings() : jg ? null : hostSettings()) : null,
       isHost
         ? h('div', { class: 'stack' },
             h('button', { class: 'btn accent block', onclick: () => act('start'), disabled: !canStart || null }, label),
@@ -2237,6 +2259,398 @@
         h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.zones} zone${r.zones > 1 ? 's' : ''} · ${r.troops} soldats`)),
         h('span', { class: 'pu-score' }, `+${[3, 2, 1][i] && (r.zones || i === 0) ? [3, 2, 1][i] : 0}`))))));
     return out;
+  }
+
+  // ================== ROULETTE ==================
+  const RU_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+  const RU_WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+  const RU_CHIPS = [[1, '#f4f1ea', '#1a2140'], [5, '#c62828', '#fff'], [10, '#1f4fb8', '#fff'], [25, '#1b7a3e', '#fff'], [100, '#1a1a1a', '#fff'], [500, '#6a3fc2', '#fff']];
+  const RU_PCOL = ['#e0a100', '#2fa4d9', '#e8578f', '#7bc043', '#f2733a', '#9b6bdf', '#26b5a6', '#d94848'];
+  const RU_KIND = { plein: ['Plein', 35, 100], cheval: ['Cheval', 17, 200], transversale: ['Transversale', 11, 300], trio: ['Trio (avec le 0)', 11, 300], carre: ['Carré', 8, 400], sixain: ['Sixain', 5, 600], douzaine: ['Douzaine', 2, 2000], colonne: ['Colonne', 2, 2000], simple: ['Chance simple', 1, 4000] };
+  const ruColor = n => n === 0 ? 'vert' : RU_RED.has(n) ? 'rouge' : 'noir';
+  const ruFmt = n => `${Math.round(n).toLocaleString('fr-FR')} €`;
+  const ruShort = n => n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : String(n);
+  // toutes les mises (mêmes règles que le serveur) : clé -> { nums, kind }
+  const RU_BETS = (() => {
+    const B = {};
+    const add = (nums, kind, key) => { B[key || 'n:' + [...nums].sort((a, b) => a - b).join('-')] = { nums, kind }; };
+    for (let n = 0; n <= 36; n++) add([n], 'plein');
+    for (let n = 1; n <= 33; n++) add([n, n + 3], 'cheval');
+    for (let n = 1; n <= 36; n++) if (n % 3) add([n, n + 1], 'cheval');
+    for (const n of [1, 2, 3]) add([0, n], 'cheval');
+    for (let k = 0; k < 12; k++) add([3 * k + 1, 3 * k + 2, 3 * k + 3], 'transversale');
+    add([0, 1, 2], 'trio'); add([0, 2, 3], 'trio');
+    for (let n = 1; n <= 32; n++) if (n % 3) add([n, n + 1, n + 3, n + 4], 'carre');
+    add([0, 1, 2, 3], 'carre');
+    for (let k = 0; k < 11; k++) add([1, 2, 3, 4, 5, 6].map(x => 3 * k + x), 'sixain');
+    const R = f => Array.from({ length: 36 }, (_, i) => i + 1).filter(f);
+    for (let d = 0; d < 3; d++) add(R(n => n > 12 * d && n <= 12 * (d + 1)), 'douzaine', 'd' + (d + 1));
+    for (let c = 0; c < 3; c++) add(R(n => (n - 1) % 3 === c), 'colonne', 'c' + (c + 1));
+    add(R(n => RU_RED.has(n)), 'simple', 'rouge'); add(R(n => !RU_RED.has(n)), 'simple', 'noir');
+    add(R(n => n % 2 === 0), 'simple', 'pair'); add(R(n => n % 2 === 1), 'simple', 'impair');
+    add(R(n => n <= 18), 'simple', 'manque'); add(R(n => n >= 19), 'simple', 'passe');
+    return B;
+  })();
+  const RU_OUT_NAME = { d1: '1re douzaine', d2: '2e douzaine', d3: '3e douzaine', c1: '1re colonne', c2: '2e colonne', c3: '3e colonne', rouge: 'Rouge', noir: 'Noir', pair: 'Pair', impair: 'Impair', manque: 'Manque (1-18)', passe: 'Passe (19-36)' };
+  function ruBetName(k) {
+    const b = RU_BETS[k]; if (!b) return k;
+    if (RU_OUT_NAME[k]) return RU_OUT_NAME[k];
+    const kn = RU_KIND[b.kind][0];
+    return b.kind === 'plein' ? `Plein ${b.nums[0]}` : `${kn} ${b.nums.join('-')}`;
+  }
+  const rc = (el, ...kids) => el.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
+  const ruPColor = pid => { const ids = S.players.map(p => p.id).sort(); return RU_PCOL[Math.max(0, ids.indexOf(pid)) % RU_PCOL.length]; };
+
+  // --- la roue (SVG) ---
+  function ruWheelSvg() {
+    const A = 360 / 37, rad = d => (d - 90) * Math.PI / 180;
+    const P = (r, d) => [r * Math.cos(rad(d)), r * Math.sin(rad(d))];
+    const arc = (r0, r1, d0, d1) => { const [a, b] = P(r1, d0), [c, d] = P(r1, d1), [e, f] = P(r0, d1), [g, k] = P(r0, d0); return `M${a},${b} A${r1},${r1} 0 0 1 ${c},${d} L${e},${f} A${r0},${r0} 0 0 0 ${g},${k}Z`; };
+    const defs = sv('defs', {},
+      sv('radialGradient', { id: 'ru-wood', cx: '50%', cy: '50%', r: '50%' }, sv('stop', { offset: '80%', 'stop-color': '#6b3a1c' }), sv('stop', { offset: '100%', 'stop-color': '#3d1f0d' })),
+      sv('radialGradient', { id: 'ru-cone', cx: '45%', cy: '40%', r: '60%' }, sv('stop', { offset: '0%', 'stop-color': '#f3d98b' }), sv('stop', { offset: '55%', 'stop-color': '#b8862b' }), sv('stop', { offset: '100%', 'stop-color': '#6e4a12' })),
+      sv('radialGradient', { id: 'ru-ball', cx: '35%', cy: '35%', r: '65%' }, sv('stop', { offset: '0%', 'stop-color': '#ffffff' }), sv('stop', { offset: '100%', 'stop-color': '#b9bcc6' })));
+    const rotor = sv('g', {});
+    for (let i = 0; i < 37; i++) {
+      const n = RU_WHEEL[i], d0 = i * A - A / 2, d1 = i * A + A / 2;
+      rotor.append(sv('path', { d: arc(118, 152, d0, d1), fill: n === 0 ? '#1b7a3e' : RU_RED.has(n) ? '#c62828' : '#1b1b1b', stroke: '#d9b35a', 'stroke-width': 1 }));
+      rotor.append(sv('path', { d: arc(98, 118, d0, d1), fill: '#2b1a0e', stroke: '#d9b35a', 'stroke-width': 1.2 }));
+      const [tx, ty] = P(140, i * A);
+      rotor.append(sv('text', { x: tx, y: ty, transform: `rotate(${i * A} ${tx} ${ty})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'ru-wnum', text: String(n) }));
+    }
+    rotor.append(sv('circle', { r: 98, fill: 'url(#ru-cone)', stroke: '#d9b35a', 'stroke-width': 2 }));
+    for (let i = 0; i < 4; i++) rotor.append(sv('rect', { x: -4, y: -78, width: 8, height: 156, rx: 4, fill: '#d9b35a', transform: `rotate(${i * 45})` }));
+    rotor.append(sv('circle', { r: 16, fill: '#f3d98b', stroke: '#8a6420', 'stroke-width': 2 }));
+    const hi = sv('path', { d: arc(118, 152, -A / 2, A / 2), fill: 'none', stroke: '#fff7c2', 'stroke-width': 4, opacity: 0, class: 'ru-hi' });
+    rotor.append(hi);
+    const ball = sv('circle', { r: 7, fill: 'url(#ru-ball)', stroke: '#8d909a', 'stroke-width': .8, cx: 0, cy: -166 });
+    const svg = sv('svg', { viewBox: '-205 -205 410 410', class: 'ru-wheel', role: 'img', 'aria-label': 'Roue de roulette' }, defs,
+      sv('circle', { r: 202, fill: 'url(#ru-wood)' }),
+      sv('circle', { r: 182, fill: '#e9dcc0', stroke: '#8a6420', 'stroke-width': 2 }),
+      sv('circle', { r: 156, fill: '#3a2512' }),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => sv('rect', { x: -3, y: -176, width: 6, height: 12, rx: 2, fill: '#c9a24a', transform: `rotate(${i * 45 + 22.5})` })),
+      rotor, ball);
+    let theta = 0;
+    function pose(th, beta, rho, hiIdx) {
+      theta = th;
+      rotor.setAttribute('transform', `rotate(${th.toFixed(2)})`);
+      const [bx, by] = P(rho, beta);
+      ball.setAttribute('cx', bx.toFixed(2)); ball.setAttribute('cy', by.toFixed(2));
+      if (hiIdx == null) hi.setAttribute('opacity', 0);
+      else { hi.setAttribute('transform', `rotate(${hiIdx * A})`); hi.setAttribute('opacity', 1); }
+    }
+    // position à l'instant u (0 → 1) d'un lancer qui finit sur n
+    function at(spin, u) {
+      const idx = RU_WHEEL.indexOf(spin.n);
+      const th0 = (spin.id * 97) % 360;
+      const uc = Math.min(1, Math.max(0, u));
+      const th = th0 + 360 * 2.2 * (1 - (1 - uc) * (1 - uc));
+      const uL = 0.8;
+      const thAt = v => th0 + 360 * 2.2 * (1 - (1 - v) * (1 - v));
+      const betaL = thAt(uL) + idx * A;
+      let beta, rho;
+      if (uc < uL) {
+        const s = uc / uL;
+        beta = betaL + 360 * 8 * (1 - s) * (1 - s);
+        if (uc < 0.55) rho = 166;
+        else { const q = (uc - 0.55) / (uL - 0.55); rho = 166 - 31 * q + 12 * Math.abs(Math.sin(q * Math.PI * 3)) * (1 - q); beta += 9 * Math.sin(q * Math.PI * 5) * (1 - q); }
+      } else { const q = (uc - uL) / (1 - uL); beta = th + idx * A; rho = 135 + 3 * Math.exp(-q * 6) * Math.cos(q * 25); }
+      pose(th, beta, rho, uc >= 0.86 ? idx : null);
+    }
+    function rest(spin) { if (!spin) return pose(0, 0, 166, null); at(spin, 1); }
+    return { svg, at, rest };
+  }
+
+  // --- le tapis (SVG). Horizontal sur grand écran, vertical sur téléphone.
+  function ruTableSvg(vertical, onBet, onHover) {
+    const u = 60, hh = 50;
+    const W = vertical ? 2 * hh + 3 * u : 14 * u, H = vertical ? 14 * u : 3 * u + 2 * hh;
+    // coordonnées logiques : a = colonne de numéros (-1 pour le zéro, 12 pour « 2 à 1 »), b = rangée (0 en haut : 3, 6, 9…)
+    const pt = (a, b) => vertical ? [2 * hh + (3 - b) * u, (a + 1) * u] : [(a + 1) * u, b * u];
+    const rectAB = (a0, a1, b0, b1) => { const [x0, y0] = pt(a0, b0), [x1, y1] = pt(a1, b1); return [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)]; };
+    const rectOut = (a0, a1, s) => vertical ? [(1 - s) * hh, (a0 + 1) * u, hh, (a1 - a0) * u] : [(a0 + 1) * u, 3 * u + s * hh, (a1 - a0) * u, hh];
+    const anchors = {}, cellEls = {};
+    const gCells = sv('g', {}), gHot = sv('g', { class: 'ru-hots' }), gChips = sv('g', { class: 'ru-chips', 'pointer-events': 'none' });
+    const cell = (k, [x, y, w, hgt], fill, label, opts = {}) => {
+      const g = sv('g', { class: 'ru-cell', 'data-k': k });
+      g.append(sv('rect', { x, y, width: w, height: hgt, fill, stroke: '#e8f3ea', 'stroke-width': 2 }));
+      if (opts.diamond) g.append(sv('path', { d: `M${x + w / 2},${y + hgt / 2 - 13} l${vertical ? 11 : 20},13 l-${vertical ? 11 : 20},13 l-${vertical ? 11 : 20},-13z`, fill: opts.diamond, stroke: '#fff', 'stroke-width': 1.5 }));
+      else if (label) {
+        const rot = opts.rot ? ` rotate(-90 ${x + w / 2} ${y + hgt / 2})` : '';
+        g.append(sv('text', { x: x + w / 2, y: y + hgt / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'ru-tlab' + (opts.small ? ' small' : ''), transform: rot.trim() || null, text: label }));
+      }
+      g.addEventListener('click', () => onBet(k));
+      g.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') onHover(k); }); g.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') onHover(null); });
+      gCells.append(g);
+      anchors[k] = [x + w / 2, y + hgt / 2];
+      cellEls[k] = g;
+    };
+    // zéro
+    cell('n:0', rectAB(-1, 0, 0, 3), '#1b7a3e', '0');
+    for (let n = 1; n <= 36; n++) {
+      const c = Math.floor((n - 1) / 3), r = 2 - (n - 1) % 3;
+      cell('n:' + n, rectAB(c, c + 1, r, r + 1), RU_RED.has(n) ? '#c62828' : '#1b1b1b', String(n));
+    }
+    for (let c = 0; c < 3; c++) cell('c' + (c + 1), rectAB(12, 13, 2 - c, 3 - c), 'transparent', '2 à 1', { small: true, rot: !vertical });
+    [['d1', 0, 4, '1re 12'], ['d2', 4, 8, '2e 12'], ['d3', 8, 12, '3e 12']].forEach(([k, a0, a1, l]) => cell(k, rectOut(a0, a1, 0), 'transparent', l, { rot: vertical }));
+    [['manque', '1-18'], ['pair', 'PAIR'], ['rouge', null, '#c62828'], ['noir', null, '#1b1b1b'], ['impair', 'IMPAIR'], ['passe', '19-36']].forEach(([k, l, dia], i) =>
+      cell(k, rectOut(2 * i, 2 * i + 2, 1), 'transparent', l, { diamond: dia, rot: vertical, small: true }));
+    // points de mise sur les lignes : chevaux, carrés, transversales, sixains, mises avec le zéro
+    const hot = (k, a, b) => {
+      if (!RU_BETS[k]) return;
+      const [x, y] = pt(a, b);
+      const c = sv('circle', { cx: x, cy: y, r: 13, class: 'ru-hot', 'data-k': k });
+      c.addEventListener('click', e => { e.stopPropagation(); onBet(k); });
+      c.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') onHover(k); }); c.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') onHover(null); });
+      gHot.append(c); anchors[k] = [x, y];
+    };
+    const key = nums => 'n:' + [...nums].sort((a, b) => a - b).join('-');
+    for (let n = 1; n <= 36; n++) {
+      const c = Math.floor((n - 1) / 3), r = 2 - (n - 1) % 3;
+      if (n <= 33) hot(key([n, n + 3]), c + 1, r + 0.5);
+      if (n % 3) hot(key([n, n + 1]), c + 0.5, r);
+      if (n % 3 && n <= 32) hot(key([n, n + 1, n + 3, n + 4]), c + 1, r);
+      if (n % 3 === 1) { hot(key([n, n + 1, n + 2]), c + 0.5, 3); if (n <= 31) hot(key([n, n + 1, n + 2, n + 3, n + 4, n + 5]), c + 1, 3); }
+    }
+    hot(key([0, 1]), 0, 2.5); hot(key([0, 2]), 0, 1.5); hot(key([0, 3]), 0, 0.5);
+    hot(key([0, 1, 2]), 0, 2); hot(key([0, 2, 3]), 0, 1); hot(key([0, 1, 2, 3]), 0, 3);
+    const svg = sv('svg', { viewBox: `-4 -4 ${W + 8} ${H + 8}`, class: 'ru-table' + (vertical ? ' vert' : ''), role: 'group', 'aria-label': 'Tapis de roulette' },
+      sv('rect', { x: -4, y: -4, width: W + 8, height: H + 8, rx: 10, fill: '#0f6b3a' }), gCells, gHot, gChips);
+    // jetons de tout le monde
+    function chips(all, myId) {
+      gChips.replaceChildren();
+      const byKey = {};
+      for (const [pid, bets] of Object.entries(all)) for (const b of bets) (byKey[b.k] = byKey[b.k] || []).push([pid, b.a]);
+      for (const [k, list] of Object.entries(byKey)) {
+        const [x, y] = anchors[k] || [0, 0];
+        list.sort((p, q) => (p[0] === myId) - (q[0] === myId));
+        list.forEach(([pid, a], i) => {
+          const dx = i * 5, dy = -i * 5, col = ruPColor(pid);
+          const g = sv('g', { transform: `translate(${x + dx} ${y + dy})` },
+            sv('circle', { r: 15, fill: col, stroke: '#fff', 'stroke-width': 2 }),
+            sv('circle', { r: 10.5, fill: 'none', stroke: 'rgba(255,255,255,.75)', 'stroke-width': 1.6, 'stroke-dasharray': '3 3' }),
+            sv('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', y: .5, class: 'ru-cnum', text: ruShort(a) }));
+          if (pid === myId) g.classList.add('mine');
+          gChips.append(g);
+        });
+      }
+    }
+    function mark(nums, cls) { for (const [k, el] of Object.entries(cellEls)) { const b = RU_BETS[k]; el.classList.toggle(cls, !!nums && b.kind === 'plein' && nums.includes(b.nums[0])); } }
+    return { svg, chips, mark };
+  }
+
+  function ruLobby(isHost) {
+    const R = S.ru || {};
+    const set = R.set || { timer: 25 };
+    const chip = (on, label, onclick) => h('button', { type: 'button', class: 'rev-chip' + (on ? ' on' : ''), disabled: !isHost || null, onclick }, label);
+    const rows = [['Plein', '1 numéro', '35 contre 1', 100], ['Cheval', '2 numéros', '17 contre 1', 200], ['Transversale', '3 numéros', '11 contre 1', 300], ['Carré', '4 numéros', '8 contre 1', 400], ['Sixain', '6 numéros', '5 contre 1', 600], ['Douzaine, colonne', '12 numéros', '2 contre 1', 2000], ['Rouge/noir, pair/impair, manque/passe', '18 numéros', '1 contre 1', 4000]];
+    return h('div', { class: 'card stack' },
+      h('h3', {}, '🎰 La table'),
+      h('p', {}, `Roulette européenne (un seul zéro). Chaque joueur reçoit ${ruFmt(1000)} de jetons fictifs. Pas de manches : la roue tourne en continu, jusqu'à ce que l'hôte arrête la partie. Le plus riche gagne.`),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps pour miser'),
+        h('div', { class: 'rev-chips' }, [15, 25, 40, 60].map(n => chip(set.timer === n, `${n} s`, () => act('settings', { ru: { timer: n } }))))),
+      !isHost ? h('p', { class: 'hint' }, 'L\'hôte choisit les réglages.') : null,
+      h('details', { class: 'cn-rules' }, h('summary', {}, 'Les mises et les gains'),
+        h('table', { class: 'ru-pay' }, h('thead', {}, h('tr', {}, h('th', {}, 'Mise'), h('th', {}, 'Couvre'), h('th', {}, 'Paie'), h('th', {}, 'Maximum'))),
+          h('tbody', {}, rows.map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1]), h('td', {}, r[2]), h('td', {}, ruFmt(r[3])))))),
+        h('ul', {},
+          h('li', {}, 'Pose tes jetons sur un numéro, ou sur une ligne ou un coin entre les numéros pour couvrir plusieurs numéros (cheval, carré, transversale, sixain).'),
+          h('li', {}, 'Le chrono démarre à la première mise. Quand tout le monde a validé, la bille est lancée tout de suite.'),
+          h('li', {}, '« La partage » : si le 0 sort, les mises sur les chances simples (rouge, noir, pair…) rendent la moitié.'),
+          h('li', {}, 'Mise minimum : 1 €. Si tu n\'as plus d\'argent, tu regardes les autres jouer.'))));
+  }
+
+  function buildRu(key) {
+    const st = { bets: {}, undo: [], chip: 10, spinId: null, sendT: null, raf: null, overlayFor: null, ready: false, vert: null, hover: null, lastBets: null, betKey: null };
+    const wheel = ruWheelSvg();
+    const wheelBox = h('div', { class: 'ru-wheelbox' }, wheel.svg);
+    const status = h('div', { class: 'ru-status' });
+    const hist = h('div', { class: 'ru-hist', 'aria-label': 'Derniers numéros' });
+    const tableBox = h('div', { class: 'ru-tablebox' });
+    const hoverLab = h('div', { class: 'ru-hover', 'aria-live': 'polite' });
+    const rack = h('div', { class: 'ru-rack' });
+    const tools = h('div', { class: 'ru-tools' });
+    const players = h('div', { class: 'ru-players' });
+    const feed = h('div', { class: 'ru-feed' });
+    const overlay = h('div', { class: 'ru-overlay', hidden: true });
+    const ovWheel = h('div', { class: 'ru-ovwheel' });
+    const ovText = h('div', { class: 'ru-ovtext' });
+    overlay.append(h('div', { class: 'ru-ovcard' }, ovWheel, ovText, h('button', { type: 'button', class: 'btn ghost small ru-ovclose', onclick: () => { overlay.hidden = true; st.overlayFor = 'closed:' + (st.spinId || ''); placeWheel(); } }, 'Fermer')));
+    const side = h('div', { class: 'ru-side' }, wheelBox, hist, players, feed);
+    const main = h('div', { class: 'ru-main' }, status, tableBox, h('div', { class: 'ru-dock' }, hoverLab, rack, tools));
+    const el = h('div', { class: 'ru-game' }, h('div', { class: 'ru-layout' }, side, main), overlay);
+    let table = null;
+
+    const R = () => S.ru;
+    const myBank = () => { const b = R().bank[S.you]; return b === undefined ? R().start : b; };
+    const myStake = () => Object.values(st.bets).reduce((a, b) => a + b, 0);
+    const list = () => Object.entries(st.bets).filter(([, a]) => a > 0).map(([k, a]) => ({ k, a }));
+    function send(ready) {
+      clearTimeout(st.sendT);
+      const body = { token: ctx.token, bets: list() };
+      if (ready !== undefined) body.ready = ready;
+      const go = () => api(`/rooms/${ctx.code}/ru-bet`, body).catch(err => toast(err.message));
+      if (ready !== undefined) go(); else st.sendT = setTimeout(go, 180);
+    }
+    function canBet() { return R().stage === 'bet' && (myBank() > 0); }
+    function addBet(k, amount) {
+      if (!canBet()) { if (R().stage !== 'bet') toast('Rien ne va plus ! Attends le prochain tour.'); return false; }
+      const kind = RU_BETS[k].kind, max = RU_KIND[kind][2];
+      const free = myBank() - myStake();
+      const a = Math.min(amount, free, max - (st.bets[k] || 0));
+      if (a < 1) { toast(free < 1 ? 'Tu as tout misé.' : `Maximum ${ruFmt(max)} sur ${ruBetName(k).toLowerCase()}.`); return false; }
+      st.bets[k] = (st.bets[k] || 0) + a; st.undo.push([k, a]);
+      return true;
+    }
+    function changed() { st.ready = false; send(false); draw(); }
+    function onBet(k) {
+      if (!addBet(k, st.chip)) return;
+      if (!st.hover) hoverLab.textContent = `${ruBetName(k)} · paie ${RU_KIND[RU_BETS[k].kind][1]} contre 1 · ta mise : ${ruFmt(st.bets[k])}`;
+      changed();
+    }
+    function onHover(k) {
+      st.hover = k;
+      if (table) table.mark(k ? RU_BETS[k].nums : null, 'hl');
+      hoverLab.textContent = k ? `${ruBetName(k)} · paie ${RU_KIND[RU_BETS[k].kind][1]} contre 1${st.bets[k] ? ` · ta mise : ${ruFmt(st.bets[k])}` : ''}` : '';
+    }
+    function buildTable() {
+      const v = window.innerWidth < 760;
+      if (table && st.vert === v) return;
+      st.vert = v;
+      table = ruTableSvg(v, onBet, onHover);
+      rc(tableBox, table.svg);
+    }
+    const onResize = () => { if (document.contains(el)) { buildTable(); draw(); } };
+    window.addEventListener('resize', onResize);
+
+    // la roue va dans la grande fenêtre pendant le lancer
+    function placeWheel() {
+      const target = overlay.hidden ? wheelBox : ovWheel;
+      if (wheel.svg.parentNode !== target) target.append(wheel.svg);
+    }
+    function animate() {
+      cancelAnimationFrame(st.raf);
+      const r = R();
+      const sp = r.spin;
+      if (!sp) return; // entre deux tours, la roue reste sur le dernier numéro
+      const off = clockOffset || 0;
+      const tick = () => {
+        const u = (Date.now() + off - sp.at) / sp.dur;
+        wheel.at(sp, u);
+        if (u < 1) st.raf = requestAnimationFrame(tick);
+      };
+      tick();
+    }
+    function ovContent() {
+      const r = R(), sp = r.spin;
+      const done = r.result && r.result.id === sp.id;
+      if (!done) { rc(ovText, h('p', { class: 'ru-rvnp' }, 'Rien ne va plus…'), h('p', { class: 'hint' }, `${ruFmt(myStake() || ((r.bets[S.you] || []).reduce((a, b) => a + b.a, 0)))} sur la table`)); return; }
+      const n = r.result.n, w = r.result.wins[S.you];
+      const desc = n === 0 ? 'Zéro' : `${ruColor(n)[0].toUpperCase() + ruColor(n).slice(1)} · ${n % 2 ? 'Impair' : 'Pair'} · ${n <= 18 ? 'Manque' : 'Passe'}`;
+      rc(ovText, 
+        h('div', { class: 'ru-big ' + ruColor(n) }, String(n)),
+        h('p', { class: 'ru-desc' }, desc),
+        w ? h('p', { class: 'ru-net ' + (w.net > 0 ? 'win' : w.net < 0 ? 'lose' : '') }, w.net > 0 ? `Tu gagnes ${ruFmt(w.net)} !` : w.net < 0 ? `Perdu : ${ruFmt(-w.net)}` : 'Tu récupères ta mise') : h('p', { class: 'hint' }, 'Tu n\'avais rien misé.'),
+        w && w.lines.length ? h('p', { class: 'hint' }, w.lines.map(l => `${ruBetName(l.k)} : ${l.half ? 'moitié rendue' : '+' + ruFmt(l.ret - l.a)}`).join(' · ')) : null);
+    }
+
+    function draw() {
+      const r = R();
+      buildTable();
+      const myId = S.you;
+      // mises affichées : les miennes en local pendant le tour de mise, celles du serveur sinon
+      const all = { ...r.bets };
+      if (r.stage === 'bet') all[myId] = list();
+      else if (!all[myId] && r.stage === 'res') delete all[myId];
+      table.chips(r.stage === 'res' && r.result ? Object.fromEntries(Object.entries(r.result.wins).map(([pid, w]) => [pid, w.lines.map(l => ({ k: l.k, a: l.ret }))])) : all, myId);
+      table.mark(r.stage === 'res' && r.result ? [r.result.n] : st.hover ? RU_BETS[st.hover].nums : null, r.stage === 'res' ? 'win' : 'hl');
+      if (r.stage !== 'res') table.mark(null, 'win');
+      // statut
+      const bank = myBank(), stake = r.stage === 'bet' ? myStake() : (r.bets[myId] || []).reduce((a, b) => a + b.a, 0);
+      const free = r.stage === 'bet' ? bank - stake : bank;
+      const anyBet = Object.values(all).some(b => b && b.length);
+      const msg = r.stage === 'bet' ? (bank <= 0 && !stake ? '💸 Tu es ruiné·e : tu regardes les autres jouer.' : anyBet ? 'Faites vos jeux !' : 'Faites vos jeux ! Le chrono démarre à la première mise.')
+        : r.stage === 'spin' ? 'Rien ne va plus…' : r.result ? `Le ${r.result.n} ${ruColor(r.result.n)} !` : '';
+      rc(status, 
+        h('div', { class: 'ru-money' }, h('span', {}, 'Ton argent'), h('b', {}, ruFmt(free)), stake ? h('small', {}, ` + ${ruFmt(stake)} sur la table`) : null),
+        h('div', { class: 'ru-msg' }, h('b', {}, msg), r.endsAt && r.stage === 'bet' ? h('span', { class: 'timer', 'data-ends': String(r.endsAt) }, '⏱') : null));
+      // historique
+      rc(hist, ...(r.history.length ? r.history.slice(0, 14).map((n, i) => h('span', { class: 'ru-hn ' + ruColor(n) + (i === 0 ? ' last' : '') }, String(n))) : [h('span', { class: 'hint' }, 'Aucun numéro sorti pour l\'instant')]));
+      // jetons
+      rc(rack, ...RU_CHIPS.map(([v, bg, fg]) => h('button', { type: 'button', class: 'ru-chip' + (st.chip === v ? ' on' : ''), style: `--bg:${bg};--fg:${fg}`, 'aria-pressed': st.chip === v ? 'true' : 'false', 'aria-label': `Jeton de ${v} €`, onclick: () => { st.chip = v; draw(); } }, ruShort(v))));
+      const isBet = r.stage === 'bet' && bank > 0;
+      const last = st.lastBets;
+      const readyN = (r.readyIds || []).length;
+      rc(tools, 
+        h('button', { type: 'button', class: 'btn ghost small', disabled: !isBet || !st.undo.length || null, onclick: () => { const [k, a] = st.undo.pop(); st.bets[k] -= a; if (st.bets[k] <= 0) delete st.bets[k]; changed(); } }, h('span', {}, '↶'), h('span', { class: 'lb' }, ' Annuler')),
+        h('button', { type: 'button', class: 'btn ghost small', disabled: !isBet || !stake || null, onclick: () => { st.bets = {}; st.undo = []; changed(); } }, h('span', {}, '🗑'), h('span', { class: 'lb' }, ' Effacer')),
+        h('button', { type: 'button', class: 'btn ghost small', disabled: !isBet || !stake || null, onclick: () => { let ok = false; for (const [k, a] of Object.entries({ ...st.bets })) ok = addBet(k, a) || ok; if (ok) changed(); } }, h('span', {}, '×2'), h('span', { class: 'lb' }, ' Doubler')),
+        h('button', { type: 'button', class: 'btn ghost small', disabled: !isBet || stake > 0 || !last || !last.length || null, onclick: () => { let ok = false; for (const b of last) ok = addBet(b.k, b.a) || ok; if (ok) changed(); } }, h('span', {}, '↻'), h('span', { class: 'lb' }, ' Rejouer')),
+        r.stage === 'bet' && stake ? h('button', { type: 'button', class: 'btn accent ru-go', onclick: () => { st.ready = !st.ready; send(st.ready); draw(); } }, st.ready ? `✓ Prêt · ${readyN} prêt${readyN > 1 ? 's' : ''}` : '✅ J\'ai misé') : null,
+        S.hostId === myId && r.stage === 'bet' && anyBet ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => act('close') }, h('span', {}, '🎲'), h('span', { class: 'lb' }, ' Lancer la bille')) : null);
+      // joueurs
+      const rows = S.players.map(p => ({ p, bank: r.bank[p.id] === undefined ? r.start : r.bank[p.id], stake: (all[p.id] || []).reduce((a, b) => a + b.a, 0) }))
+        .sort((a, b) => b.bank - a.bank);
+      rc(players, h('h3', {}, 'Les joueurs'), h('ol', { class: 'ru-plist' }, rows.map(({ p, bank: b, stake: s }) => {
+        const w = r.stage === 'res' && r.result ? r.result.wins[p.id] : null;
+        return h('li', { class: p.id === myId ? 'me' : '' },
+          h('i', { style: `background:${ruPColor(p.id)}` }),
+          h('b', {}, p.id === myId ? 'Toi' : p.name),
+          h('span', { class: 'ru-pb' }, ruFmt(b)),
+          w ? h('small', { class: w.net > 0 ? 'win' : w.net < 0 ? 'lose' : '' }, w.net > 0 ? `+${ruFmt(w.net)}` : w.net < 0 ? `−${ruFmt(-w.net)}` : '±0') : s ? h('small', {}, `${ruFmt(s)} misés`) : b <= 0 ? h('small', {}, '💸') : null,
+          (r.readyIds || []).includes(p.id) ? h('em', {}, '✓') : null);
+      })));
+      // fil des gains du dernier tour
+      feed.hidden = !r.result;
+      if (r.result) {
+        const wins = Object.entries(r.result.wins).filter(([, w]) => w.net > 0).sort((a, b) => b[1].net - a[1].net);
+        rc(feed, h('h3', {}, `Dernier tour : le ${r.result.n}`), wins.length
+          ? h('ul', {}, wins.map(([pid, w]) => h('li', {}, `${pid === myId ? 'Tu gagnes' : cqName(pid) + ' gagne'} ${ruFmt(w.net)}`)))
+          : h('p', { class: 'hint' }, 'Personne n\'a gagné. La banque encaisse.'));
+      }
+      // grande roue pendant le lancer
+      if ((r.stage === 'spin' || r.stage === 'res') && r.spin) {
+        if (st.overlayFor !== 'closed:' + r.spin.id && (r.stage === 'spin' || st.overlayFor === r.spin.id)) { overlay.hidden = false; st.overlayFor = r.spin.id; }
+        if (!overlay.hidden) ovContent();
+      } else { overlay.hidden = true; }
+      placeWheel();
+    }
+
+    function update() {
+      const r = R();
+      // nouveau tour de mise : on repart de zéro (en gardant de quoi rejouer)
+      const bk = `${r.spins}:${r.stage === 'bet'}`;
+      if (st.betKey !== bk) {
+        if (r.stage === 'bet') { st.bets = Object.fromEntries((r.bets[S.you] || []).map(b => [b.k, b.a])); st.undo = []; st.ready = (r.readyIds || []).includes(S.you); }
+        st.betKey = bk;
+      }
+      const sid = r.spin ? r.spin.id : null;
+      if (sid !== st.spinId) {
+        // la bille part : on retient les mises pour « Rejouer »
+        if (r.stage === 'spin' && (r.bets[S.you] || []).length) st.lastBets = r.bets[S.you].map(x => ({ ...x }));
+        st.spinId = sid; animate();
+      }
+      draw();
+    }
+    function destroy() { window.removeEventListener('resize', onResize); cancelAnimationFrame(st.raf); clearTimeout(st.sendT); }
+    return { key, el, update, destroy };
+  }
+
+  function ruFinal() {
+    const F = S.final;
+    if (!F || !F.ranking) return [emptyFinal('Aucun tour de roue joué.')];
+    const win = F.ranking[0];
+    return [
+      h('div', { class: 'card stack center-text' },
+        h('div', { class: 'big-emoji' }, '🎰'),
+        h('h2', { class: 'q-title' }, win.id === S.you ? 'Tu fais sauter la banque !' : `${cqName(win.id)} repart le plus riche !`),
+        h('p', { class: 'hint' }, `${ruFmt(win.bank)} après ${F.spins} tour${F.spins > 1 ? 's' : ''} de roue (départ : ${ruFmt(F.start)}).`)),
+      h('div', { class: 'card stack' }, h('h3', {}, 'Classement'),
+        h('ol', { class: 'pu-rank' }, F.ranking.map((r, i) => h('li', { class: r.id === S.you ? 'me' : '' },
+          h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || (r.bank > 0 ? String(i + 1) : '💸')),
+          h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.bank >= F.start ? '+' : '−'}${ruFmt(Math.abs(r.bank - F.start))}${r.best ? ` · plus gros gain : ${ruFmt(r.best)}` : ''}`)),
+          h('span', { class: 'ru-fscore' }, ruFmt(r.bank)))))),
+    ];
   }
 
   // ================== AGENTS SECRETS ==================
@@ -3646,6 +4060,8 @@
       parts.push(...cnFinal());
     } else if (S.game === 'conquete') {
       parts.push(...cqFinal());
+    } else if (S.game === 'roulette') {
+      parts.push(...ruFinal());
     } else if (S.game === 'meme') {
       parts.push(podium(F.scores || {}));
       parts.push(h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Classement'), h('span', {}, '5 · 3 · 1 points par manche')), scoreList(F.scores || {})));

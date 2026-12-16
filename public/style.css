@@ -1327,3 +1327,112 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
   .cq-panel .cq-step.small .btn { width: 40px; height: 40px; }
 }
 @media (max-width: 899px) { .cq-panel .cq-stats { flex-wrap: wrap; overflow: visible; } .cq-panel .cq-chip { font-size: 13px; padding: 4px 9px; } }
+/* ---------- Roulette ---------- */
+.ru-game { --felt: #0f6b3a; --gold: #d9b35a; }
+.ru-layout { display: grid; gap: 12px; }
+.ru-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ru-side { display: flex; flex-direction: column; gap: 10px; }
+.ru-wheelbox { background: radial-gradient(circle at 50% 45%, #1d5a39, #0b3b23); border-radius: 16px; border: 2px solid var(--ink); padding: 10px; display: flex; justify-content: center; }
+.ru-wheel { width: 100%; max-width: 300px; height: auto; display: block; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+.ru-wnum { font: 800 13px var(--body); fill: #fff; }
+.ru-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 14px; border-radius: 14px; background: #10251a; color: #fff; border: 2px solid var(--ink); }
+.ru-money { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ru-money span { font-size: 13px; opacity: .7; }
+.ru-money b { font: 800 24px var(--display); color: #f3d98b; }
+.ru-money small { font-size: 13px; opacity: .8; }
+.ru-msg { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.ru-msg .timer { background: #f3d98b; color: #10251a; }
+.ru-hist { display: flex; flex-wrap: wrap; gap: 5px; }
+.ru-hn { min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font: 800 14px var(--body); color: #fff; }
+.ru-hn.rouge { background: #c62828; } .ru-hn.noir { background: #1b1b1b; } .ru-hn.vert { background: #1b7a3e; }
+.ru-hn.last { outline: 3px solid #f3d98b; outline-offset: 1px; transform: scale(1.08); }
+.ru-tablebox { border-radius: 14px; border: 2px solid var(--ink); background: var(--felt); padding: 6px; overflow: hidden; }
+.ru-table { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+.ru-table.vert { max-width: 430px; margin: 0 auto; }
+.ru-cell { cursor: pointer; }
+.ru-cell rect { transition: filter .12s; }
+.ru-cell:hover rect { filter: brightness(1.25); }
+.ru-cell.hl rect { filter: brightness(1.45); stroke: #f3d98b; stroke-width: 3; }
+.ru-cell.win rect { stroke: #f3d98b; stroke-width: 5; filter: brightness(1.3); }
+.ru-cell.win { animation: ruWin 1s ease-in-out 3; }
+@keyframes ruWin { 50% { opacity: .55; } }
+.ru-tlab { font: 800 20px var(--body); fill: #fff; }
+.ru-tlab.small { font-size: 15px; }
+.ru-hot { fill: transparent; cursor: pointer; }
+.ru-hot:hover { fill: rgba(243, 217, 139, .55); stroke: #fff; stroke-width: 1.5; }
+.ru-cnum { font: 800 11px var(--body); fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 2px; }
+.ru-chips .mine circle:first-child { stroke: #f3d98b; stroke-width: 3; }
+.ru-hover { min-height: 20px; font-size: 14px; color: var(--muted); text-align: center; }
+.ru-rack { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.ru-chip { --bg: #fff; --fg: #000; width: 52px; height: 52px; border-radius: 50%; border: 0; cursor: pointer; font: 800 14px var(--body); color: var(--fg);
+  background: radial-gradient(circle, var(--bg) 0 52%, transparent 53%), repeating-conic-gradient(var(--bg) 0 30deg, #fff 30deg 45deg);
+  box-shadow: 0 3px 0 rgba(0,0,0,.35), inset 0 0 0 3px rgba(0,0,0,.15); transition: transform .12s; }
+.ru-chip.on { transform: translateY(-6px) scale(1.08); box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px #f3d98b, 0 6px 0 rgba(0,0,0,.3); }
+.ru-chip:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.ru-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+.ru-tools .ru-go { min-height: 44px; }
+.ru-players, .ru-feed { padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1.5px solid var(--line); }
+.ru-players h3, .ru-feed h3 { margin: 0 0 8px; font-size: 16px; }
+.ru-plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ru-plist li { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.ru-plist li.me b { text-decoration: underline; text-underline-offset: 3px; }
+.ru-plist i { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.ru-pb { margin-left: auto; font-weight: 800; }
+.ru-plist small { min-width: 70px; text-align: right; color: var(--muted); }
+.ru-plist small.win, .ru-net.win { color: #0b7a3e; font-weight: 800; }
+.ru-plist small.lose, .ru-net.lose { color: #c62828; font-weight: 800; }
+.ru-plist em { font-style: normal; color: var(--ok); font-weight: 800; }
+.ru-feed ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14.5px; }
+.ru-feed p { margin: 0; }
+/* la grande roue pendant le lancer */
+.ru-overlay { position: fixed; inset: 0; z-index: 70; background: rgba(8, 20, 13, .82); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ru-overlay[hidden] { display: none; }
+.ru-ovcard { width: min(520px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; color: #fff; text-align: center; }
+.ru-ovwheel { width: min(460px, 86vw, 62dvh); }
+.ru-ovwheel .ru-wheel { max-width: none; }
+.ru-ovtext { min-height: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ru-ovtext p { margin: 0; }
+.ru-rvnp { font: 800 26px var(--display); color: #f3d98b; letter-spacing: .02em; }
+.ru-big { width: 74px; height: 74px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 800 36px var(--display); color: #fff; border: 3px solid #f3d98b; animation: ruPop .4s ease-out; }
+.ru-big.rouge { background: #c62828; } .ru-big.noir { background: #1b1b1b; } .ru-big.vert { background: #1b7a3e; }
+@keyframes ruPop { from { transform: scale(.4); opacity: 0; } }
+.ru-desc { font-weight: 700; opacity: .85; }
+.ru-net { font: 800 22px var(--display); }
+.ru-net.win { color: #7be3a0; } .ru-net.lose { color: #ff8a80; }
+.ru-overlay .hint { color: rgba(255,255,255,.75); }
+.ru-ovclose { color: #fff; border-color: rgba(255,255,255,.5); background: transparent; }
+.ru-pay { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+.ru-pay th, .ru-pay td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+@media (min-width: 900px) {
+  .ru-layout { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+  .ru-side { position: sticky; top: 80px; }
+}
+@media (max-width: 899px) {
+  .ru-layout { grid-template-columns: 1fr; }
+  .ru-side { order: 2; }
+  .ru-wheelbox { display: none; }
+  .ru-main { order: 1; }
+  .ru-status { position: sticky; top: 64px; z-index: 5; }
+  .ru-rack, .ru-tools { position: sticky; z-index: 5; background: var(--paper, #f6f7fb); }
+  .ru-rack { bottom: 58px; padding: 8px 0 4px; }
+  .ru-tools { bottom: 0; padding: 4px 0 10px; }
+  .ru-chip { width: 46px; height: 46px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .ru-cell.win, .ru-big { animation: none; } }
+.ru-dock { display: flex; flex-direction: column; gap: 8px; }
+.ru-feed[hidden] { display: none; }
+.ru-tools .btn { white-space: nowrap; }
+@media (max-width: 899px) {
+  .ru-rack, .ru-tools { position: static; background: none; padding: 0; }
+  .ru-dock { position: sticky; bottom: 0; z-index: 6; margin: 0 -6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: rgba(246, 247, 251, .97); border-top: 2px solid var(--ink); box-shadow: 0 -6px 18px rgba(26,33,64,.12); gap: 6px; }
+  .ru-hover { min-height: 0; font-size: 13px; }
+  .ru-hover:empty { display: none; }
+  .ru-rack { flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+  .ru-chip { width: 44px; height: 44px; font-size: 12.5px; }
+  .ru-chip.on { transform: translateY(-3px) scale(1.06); }
+  .ru-tools { flex-wrap: nowrap; gap: 5px; }
+  .ru-tools .btn.small { padding: 0 10px; min-height: 42px; }
+  .ru-tools .lb { display: none; }
+  .ru-tools .ru-go { flex: 1; min-height: 42px; padding: 0 10px; }
+}
+.ru-fscore { margin-left: auto; font: 800 18px var(--display); white-space: nowrap; }

@@ -21,7 +21,7 @@ const PURETE = require('./purete-questions');
 const POLITIQUE = require('./politique-questions');
 const CN_WORDS = require('./mots-codes');
 const CQ_MAP = require('./public/conquete-carte.js');
-const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'conquete', 'purete', 'politique', 'revision'];
+const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'conquete', 'roulette', 'purete', 'politique', 'revision'];
 // Deux sites, un seul code : SITE_MODE=revision → « Fini les bêtises » (révisions uniquement)
 const SITE_MODE = process.env.SITE_MODE === 'revision' ? 'revision' : 'fun';
 const SITE_GAMES = SITE_MODE === 'revision' ? ['revision'] : GAMES.filter(g => g !== 'revision');
@@ -124,6 +124,7 @@ function createRoom(game) {
     cq: null,                // Conquête Express
     cqSet: { size: 'auto', timer: 90, fog: true, spy: true },
     cnSet: { mode: 'auto', mute: true },
+    ruSet: { timer: 25 },
     cnTeams: {},             // id -> 'r' | 'b' (gardé d'une partie à l'autre)
     cnCaps: { r: null, b: null },
     rv: null,                // Révisions en groupe
@@ -187,6 +188,7 @@ function checkProgress(room) {
   if (room.game === 'revision') return rvCheck(room);
   if (room.game === 'codes') return cnCheck(room);
   if (room.game === 'conquete') return cqCheck(room);
+  if (room.game === 'roulette') return ruCheck(room);
   if (room.game === 'mission') { msCheckWrite(room); return msEvaluate(room); }
   return checkAllVoted(room);
 }
@@ -1111,6 +1113,145 @@ function cqPrivate(room, pid) {
     spyLeft: me && q.set.fog && q.set.spy ? q.spyLeft[pid] : 0, spied: [...(q.spied[pid] || [])] };
 }
 
+// ---------- Roulette (européenne, un seul zéro) ----------
+// Pas de manches : la roue tourne en boucle (mises → « rien ne va plus » → résultat) jusqu'à ce que l'hôte arrête.
+const RU_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const RU_START = 1000;
+const RU_SPIN_MS = 9000, RU_RES_MS = 6000;
+// toutes les mises autorisées : clé -> { nums, kind, pay (gain net pour 1), max (plafond de la table) }
+const RU_BETS = (() => {
+  const B = {};
+  const add = (nums, kind, pay, max, key) => { const k = key || 'n:' + [...nums].sort((a, b) => a - b).join('-'); B[k] = { nums, kind, pay, max }; };
+  for (let n = 0; n <= 36; n++) add([n], 'plein', 35, 100);
+  for (let n = 1; n <= 33; n++) add([n, n + 3], 'cheval', 17, 200);
+  for (let n = 1; n <= 36; n++) if (n % 3) add([n, n + 1], 'cheval', 17, 200);
+  for (const n of [1, 2, 3]) add([0, n], 'cheval', 17, 200);
+  for (let k = 0; k < 12; k++) add([3 * k + 1, 3 * k + 2, 3 * k + 3], 'transversale', 11, 300);
+  add([0, 1, 2], 'trio', 11, 300); add([0, 2, 3], 'trio', 11, 300);
+  for (let n = 1; n <= 32; n++) if (n % 3) add([n, n + 1, n + 3, n + 4], 'carre', 8, 400);
+  add([0, 1, 2, 3], 'carre', 8, 400);
+  for (let k = 0; k < 11; k++) add([1, 2, 3, 4, 5, 6].map(x => 3 * k + x), 'sixain', 5, 600);
+  const R = a => Array.from({ length: 36 }, (_, i) => i + 1).filter(a);
+  for (let d = 0; d < 3; d++) add(R(n => n > 12 * d && n <= 12 * (d + 1)), 'douzaine', 2, 2000, 'd' + (d + 1));
+  for (let c = 0; c < 3; c++) add(R(n => (n - 1) % 3 === c), 'colonne', 2, 2000, 'c' + (c + 1));
+  add(R(n => RU_RED.has(n)), 'simple', 1, 4000, 'rouge'); add(R(n => !RU_RED.has(n)), 'simple', 1, 4000, 'noir');
+  add(R(n => n % 2 === 0), 'simple', 1, 4000, 'pair'); add(R(n => n % 2 === 1), 'simple', 1, 4000, 'impair');
+  add(R(n => n <= 18), 'simple', 1, 4000, 'manque'); add(R(n => n >= 19), 'simple', 1, 4000, 'passe');
+  return B;
+})();
+function ruClearTimer(room) { const r = room.ru; if (r && r.timer) { clearTimeout(r.timer); r.timer = null; } }
+function ruStart(room) {
+  ruClearTimer(room);
+  const bank = {};
+  for (const p of connectedPlayers(room)) bank[p.id] = RU_START;
+  room.ru = { bank, bets: {}, lastBets: {}, ready: new Set(), stage: 'bet', endsAt: null, timer: null, spin: null, result: null,
+    history: [], spins: 0, best: {}, set: { ...room.ruSet }, scores: new Map(), ranking: null };
+  room.phase = 'ruplay';
+}
+const ruStake = bets => (bets || []).reduce((a, b) => a + b.a, 0);
+function ruEnsure(room, pid) { const r = room.ru; if (r && r.bank[pid] === undefined) r.bank[pid] = RU_START; }
+// joueurs qui peuvent encore jouer (connectés, avec de l'argent ou des jetons sur la table)
+function ruActive(room) {
+  const r = room.ru;
+  return connectedPlayers(room).filter(p => (r.bank[p.id] || 0) > 0 || (r.bets[p.id] || []).length);
+}
+function ruCheck(room) {
+  const r = room.ru;
+  if (!r || room.phase !== 'ruplay' || r.stage !== 'bet') return;
+  const any = Object.values(r.bets).some(b => b.length);
+  if (!any) { if (r.endsAt) { ruClearTimer(room); r.endsAt = null; } return; }
+  const act = ruActive(room);
+  if (act.length && act.every(p => r.ready.has(p.id))) return ruSpin(room);
+  if (!r.endsAt) {
+    r.endsAt = Date.now() + r.set.timer * 1000;
+    r.timer = setTimeout(() => { if (room.ru === r && r.stage === 'bet') { ruSpin(room); broadcast(room); } }, r.set.timer * 1000 + 200);
+  }
+}
+function ruSpin(room) {
+  const r = room.ru;
+  ruClearTimer(room);
+  // les mises sont encaissées au moment où la bille est lancée
+  for (const [pid, bets] of Object.entries(r.bets)) {
+    const s = ruStake(bets);
+    if (s > (r.bank[pid] || 0)) { r.bets[pid] = []; continue; } // sécurité
+    r.bank[pid] -= s;
+  }
+  r.stage = 'spin';
+  r.spins += 1;
+  r.spin = { n: crypto.randomInt(37), at: Date.now(), dur: RU_SPIN_MS, id: r.spins };
+  r.endsAt = r.spin.at + RU_SPIN_MS;
+  r.timer = setTimeout(() => { if (room.ru === r && r.stage === 'spin') { ruResolve(room); broadcast(room); } }, RU_SPIN_MS + 250);
+}
+function ruResolve(room) {
+  const r = room.ru;
+  ruClearTimer(room);
+  const n = r.spin.n;
+  const wins = {};
+  for (const [pid, bets] of Object.entries(r.bets)) {
+    if (!bets.length) continue;
+    let ret = 0; const lines = [];
+    for (const b of bets) {
+      const def = RU_BETS[b.k];
+      let got = 0;
+      if (def.nums.includes(n)) got = b.a * (def.pay + 1);
+      else if (n === 0 && def.kind === 'simple') got = Math.floor(b.a / 2); // « la partage » : moitié rendue sur le zéro
+      ret += got;
+      if (got) lines.push({ k: b.k, a: b.a, ret: got, half: !def.nums.includes(n) });
+    }
+    const stake = ruStake(bets);
+    r.bank[pid] += ret;
+    wins[pid] = { stake, ret, net: ret - stake, lines };
+    if (ret - stake > (r.best[pid] || 0)) r.best[pid] = ret - stake;
+    r.lastBets[pid] = bets;
+  }
+  r.result = { n, wins, id: r.spin.id };
+  r.history.unshift(n); if (r.history.length > 40) r.history.pop();
+  r.stage = 'res';
+  r.bets = {}; r.ready = new Set();
+  r.endsAt = Date.now() + RU_RES_MS;
+  // tout le monde est ruiné : fin de partie
+  const alive = connectedPlayers(room).filter(p => (r.bank[p.id] || 0) > 0);
+  if (!alive.length) return ruEnd(room);
+  r.timer = setTimeout(() => { if (room.ru === r && r.stage === 'res') { r.stage = 'bet'; r.endsAt = null; r.timer = null; broadcast(room); } }, RU_RES_MS);
+}
+function ruEnd(room) {
+  const r = room.ru;
+  if (!r) return;
+  ruClearTimer(room);
+  // mises encore sur la table : rendues
+  if (r.stage === 'bet') for (const [pid, bets] of Object.entries(r.bets)) r.bets[pid] = [];
+  r.stage = 'end'; r.endsAt = null;
+  r.ranking = Object.keys(r.bank).filter(id => room.players.has(id)).map(id => ({ id, bank: r.bank[id], best: r.best[id] || 0 }))
+    .sort((a, b) => b.bank - a.bank || b.best - a.best);
+  r.ranking.slice(0, 3).forEach((x, i) => { if (x.bank > 0 || i === 0) r.scores.set(x.id, [3, 2, 1][i]); });
+  room.phase = 'final';
+}
+function ruState(room) {
+  const r = room.ru;
+  const base = { set: room.ruSet, start: RU_START, spinMs: RU_SPIN_MS };
+  if (!r) return base;
+  return { ...base, bank: r.bank, bets: r.bets, readyIds: [...r.ready], stage: r.stage, endsAt: r.endsAt,
+    spin: r.stage === 'bet' ? null : r.spin, result: r.stage === 'res' || r.stage === 'end' ? r.result : null,
+    history: r.history, spins: r.spins, best: r.best, ranking: r.ranking, scores: Object.fromEntries(r.scores) };
+}
+// remplace toutes les mises d'un joueur pour ce tour
+function ruSetBets(room, pid, list) {
+  const r = room.ru;
+  if (!Array.isArray(list) || list.length > 200) return 'Mises invalides.';
+  const merged = {};
+  for (const b of list) {
+    const k = String(b && b.k || ''), a = Number(b && b.a);
+    const def = RU_BETS[k];
+    if (!def || !Number.isInteger(a) || a < 1) return 'Mise invalide.';
+    merged[k] = (merged[k] || 0) + a;
+    if (merged[k] > def.max) return `Mise maximum sur cette case : ${def.max} €.`;
+  }
+  const bets = Object.entries(merged).map(([k, a]) => ({ k, a }));
+  if (ruStake(bets) > (r.bank[pid] || 0)) return 'Tu n\'as pas assez d\'argent.';
+  r.bets[pid] = bets;
+  return null;
+}
+
 // ---------- Agents Secrets ----------
 // Modes : 'equipes' (rouge contre bleu), 'fantome' (une équipe contre le site), 'duo' (2 joueurs, deux cartes croisées)
 const CN_TEAM = { r: 'rouge', b: 'bleue' };
@@ -1886,6 +2027,21 @@ function botTodo(room, b) {
     }
   }
   const cq = room.cq;
+  const ru = room.ru;
+  if (room.game === 'roulette' && ru && ph === 'ruplay' && ru.stage === 'bet' && !(ru.bets[b.id] || []).length && (ru.bank[b.id] ?? RU_START) > 0) {
+    t.push([`ru${ru.spins}`, 2500 + crypto.randomInt(5000), () => {
+      if (room.ru !== ru || ru.stage !== 'bet') return;
+      let money = ru.bank[b.id] ?? RU_START;
+      const keys = Object.keys(RU_BETS), simple = ['rouge', 'noir', 'pair', 'impair', 'manque', 'passe', 'd1', 'd2', 'd3', 'c1', 'c2', 'c3'];
+      const bets = [];
+      for (let i = 0, n = 1 + crypto.randomInt(3); i < n && money > 0; i++) {
+        const k = crypto.randomInt(2) ? pick(simple) : pick(keys);
+        const a = Math.min(money, RU_BETS[k].max, pick([1, 5, 5, 10, 10, 25, 25, 50, 100]));
+        bets.push({ k, a }); money -= a;
+      }
+      return botPost(room, b, 'ru-bet', { bets, ready: true });
+    }]);
+  }
   if (room.game === 'conquete' && cq && ph === 'cqplay' && cqAlive(cq).includes(b.id)) {
     for (const from of cq.offers.filter(o => o.to === b.id).map(o => o.from))
       t.push([`cqt${from}:${cq.round}`, 2000 + crypto.randomInt(3000), () => botPost(room, b, 'cq-trade', { to: from, op: crypto.randomInt(10) < 7 ? 'accept' : 'refuse' })]);
@@ -1971,6 +2127,7 @@ function gameScores(room) {
     case 'revision': return room.rv ? Object.fromEntries(room.rv.scores) : {};
     case 'codes': return room.cn ? Object.fromEntries(room.cn.scores) : {};
     case 'conquete': return room.cq ? Object.fromEntries(room.cq.scores) : {};
+    case 'roulette': return room.ru ? Object.fromEntries(room.ru.scores) : {};
     case 'reponses': return room.ra ? Object.fromEntries(room.ra.scores) : {};
     case 'imposteur': return room.im ? Object.fromEntries(room.im.scores) : {};
     case 'meilleure-reponse': return room.j ? Object.fromEntries(room.j.scores) : {};
@@ -2018,6 +2175,7 @@ function finalState(room) {
     case 'revision': return rvResults(room);
     case 'codes': return room.cn ? cnState(room) : null;
     case 'conquete': return room.cq ? cqState(room) : null;
+    case 'roulette': return room.ru ? ruState(room) : null;
     case 'reponses': return room.ra ? { scores: Object.fromEntries(room.ra.scores), history: room.ra.history } : { scores: {}, history: [] };
     case 'imposteur': return room.im ? { scores: Object.fromEntries(room.im.scores), history: room.im.history } : { scores: {}, history: [] };
     case 'meilleure-reponse': return room.j ? { scores: Object.fromEntries(room.j.scores), history: room.j.history } : { scores: {}, history: [] };
@@ -2033,6 +2191,7 @@ function publicState(room) {
   if (room.game === 'meilleure-reponse' && room.j) voteMap = room.phase === 'janswer' ? room.j.answers : new Map();
   if (room.game === 'imposteur') voteMap = room.im && room.phase === 'ivote' ? room.im.votes : new Map();
   if (room.game === 'conquete') voteMap = room.cq && room.phase === 'cqplay' ? new Map([...room.cq.ready].map(id => [id, true])) : new Map();
+  if (room.game === 'roulette') voteMap = room.ru && room.phase === 'ruplay' ? new Map([...room.ru.ready].map(id => [id, true])) : new Map();
   if (room.game === 'codes') voteMap = room.cn && room.phase === 'cnplay' && room.cn.step === 'guess' ? room.cn.votes : new Map();
   if (room.game === 'revision') voteMap = room.rv && room.phase === 'rvq' ? room.rv.answers : new Map();
   if (room.game === 'politique') voteMap = room.po && room.phase === 'polq' ? new Map([...room.po.answers.keys()].filter(id => poDone(room, id)).map(id => [id, true])) : new Map();
@@ -2077,6 +2236,7 @@ function publicState(room) {
     rv: room.game === 'revision' ? rvState(room) : null,
     cn: room.game === 'codes' ? cnState(room) : null,
     cq: room.game === 'conquete' ? cqState(room) : null,
+    ru: room.game === 'roulette' ? ruState(room) : null,
     site: SITE_MODE,
     po: room.game === 'politique' ? { total: room.po ? room.po.qs.length : POLITIQUE.themes.reduce((a, t) => a + t.items.length, 0),
       qs: room.po && room.phase === 'polq' ? room.po.qs.map(q => ({ theme: q.theme, t: q.t })) : null,
@@ -2145,7 +2305,7 @@ setInterval(() => {
       else if (!host && room.players.size === 0) room.hostId = null;
     }
     if (changed) { checkProgress(room); broadcast(room); }
-    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); rooms.delete(room.code); }
+    if (connectedPlayers(room).filter(p => !p.bot).length === 0 && now - room.lastActivity > (room.debug ? 5 * 60 * 1000 : ROOM_IDLE_MS)) { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); rooms.delete(room.code); }
   }
 }, 5000);
 
@@ -2260,6 +2420,7 @@ async function handleApi(req, res, url) {
       if (typeof body.mmFamous === 'boolean') room.mmFamous = body.mmFamous;
       if (typeof body.puAdult === 'boolean') room.puAdult = body.puAdult;
       if (['auto', 'equipes', 'fantome', 'duo'].includes(body.cnMode)) room.cnSet.mode = body.cnMode;
+      if (body.ru && typeof body.ru === 'object' && [15, 25, 40, 60].includes(body.ru.timer)) room.ruSet.timer = body.ru.timer;
       if (body.cq && typeof body.cq === 'object') {
         const C = body.cq, cs = room.cqSet;
         if (['auto', 'petite', 'moyenne', 'grande'].includes(C.size)) cs.size = C.size;
@@ -2305,6 +2466,11 @@ async function handleApi(req, res, url) {
       if (room.game === 'mission') {
         if (connectedPlayers(room).length < 3) return json(res, 409, { error: 'Il faut au moins 3 joueurs.' });
         msStart(room);
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
+      if (room.game === 'roulette') {
+        ruStart(room);
         broadcast(room);
         return json(res, 200, { ok: true });
       }
@@ -2407,8 +2573,9 @@ async function handleApi(req, res, url) {
     case 'finish': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
       if (room.game === 'conquete' && room.cq && room.phase === 'cqplay') cqEnd(room); // partie arrêtée : classement aux territoires
+      if (room.game === 'roulette' && room.ru && room.phase === 'ruplay') { if (room.ru.stage === 'spin') ruResolve(room); ruEnd(room); }
       bankScores(room);
-      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); room.phase = 'final'; broadcast(room); }
+      if (room.phase !== 'lobby') { clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room); room.phase = 'final'; broadcast(room); }
       return json(res, 200, { ok: true });
     }
     // --- Meilleure Réponse ---
@@ -2585,6 +2752,19 @@ async function handleApi(req, res, url) {
       if (body.ready === true) q.ready.add(p.id);
       if (body.ready === false) q.ready.delete(p.id);
       cqCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'ru-bet': {
+      const r = room.ru;
+      if (room.game !== 'roulette' || room.phase !== 'ruplay' || !r) return json(res, 409, { error: 'La partie n\'est pas en cours.' });
+      if (r.stage !== 'bet') return json(res, 409, { error: 'Rien ne va plus !' });
+      ruEnsure(room, p.id);
+      const err = ruSetBets(room, p.id, body.bets);
+      if (err) return json(res, 400, { error: err });
+      if (typeof body.ready === 'boolean') { if (body.ready && r.bets[p.id].length) r.ready.add(p.id); else r.ready.delete(p.id); }
+      if (!r.bets[p.id].length) r.ready.delete(p.id);
+      ruCheck(room);
       broadcast(room);
       return json(res, 200, { ok: true });
     }
@@ -2896,6 +3076,11 @@ async function handleApi(req, res, url) {
         broadcast(room);
         return json(res, 200, { ok: true });
       }
+      if (room.game === 'roulette' && room.ru && room.phase === 'ruplay') {
+        if (room.ru.stage === 'bet' && Object.values(room.ru.bets).some(b => b.length)) ruSpin(room); // lancer la bille tout de suite
+        broadcast(room);
+        return json(res, 200, { ok: true });
+      }
       if (room.game === 'conquete' && room.cq && room.phase === 'cqplay') {
         cqResolve(room); // « résoudre sans attendre »
         broadcast(room);
@@ -2951,10 +3136,10 @@ async function handleApi(req, res, url) {
     }
     case 'lobby': {
       if (!isHost) return json(res, 403, { error: "Seul l'hôte peut faire ça." });
-      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room);
+      clearCourtTimer(room); imClearTimer(room); raClearTimer(room); msClearTimer(room); mmClearTimer(room); rvClearTimer(room); cqClearTimer(room); ruClearTimer(room);
       bankScores(room);
       if (SITE_GAMES.includes(body.game)) room.game = body.game; // changer de jeu en gardant le groupe
-      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null; room.cq = null;
+      room.phase = 'lobby'; room.question = null; room.votes = new Map(); room.round = 0; room.q = null; room.j = null; room.im = null; room.ra = null; room.ms = null; room.mm = null; room.pu = null; room.po = null; room.rv = null; room.cn = null; room.cq = null; room.ru = null;
       broadcast(room);
       return json(res, 200, { ok: true });
     }
