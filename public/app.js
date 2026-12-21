@@ -3067,17 +3067,18 @@
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   const COUNTS = [5, 10, 20, 30, 50];
   const TYPES = [['mix', 'Mélange'], ['qcm', 'QCM'], ['vf', 'Vrai / faux']];
+  const FINDS = [['all', 'Un peu de tout'], ['title', 'Le titre'], ['artist', 'L\'artiste'], ['mvt', 'Le mouvement']];
 
   function revSettingsDefault() {
     const c = revCatalog()[0];
-    return { subject: c ? c.key : null, parts: c ? c.parts.map(p => p.key) : [], count: 10, types: 'mix' };
+    return { subject: c ? c.key : null, parts: c ? c.parts.map(p => p.key) : [], count: 10, types: 'mix', find: 'all' };
   }
   function revLoad() {
     const s = store.get('rev:set'), d = revSettingsDefault();
     const subj = revCatalog().find(x => s && x.key === s.subject);
     if (!subj) return d;
     const parts = (s.parts || []).filter(k => subj.parts.some(p => p.key === k));
-    return { subject: subj.key, parts: parts.length ? parts : subj.parts.map(p => p.key), count: s.count || 10, types: s.types || 'mix' };
+    return { subject: subj.key, parts: parts.length ? parts : subj.parts.map(p => p.key), count: s.count || 10, types: s.types || 'mix', find: s.find || 'all' };
   }
 
   // sélecteur réutilisé (accueil solo/groupe et réglages de l'hôte)
@@ -3102,6 +3103,8 @@
         h('div', { class: 'rev-chips' }, COUNTS.map(n => chip(set.count === n, String(n), () => onChange({ ...set, count: n }))), customCount)),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Type de questions'),
         h('div', { class: 'rev-chips' }, TYPES.map(([k, l]) => chip(set.types === k, l, () => onChange({ ...set, types: k }))))),
+      subj && subj.works ? h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Pour chaque œuvre, il faut trouver…'),
+        h('div', { class: 'rev-chips' }, FINDS.map(([k, l]) => chip((set.find || 'all') === k, l, () => onChange({ ...set, find: k }))))) : null,
       opts.extra || null);
   }
 
@@ -3201,14 +3204,25 @@
       })),
       reveal ? h('div', { class: 'rev-explain ' + (chosen === reveal.answer ? 'ok' : 'ko') },
         h('b', {}, chosen === reveal.answer ? 'Bonne réponse !' : chosen === null || chosen === undefined ? 'Pas de réponse.' : 'Raté.'),
-        h('p', {}, reveal.explain)) : null);
+        reveal.fiche ? null : h('p', {}, reveal.explain)) : null,
+      reveal && reveal.fiche ? revFiche(reveal.fiche) : null);
+  }
+  // fiche de l'œuvre, montrée après la réponse
+  function revFiche(f) {
+    const row = (k, v) => v ? h('div', { class: 'rev-f-row' }, h('dt', {}, k), h('dd', {}, v)) : null;
+    return h('section', { class: 'rev-fiche', 'aria-label': 'Fiche de l\'œuvre' },
+      h('h3', {}, f.title),
+      h('p', { class: 'rev-f-by' }, [f.artist, f.date].filter(Boolean).join(', ')),
+      h('dl', {}, row('Technique', f.tech), row('Mouvement', f.mvt)),
+      f.about ? h('p', { class: 'rev-f-about' }, f.about) : null,
+      f.mvtDef ? h('details', { class: 'rev-f-mvt', open: '' }, h('summary', {}, `C'est quoi, ${/^[AEIOUÉÈH]/i.test(f.mvtName) ? 'l\'' : 'le '}${f.mvtName.replace(/ \(.*\)$/, '')} ?`), h('p', {}, f.mvtDef)) : null);
   }
   function drawSolo() {
     const { quiz, i, picks } = solo;
     if (i >= quiz.length) return drawSoloEnd();
     const q = quiz[i], chosen = picks[i];
     revPreload(quiz[i + 1]);
-    const reveal = chosen !== undefined ? { answer: q.answer, explain: q.explain } : null;
+    const reveal = chosen !== undefined ? { answer: q.answer, explain: q.explain, fiche: q.fiche || null } : null;
     const ok = picks.filter((p, k) => p === quiz[k].answer).length;
     const next = h('button', { class: 'btn accent block', onclick: () => { solo.i += 1; drawSolo(); window.scrollTo(0, 0); } }, i + 1 < quiz.length ? 'Question suivante' : 'Voir mon résultat');
     $app.replaceChildren(h('div', { class: 'room' },

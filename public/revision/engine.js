@@ -15,7 +15,7 @@
   function catalog(subjects) {
     return subjects.map(s => ({
       key: s.key, label: s.label, emoji: s.emoji,
-      parts: s.parts.map(p => ({ key: p.key, label: p.label, emoji: p.emoji, n: p.concepts.length + p.qcm.length + p.vf.length + (p.works || []).length })),
+      works: s.parts.reduce((a, p) => a + (p.works || []).length, 0), parts: s.parts.map(p => ({ key: p.key, label: p.label, emoji: p.emoji, n: p.concepts.length + p.qcm.length + p.vf.length + (p.works || []).length })),
     }));
   }
 
@@ -29,17 +29,21 @@
     const count = Math.max(1, Math.min(200, Number(opts.count) || 10));
     const allConcepts = parts.flatMap(p => p.concepts.map(c => ({ ...c, part: p })));
     const allWorks = parts.flatMap(p => (p.works || []).map(w => ({ ...w, part: p })));
+    // œuvres : que faut-il trouver ? tout | title | artist | mvt
+    const find = allWorks.length && ['title', 'artist', 'mvt'].includes(opts.find) ? opts.find : 'all';
+    const askable = w => find === 'all' || (find === 'title' ? !!w.img : find === 'mvt' ? !!w.mvt : true);
 
     // « graines » de questions, par partie
     const perPart = parts.map(p => shuffle([
       ...allConcepts.filter(c => c.part === p).map(c => ({ type: 'concept', part: p, c })),
-      ...(p.works || []).map(w => ({ type: 'work', part: p, w: allWorks.find(x => x.title === w.title && x.artist === w.artist && x.img === w.img) })),
+      ...(p.works || []).filter(askable).map(w => ({ type: 'work', part: p, w: allWorks.find(x => x.title === w.title && x.artist === w.artist && x.img === w.img) })),
       ...(types !== 'vf' ? p.qcm.map(x => ({ type: 'qcm', part: p, x })) : []),
       ...(types !== 'qcm' ? p.vf.map(x => ({ type: 'vf', part: p, x })) : []),
     ], rnd));
     // on alterne les parties pour qu'elles soient toutes représentées
     const order = [];
     for (let i = 0; perPart.some(l => i < l.length); i++) for (const l of perPart) if (i < l.length) order.push(l[i]);
+    if (!order.length) throw new Error('Aucune question pour ce choix');
     const seeds = [];
     while (seeds.length < count) seeds.push(...(seeds.length ? shuffle(order, rnd) : order).slice(0, count - seeds.length));
 
@@ -96,13 +100,18 @@
       const w = sd.w;
       const who = w.credit || w.artist;
       const explain = `« ${w.title} », ${who}${w.date ? `, ${w.date}` : ''}.${w.mvt ? ` Mouvement : ${w.mvtFull || w.mvt}.` : ''}`;
-      const q0 = w.img ? { ...base, img: w.img, alt: 'Œuvre à reconnaître' } : { ...base };
+      const fiche = { title: w.title, artist: who, date: w.date || '', tech: w.tech || '', about: w.about || '', mvt: w.mvtFull || w.mvt || '', mvtName: w.mvt || '', mvtDef: (w.mvt && (subj.mvtDefs || {})[w.mvt]) || '' };
+      const b0 = { ...base, partLabel: subj.label, partEmoji: subj.emoji, fiche };
+      const q0 = w.img ? { ...b0, img: w.img, alt: 'Œuvre à reconnaître' } : b0;
       const named = w.img ? 'cette œuvre' : `« ${w.title} »`;
       const canMvt = !!w.mvt && otherMvts(w, 3).length === 3;
       let forms = w.img ? ['title', 'artist', 'both', 'title', 'artist'] : ['artist', 'artist'];
       if (canMvt) forms.push('mvt', 'mvt');
-      let vfForms = w.img ? ['vf'] : ['vf'];
+      let vfForms = ['vf'];
       if (canMvt) vfForms.push('vfmvt');
+      if (find === 'title') { forms = ['title']; vfForms = ['vf']; }
+      else if (find === 'artist') { forms = ['artist']; vfForms = ['vf']; }
+      else if (find === 'mvt') { forms = ['mvt']; vfForms = ['vfmvt']; }
       const form = types === 'qcm' ? pick(forms, rnd) : types === 'vf' ? pick(vfForms, rnd) : pick([...forms, ...vfForms, ...vfForms], rnd);
       if (form === 'vfmvt') {
         const truth = rnd() < 0.5;

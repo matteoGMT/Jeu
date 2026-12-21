@@ -129,7 +129,7 @@ function createRoom(game) {
     cnTeams: {},             // id -> 'r' | 'b' (gardé d'une partie à l'autre)
     cnCaps: { r: null, b: null },
     rv: null,                // Révisions en groupe
-    rvSet: { subject: REV_CATALOG[0] ? REV_CATALOG[0].key : null, parts: REV_CATALOG[0] ? REV_CATALOG[0].parts.map(p => p.key) : [], count: 10, types: 'mix', timer: 45 },
+    rvSet: { subject: REV_CATALOG[0] ? REV_CATALOG[0].key : null, parts: REV_CATALOG[0] ? REV_CATALOG[0].parts.map(p => p.key) : [], count: 10, types: 'mix', find: 'all', timer: 45 },
     puAdult: false,          // catégorie sexe : seulement si tout le monde a 18 ans ou plus
     mmRounds: 6,
     mmFamous: true,
@@ -1712,7 +1712,7 @@ function rvReveal(room) {
   r.picks = Object.fromEntries(r.answers);
   room.phase = 'rvr';
 }
-function rvPublicQ(q) { if (!q) return null; const { answer, explain, ...rest } = q; return rest; }
+function rvPublicQ(q) { if (!q) return null; const { answer, explain, fiche, ...rest } = q; return rest; }
 function rvState(room) {
   const r = room.rv;
   const base = { catalog: REV_CATALOG, set: room.rvSet };
@@ -1721,7 +1721,7 @@ function rvState(room) {
   return { ...base, total: r.quiz.length, n: r.i + 1, endsAt: r.endsAt,
     q: room.phase === 'rvq' || room.phase === 'rvr' ? rvPublicQ(q) : null,
     answeredIds: room.phase === 'rvq' ? [...r.answers.keys()] : [],
-    reveal: room.phase === 'rvr' ? { answer: q.answer, explain: q.explain, picks: r.picks } : null,
+    reveal: room.phase === 'rvr' ? { answer: q.answer, explain: q.explain, fiche: q.fiche || null, picks: r.picks } : null,
     scores: Object.fromEntries(r.scores),
     stats: Object.fromEntries(r.stats) };
 }
@@ -2692,6 +2692,7 @@ async function handleApi(req, res, url) {
         }
         if (Number.isInteger(R.count) && R.count >= 1 && R.count <= 100) cur.count = R.count;
         if (['mix', 'qcm', 'vf'].includes(R.types)) cur.types = R.types;
+        if (['all', 'title', 'artist', 'mvt'].includes(R.find)) cur.find = R.find;
         if ([0, 20, 30, 45, 60, 90].includes(R.timer)) cur.timer = R.timer;
       }
       if (Number.isInteger(body.mmRounds) && body.mmRounds >= 3 && body.mmRounds <= 20) room.mmRounds = body.mmRounds;
