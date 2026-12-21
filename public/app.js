@@ -3169,6 +3169,17 @@
     const order = window.RevEngine.shuffle(q.options.map((_, i) => i), Math.random);
     return { ...q, options: order.map(i => q.options[i]), answer: order.indexOf(q.answer) };
   }
+  // image d'une œuvre : touche pour l'agrandir
+  function revImg(q) {
+    const img = h('img', { src: `/revision/${q.img}`, alt: q.alt || 'Image de la question', decoding: 'async' });
+    const fig = h('button', { type: 'button', class: 'rev-img', 'aria-label': 'Agrandir l\'image', onclick: () => {
+      const big = h('div', { class: 'rev-lightbox', role: 'dialog', 'aria-label': 'Image agrandie', onclick: () => big.remove() },
+        h('img', { src: `/revision/${q.img}`, alt: q.alt || '' }), h('span', {}, 'Touche pour fermer'));
+      document.body.append(big);
+    } }, img, h('span', { class: 'rev-zoom', 'aria-hidden': 'true' }, '⤢'));
+    return fig;
+  }
+  function revPreload(q) { if (q && q.img) { const i = new Image(); i.src = `/revision/${q.img}`; } }
   function questionCard(q, { n, total, chosen, reveal, onPick, picksBy, endsAt }) {
     const locked = chosen !== null && chosen !== undefined;
     return h('div', { class: 'card stack rev-q' + (q.long ? ' long' : '') },
@@ -3176,6 +3187,7 @@
         h('span', {}, endsAt ? h('span', { class: 'timer', 'data-ends': String(endsAt) }, '⏱') : `${n}/${total}`)),
       h('div', { class: 'progress' }, h('div', { style: `width:${((n - (reveal ? 0 : 1)) / total) * 100}%` })),
       h('h2', { class: 'rev-prompt' }, q.prompt),
+      q.img ? revImg(q) : null,
       q.quote ? h('blockquote', { class: 'rev-quote' }, q.quote) : null,
       h('div', { class: 'rev-opts' + (q.kind === 'vf' ? ' vf' : '') }, q.options.map((o, i) => {
         const cls = ['rev-opt'];
@@ -3195,6 +3207,7 @@
     const { quiz, i, picks } = solo;
     if (i >= quiz.length) return drawSoloEnd();
     const q = quiz[i], chosen = picks[i];
+    revPreload(quiz[i + 1]);
     const reveal = chosen !== undefined ? { answer: q.answer, explain: q.explain } : null;
     const ok = picks.filter((p, k) => p === quiz[k].answer).length;
     const next = h('button', { class: 'btn accent block', onclick: () => { solo.i += 1; drawSolo(); window.scrollTo(0, 0); } }, i + 1 < quiz.length ? 'Question suivante' : 'Voir mon résultat');
@@ -3224,6 +3237,7 @@
         h('a', { class: 'btn ghost', href: '#/' }, 'Changer de chapitres')),
       wrong.length ? h('div', { class: 'card stack' }, h('h3', {}, 'À revoir'),
         h('ol', { class: 'rev-errors' }, wrong.map(({ q, k }) => h('li', {},
+          q.img ? h('img', { class: 'rev-e-img', src: `/revision/${q.img}`, alt: '', loading: 'lazy' }) : null,
           h('p', { class: 'rev-e-q' }, q.prompt, q.quote ? h('span', {}, ` « ${q.quote} »`) : null),
           h('p', {}, h('span', { class: 'bad-t' }, '✗ ', q.options[picks[k]])),
           h('p', {}, h('span', { class: 'good-t' }, '✓ ', q.options[q.answer])),

@@ -15,7 +15,7 @@
   function catalog(subjects) {
     return subjects.map(s => ({
       key: s.key, label: s.label, emoji: s.emoji,
-      parts: s.parts.map(p => ({ key: p.key, label: p.label, emoji: p.emoji, n: p.concepts.length + p.qcm.length + p.vf.length })),
+      parts: s.parts.map(p => ({ key: p.key, label: p.label, emoji: p.emoji, n: p.concepts.length + p.qcm.length + p.vf.length + (p.works || []).length })),
     }));
   }
 
@@ -28,10 +28,12 @@
     const types = ['qcm', 'vf', 'mix'].includes(opts.types) ? opts.types : 'mix';
     const count = Math.max(1, Math.min(200, Number(opts.count) || 10));
     const allConcepts = parts.flatMap(p => p.concepts.map(c => ({ ...c, part: p })));
+    const allWorks = parts.flatMap(p => (p.works || []).map(w => ({ ...w, part: p })));
 
     // « graines » de questions, par partie
     const perPart = parts.map(p => shuffle([
       ...allConcepts.filter(c => c.part === p).map(c => ({ type: 'concept', part: p, c })),
+      ...(p.works || []).map(w => ({ type: 'work', part: p, w: allWorks.find(x => x.img === w.img) })),
       ...(types !== 'vf' ? p.qcm.map(x => ({ type: 'qcm', part: p, x })) : []),
       ...(types !== 'qcm' ? p.vf.map(x => ({ type: 'vf', part: p, x })) : []),
     ], rnd));
@@ -51,8 +53,65 @@
       return out.filter((o, i) => out.findIndex(x => x.term === o.term) === i).slice(0, n);
     }
 
+    // --- œuvres d'art : on montre l'image, on demande le titre, l'artiste ou les deux
+    const members = {};
+    for (const w of allWorks) if (w.members) members[w.artist] = w.members;
+    const people = a => [a, ...(members[a] || [])].join(',').toLowerCase().replace(/\(.*?\)/g, '').split(/,| et /).map(x => x.trim()).filter(Boolean);
+    const sharesArtist = (a, b) => { const B = people(b); return people(a).some(x => B.includes(x)); };
+    const norm = t => t.toLowerCase().replace(/[^a-z0-9à-ÿ]/g, '');
+    const realPairs = new Set(allWorks.map(w => norm(w.title) + '|' + norm(w.artist)));
+    const uniq = list => list.filter((x, i) => list.indexOf(x) === i);
+    function otherTitles(w, n) {
+      const same = shuffle(allWorks.filter(o => o.artist === w.artist), rnd), part = shuffle(allWorks.filter(o => o.part === w.part), rnd), rest = shuffle(allWorks, rnd);
+      const k = rnd() < 0.5 ? 1 : 0; // parfois un titre du même artiste, pour piéger
+      return uniq([...same.slice(0, k), ...part, ...rest].map(o => o.title).filter(t => norm(t) !== norm(w.title))).slice(0, n);
+    }
+    function otherArtists(w, n) {
+      const part = shuffle(allWorks.filter(o => o.part === w.part), rnd), rest = shuffle(allWorks, rnd);
+      return uniq([...part, ...rest].map(o => o.artist).filter(a => !sharesArtist(a, w.artist))).slice(0, n);
+    }
+    const de = a => /^les /i.test(a) ? `des ${a.slice(4)}` : /^[aeiouyéèêâîôûœh]/i.test(a) ? `d'${a}` : `de ${a}`;
+    const label = (t, a) => `« ${t} » ${de(a)}`;
+    function wrongPairs(w, n) {
+      const ok = ([t, a]) => !realPairs.has(norm(t) + '|' + norm(a)) && !(norm(t) === norm(w.title) && sharesArtist(a, w.artist));
+      const ts = otherTitles(w, 12).filter(t => !allWorks.some(o => norm(o.title) === norm(t) && sharesArtist(o.artist, w.artist)));
+      const as = otherArtists(w, 12);
+      const out = [];
+      const add = pr => { if (pr[0] && pr[1] && ok(pr) && !out.some(x => x[0] === pr[0] && x[1] === pr[1])) out.push(pr); };
+      // un piège avec le bon artiste, un piège avec le bon titre, puis des paires toutes fausses
+      add([ts[0], w.artist]); add([w.title, as[0]]);
+      for (let i = 1; out.length < n + 2 && i < 12; i++) add([ts[i], as[i]]);
+      for (let i = 0; out.length < n && i < 12; i++) for (let j = 0; out.length < n && j < 12; j++) add([ts[i], as[j]]);
+      return shuffle(out, rnd).slice(0, n);
+    }
+    function workQuestion(sd, base) {
+      const w = sd.w;
+      const who = w.credit || w.artist;
+      const explain = `« ${w.title} », ${who}${w.date ? `, ${w.date}` : ''}.`;
+      const img = { ...base, img: w.img, alt: 'Œuvre à reconnaître' };
+      const form = types === 'qcm' ? pick(['title', 'artist', 'both'], rnd) : types === 'vf' ? 'vf' : pick(['title', 'artist', 'both', 'vf', 'title', 'artist'], rnd);
+      if (form === 'vf') {
+        const truth = rnd() < 0.5;
+        let t = w.title, a = w.artist;
+        if (!truth) { const wp = wrongPairs(w, 1)[0]; if (wp) [t, a] = wp; else a = otherArtists(w, 1)[0]; }
+        return { ...img, kind: 'vf', prompt: 'Vrai ou faux ?', quote: `Cette œuvre est ${label(t, a)}.`, options: ['Vrai', 'Faux'], answer: truth ? 0 : 1, explain };
+      }
+      if (form === 'title') {
+        const o = shuffle([w.title, ...otherTitles(w, 3)], rnd);
+        return { ...img, kind: 'qcm', prompt: 'Quel est le titre de cette œuvre ?', options: o, answer: o.indexOf(w.title), explain };
+      }
+      if (form === 'artist') {
+        const o = shuffle([w.artist, ...otherArtists(w, 3)], rnd);
+        return { ...img, kind: 'qcm', prompt: 'Qui a réalisé cette œuvre ?', options: o, answer: o.indexOf(w.artist), explain };
+      }
+      const good = label(w.title, w.artist);
+      const o = shuffle([good, ...wrongPairs(w, 3).map(([t, a]) => label(t, a))], rnd);
+      return { ...img, kind: 'qcm', prompt: 'Quelle est cette œuvre ? (titre et artiste)', options: o, answer: o.indexOf(good), explain, long: true };
+    }
+
     return seeds.map((sd, i) => {
       const base = { n: i + 1, part: sd.part.key, partLabel: sd.part.label, partEmoji: sd.part.emoji };
+      if (sd.type === 'work') return workQuestion(sd, base);
       if (sd.type === 'qcm') {
         const opts4 = shuffle([sd.x.a, ...shuffle(sd.x.wrong, rnd).slice(0, 3)], rnd);
         return { ...base, kind: 'qcm', prompt: sd.x.q, options: opts4, answer: opts4.indexOf(sd.x.a), explain: sd.x.explain };

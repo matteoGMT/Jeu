@@ -1515,3 +1515,13 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
   .bj-moves .btn { min-height: 54px; }
 }
 @media (prefers-reduced-motion: reduce) { .bj-card.deal, .bj-card.flip { animation: none; } }
+/* révisions : image d'une œuvre */
+.rev-img { position: relative; display: flex; align-items: center; justify-content: center; padding: 8px; margin: 0; border: 1.5px solid var(--line); border-radius: 14px; background: #f1efe9; cursor: zoom-in; }
+.rev-img img { display: block; max-width: 100%; max-height: min(46vh, 420px); width: auto; height: auto; border-radius: 6px; object-fit: contain; }
+.rev-zoom { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 50%; background: rgba(26,33,64,.75); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.rev-img:focus-visible { outline: 3px solid var(--b); outline-offset: 2px; }
+.rev-lightbox { position: fixed; inset: 0; z-index: 90; background: rgba(10,12,20,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; cursor: zoom-out; }
+.rev-lightbox img { max-width: 100%; max-height: calc(100dvh - 60px); object-fit: contain; border-radius: 6px; }
+.rev-lightbox span { color: rgba(255,255,255,.75); font-size: 13px; }
+.rev-e-img { display: block; max-width: 160px; max-height: 120px; border-radius: 6px; margin-bottom: 4px; }
+@media (max-width: 600px) { .rev-img img { max-height: 38vh; } }
