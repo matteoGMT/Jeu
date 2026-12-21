@@ -1,0 +1,1887 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planning de blocus — Fini les bêtises</title>
+  <link rel="icon" href="/favicon-rev.svg" type="image/svg+xml" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Police Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF9F6;
+      color: #1E293B;
+    }
+    /* Scrollbar discrète pour la frise de dates */
+    .date-strip::-webkit-scrollbar {
+      height: 6px;
+    }
+    .date-strip::-webkit-scrollbar-track {
+      background: #F1F5F9;
+      border-radius: 9999px;
+    }
+    .date-strip::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    .date-strip::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- CONTENEUR PRINCIPAL -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+
+    <!-- EN-TÊTE PRINCIPAL -->
+    <header class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6 mb-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-xl shadow-md shrink-0">
+            🎓
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                ISFSC · BAC 1 Communication · 2026–2027
+              </span>
+              <span id="header-countdown-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                J-15 avant la date fatidique
+              </span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
+              Hub Révision &amp; Planning de Blocus
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Fêtes respectées 🎄 · Vraies pauses manger 🍽️ · Sommeil protégé 🌙 · Étude à plusieurs flexible 👥
+            </p>
+          </div>
+        </div>
+
+        <!-- Actions globales -->
+        <div class="flex flex-wrap items-center gap-2">
+          <a href="/" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition">
+            ← Fini les bêtises (quiz)
+          </a>
+          <button id="btn-reset-open" type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition cursor-pointer">
+            ↺ Réinitialiser
+          </button>
+        </div>
+      </div>
+
+      <!-- NAVIGATION PRINCIPALE (4 ONGLETS) -->
+      <nav class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2" role="tablist">
+        <button type="button" data-tab="planning" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex-1 sm:flex-none">
+          📅 Planning de Blocus
+        </button>
+        <button type="button" data-tab="courses" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex-1 sm:flex-none">
+          📚 Mes 11 Cours
+        </button>
+        <button type="button" data-tab="timer" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex-1 sm:flex-none">
+          ⏱️ Timer Focus &amp; Pauses
+        </button>
+        <button type="button" data-tab="stats" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex-1 sm:flex-none">
+          📊 Suivi &amp; Lectures
+        </button>
+      </nav>
+    </header>
+
+    <!-- ZONE DE CONTENU DYNAMIQUE -->
+    <main id="app-root" class="space-y-5"></main>
+
+    <!-- PIED DE PAGE -->
+    <footer class="mt-10 pb-6 text-center text-xs text-slate-400">
+      Hub Révision ISFSC · Sauvegarde automatique locale · Prends soin de tes repas et de ton sommeil 🌙
+    </footer>
+  </div>
+
+  <!-- MODALE DE CONFIRMATION RÉINITIALISATION (zéro alert/confirm) -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+      <h3 class="text-lg font-extrabold text-slate-900 mb-2">Réinitialiser le Hub Révision ?</h3>
+      <p class="text-sm text-slate-600 mb-6">
+        Cela remettra à zéro ton planning, tes blocs cochés, les votes de la team, la progression des 11 cours et tes lectures.
+      </p>
+      <div class="flex justify-end gap-2.5">
+        <button id="btn-reset-cancel" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+          Annuler
+        </button>
+        <button id="btn-reset-confirm" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer">
+          Oui, réinitialiser
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-lg"></div>
+
+  <script>
+    // =========================================================================
+    // 1. DONNÉES RÉELLES DES 11 COURS BAC 1 COMMUNICATION (ISFSC 2026-2027)
+    // =========================================================================
+    const COURSES = [
+      {
+        id: 'hda',
+        emoji: '🎨',
+        name: 'Histoire des arts',
+        short: 'Histoire des arts',
+        prof: 'Sabine Sil',
+        sources: 34,
+        priority: 'élevée',
+        weight: 5,
+        color: '#DB2777',
+        bgSoft: '#FCE7F3',
+        format: 'Examen écrit (question recherche + questions classiques + QCM)',
+        url: 'https://gemini.google.com/notebook/f3e2ffa3-73d2-4285-8953-069e4b55624a',
+        chapters: [
+          'Période 1914–1945 & Avant-gardes',
+          'DADA (Zurich & Paris)',
+          'Surréalisme (Breton, Dalí, Buñuel, Dulac)',
+          'Duchamp vs Elsa von Freytag (ready-made)',
+          'Histoire de l’art réécrite & préparation question recherche'
+        ],
+        groupTip: 'Faites un quiz visuel rapide sur les œuvres, artistes et dates (DADA, Surréalisme, Duchamp).'
+      },
+      {
+        id: 'tc',
+        emoji: '📰',
+        name: 'Théorie de la communication',
+        short: 'Théorie com.',
+        prof: 'UE Fondements (2 ECTS)',
+        sources: 17,
+        priority: 'élevée',
+        weight: 4,
+        color: '#4F46E5',
+        bgSoft: '#E0E7FF',
+        format: 'Examen écrit (100% cote finale)',
+        url: 'https://gemini.google.com/notebook/057fe660-085e-48f5-a727-ccd9f6d5987f',
+        chapters: [
+          'Modèles de communication (transmission & relation)',
+          'Interaction sociale (Erving Goffman)',
+          'Codes implicites & sémiologie',
+          'Langage corporel & proxémique',
+          'Analyse de campagnes de communication'
+        ],
+        groupTip: 'Prenez 1 affiche ou pub et analysez-la ensemble avec Goffman, les codes implicites et les modèles.'
+      },
+      {
+        id: 'straco',
+        emoji: '📅',
+        name: 'Stratégie de la communication (STRACO)',
+        short: 'STRACO',
+        prof: 'N. Van Cauberg',
+        sources: 15,
+        priority: 'élevée',
+        weight: 4,
+        color: '#2563EB',
+        bgSoft: '#DBEAFE',
+        format: 'Examen écrit',
+        url: 'https://gemini.google.com/notebook/d941f488-c344-42fc-adcc-44d9c0f3af00',
+        chapters: [
+          'Secteurs marchand & non-marchand',
+          'Méthode QUI / QUOI / À QUI / POURQUOI / COMMENT',
+          'Objectifs SMART & cognitif / affectif / conatif',
+          'Campagnes d’information vs sensibilisation',
+          'KPI & benchmarking',
+          'Le message & l’événementiel'
+        ],
+        groupTip: 'Inventez une mini-campagne ensemble : objectifs SMART + 3 KPI pertinents à justifier.'
+      },
+      {
+        id: 'letj',
+        emoji: '📰',
+        name: 'Langage, écriture et technique journalistique (LETJ)',
+        short: 'LETJ',
+        prof: 'UE Écriture',
+        sources: 15,
+        priority: 'élevée',
+        weight: 4,
+        color: '#D97706',
+        bgSoft: '#FEF3C7',
+        format: 'Examen écrit (QCM + réflexion & mises en situation)',
+        url: 'https://gemini.google.com/notebook/854c28c5-bfc0-48af-a01c-f47c0d282dda',
+        chapters: [
+          'Fait vs opinion & 5W2H+DS',
+          'Qualification des sources & angle journalistique',
+          '4C (Rollat) & pyramide inversée',
+          'Titraille, chapô, accroche, chute & SEO/GEO',
+          'Genres journalistiques & interview',
+          'Lecture : Bruno Patino (« S’informer, à quoi bon ? »)',
+          'Lecture : Richard Monvoisin (« Peut-on déjouer les fake news ? »)'
+        ],
+        groupTip: 'Défi rapide : citez une définition de genre journalistique, les autres trouvent le terme exact.'
+      },
+      {
+        id: 'psy',
+        emoji: '🧠',
+        name: 'Psychologie',
+        short: 'Psychologie',
+        prof: 'Delphine Bauloye',
+        sources: 13,
+        priority: 'élevée',
+        weight: 4,
+        color: '#7C3AED',
+        bgSoft: '#EDE9FE',
+        format: 'Examen écrit : 6 questions (3 restitution = 14/20 + 3 illustrations = 6/20)',
+        url: 'https://gemini.google.com/notebook/b7c059e2-0bd0-4ab6-b720-fdbf86d2b554',
+        chapters: [
+          'Psychologie cognitive',
+          'Psychologie sociale',
+          'Psychologie clinique',
+          'Banque d’illustrations personnelles (6/20)'
+        ],
+        groupTip: 'Partagez et vérifiez vos illustrations personnelles : est-ce que chacune colle bien au concept ?'
+      },
+      {
+        id: 'socio',
+        emoji: '📚',
+        name: 'Sociologie',
+        short: 'Sociologie',
+        prof: 'Hassina Semah',
+        sources: 12,
+        priority: 'haute',
+        weight: 4,
+        color: '#E11D48',
+        bgSoft: '#FFE4E6',
+        format: 'Examen écrit : 3 grandes questions (2 synthèse 50% + 1 analyse d’objet commu au prisme d’un rapport social ; pas de par cœur)',
+        url: 'https://gemini.google.com/notebook/b9cfa8ae-4c06-4869-8109-df24d0517da7',
+        chapters: [
+          'Regard sociologique vs sens commun',
+          'Durkheim & Weber (fait social, suicide, action sociale)',
+          'Modernité (Gauchet, Giddens, individu hypermoderne)',
+          'Immersion & rapports sociaux',
+          'Entraînement : analyse d’un objet de communication'
+        ],
+        groupTip: 'Interrogez-vous à l’oral sur Durkheim vs Weber et analysez ensemble un réseau social sous un rapport social.'
+      },
+      {
+        id: 'ci',
+        emoji: '💬',
+        name: 'Communication interpersonnelle et dynamique de groupe',
+        short: 'Comm. Interp.',
+        prof: 'Pascale Gany',
+        sources: 12,
+        priority: 'moyenne-haute',
+        weight: 3,
+        color: '#0D9488',
+        bgSoft: '#CCFBF1',
+        format: 'Examen écrit /30 (+ bonus participation 5 pts) : théorie, analyse de cas, outils + 1 question livre C. Petitcolin',
+        url: 'https://gemini.google.com/notebook/a4698dd4-52e3-4cfa-ba8e-4e47bad273bc',
+        chapters: [
+          'Loi de déperdition & perception / biais',
+          'Écoute active & grille d’écoute',
+          'Analyse transactionnelle',
+          'Communication Non Violente (CNV)',
+          'Dynamique de groupe, rôles & influence',
+          'Lecture : Christel Petitcolin (« Savoir écouter ça s’apprend ! »)'
+        ],
+        groupTip: 'Faites des mini-jeux de rôle ou études de cas en CNV et écoute active.'
+      },
+      {
+        id: 'atelier',
+        emoji: '📄',
+        name: 'Atelier d’écriture',
+        short: 'Atelier écriture',
+        prof: 'Marie Gribomont & Pierre Pirson (2 crédits)',
+        sources: 12,
+        priority: 'moyenne-haute',
+        weight: 3,
+        color: '#059669',
+        bgSoft: '#D1FAE5',
+        format: 'Examen en salle info : question roman au choix + rédaction d’un écrit + orthographe/ponctuation/accords',
+        url: 'https://gemini.google.com/notebook/1d3a44c4-aaca-42d2-8cfc-a8b4fd77db20',
+        chapters: [
+          'Résumé, brève, communiqué de presse & lettre pro',
+          'Orthographe, ponctuation & accords',
+          'Lecture du roman choisi (Aubenas, Gaudé ou Oates)'
+        ],
+        groupTip: 'Comparez vos titres de brèves et corrigez-vous mutuellement sur des exercices de ponctuation.'
+      },
+      {
+        id: 'tdlc',
+        emoji: '💻',
+        name: 'Technologie de la communication (TDLC)',
+        short: 'TDLC',
+        prof: 'Gilles Ernoux',
+        sources: 8,
+        priority: 'moyenne',
+        weight: 2,
+        color: '#0284C7',
+        bgSoft: '#E0F2FE',
+        format: 'Tests Kahoot dispensatoires (10/20 si tous réussis à 8/10) + question ouverte (10/20)',
+        url: 'https://gemini.google.com/notebook/7431de92-11f6-4e73-abd7-8c5ed07253a3',
+        chapters: [
+          'Historique & usages tech (Web 2.0, RS, médias sociaux)',
+          'Plateformes : TikTok, Temu, Meta, X, Instagram, Teams, Alphabet',
+          'IA, écologie & préparation question ouverte (10/20)'
+        ],
+        groupTip: 'Débattez 15 min sur la question ouverte en citant des exemples précis du cours (IA, écologie, GAFAM).'
+      },
+      {
+        id: 'rechdoc',
+        emoji: '🔍',
+        name: 'Recherche documentaire & veille médiatique',
+        short: 'Rech. doc.',
+        prof: 'Bernadette N’Kpedji',
+        sources: 4,
+        priority: 'moyenne',
+        weight: 1,
+        color: '#0EA5E9',
+        bgSoft: '#E0F2FE',
+        format: 'Méthodologie documentaire & veille',
+        url: 'https://gemini.google.com/notebook/524d967b-63d1-4918-b712-c02a1edad418',
+        chapters: [
+          'Cycle de recherche & typologie des sources',
+          'Mind map / mots-clés, pertinence & fiabilité',
+          'Fiche de lecture, bibliographie, veille & esprit critique IA'
+        ],
+        groupTip: 'Vérifiez ensemble les 4 étapes du cycle de recherche et les réflexes anti-plagiat.'
+      },
+      {
+        id: 'prompt',
+        emoji: '📄',
+        name: 'Initiation au prompt de l’IA',
+        short: 'Prompt IA',
+        prof: 'UE Écriture (1 crédit)',
+        sources: 4,
+        priority: 'moyenne',
+        weight: 1,
+        color: '#9333EA',
+        bgSoft: '#F3E8FF',
+        format: 'QCM & formulation de prompts',
+        url: 'https://gemini.google.com/notebook/42f4f6be-0c08-4f7a-b213-23e409b31968',
+        chapters: [
+          'IA générative, NLP vs LLM & Machine Learning',
+          'Historique (Turing, Dartmouth 1956)',
+          'Structure d’un bon prompt (rôle, tâche, contexte, format, exemples)',
+          'Biais & éthique'
+        ],
+        groupTip: 'Faites le QCM d’entraînement ensemble en 15 min chrono.'
+      }
+    ];
+
+    // matières disponibles en quiz sur Fini les bêtises
+    const QUIZ = { hda: 'art', letj: 'journalisme', psy: 'psycho' };
+    const quizLink = (id, cls) => QUIZ[id] ? `<a href="/#/matiere/${QUIZ[id]}" class="${cls}">🎯 Quiz ↗</a>` : '';
+
+    const MANDATORY_READINGS = [
+      { id: 'r-patino', courseId: 'letj', title: 'S’informer, à quoi bon ?', author: 'Bruno Patino', tag: 'LETJ' },
+      { id: 'r-monvoisin', courseId: 'letj', title: 'Peut-on déjouer les fake news ?', author: 'Richard Monvoisin', tag: 'LETJ' },
+      { id: 'r-petitcolin', courseId: 'ci', title: 'Savoir écouter ça s’apprend !', author: 'Christel Petitcolin', tag: 'Comm. Interp.' },
+      { id: 'r-roman', courseId: 'atelier', title: 'Roman au choix (Aubenas / Gaudé / Oates)', author: 'Atelier d’écriture', tag: 'Atelier écriture' }
+    ];
+
+    const MOTIVATION_LEVELS = {
+      hot:   { label: '🔥 Chaud patate', score: 2, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      maybe: { label: '🙂 Pourquoi pas', score: 1, cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+      solo:  { label: '😴 Plutôt solo',  score: 0, cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+      out:   { label: '🎄 Pas dispo',    score: -1, cls: 'bg-rose-50 text-rose-600 border-rose-200' }
+    };
+
+    // =========================================================================
+    // 2. UTILITAIRES DE DATES & GÉNÉRATEUR DE PLANNING INTELLIGENT
+    // =========================================================================
+    const START_DATE_STR = '2026-12-21'; // Demain, lundi 21 décembre 2026
+
+    function parseDate(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDateISO(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDateFrLong(str) {
+      const d = parseDate(str);
+      return d.toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' });
+    }
+
+    function formatDateFrShort(str) {
+      const d = parseDate(str);
+      const wd = d.toLocaleDateString('fr-BE', { weekday: 'short' }).replace('.', '');
+      const day = d.getDate();
+      const mo = d.toLocaleDateString('fr-BE', { month: 'short' }).replace('.', '');
+      return { wd, day, mo };
+    }
+
+    function addMinutesToTime(timeStr, minsToAdd) {
+      const [h, m] = timeStr.split(':').map(Number);
+      const total = h * 60 + m + minsToAdd;
+      const nh = Math.floor(total / 60) % 24;
+      const nm = total % 60;
+      return `${String(nh).padStart(2, '0')}h${String(nm).padStart(2, '0')}`;
+    }
+
+    function fmtColonToH(timeStr) {
+      return timeStr.replace(':', 'h');
+    }
+
+    function getCourse(id) {
+      return COURSES.find(c => c.id === id) || COURSES[0];
+    }
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Fêtes automatiques
+    function getFestivePreset(dateStr) {
+      const map = {
+        '2026-12-24': { type: 'light', label: '🎄 Réveillon de Noël (matin uniquement)', mode: 'solo' },
+        '2026-12-25': { type: 'off',   label: '🎁 Noël — Jour OFF complet', mode: 'solo' },
+        '2026-12-26': { type: 'light', label: '☕ Lendemain de Noël — Reprise en douceur', mode: 'solo' },
+        '2026-12-31': { type: 'light', label: '🥂 Réveillon du Nouvel An (matin uniquement)', mode: 'solo' },
+        '2027-01-01': { type: 'off',   label: '🎆 Jour de l’An — Repos & Récupération', mode: 'solo' },
+        '2027-01-02': { type: 'normal', label: '🚀 Reprise progressive avant le sprint final', mode: 'group' }
+      };
+      return map[dateStr] || null;
+    }
+
+    // Construit la liste des dates du 21 déc. 2026 jusqu'à targetDate inclus
+    function getDateRange(targetDateStr) {
+      const res = [];
+      const cur = parseDate(START_DATE_STR);
+      const end = parseDate(targetDateStr);
+      let guard = 0;
+      while (cur <= end && guard < 60) {
+        res.push(formatDateISO(cur));
+        cur.setDate(cur.getDate() + 1);
+        guard++;
+      }
+      return res;
+    }
+
+    // Crée les blocs d'étude pour une journée selon son type et la file pondérée de cours
+    function buildBlocksForDay(dateStr, dayType, courseQueue, cursorRef) {
+      if (dayType === 'off') return [];
+      const pickCourse = () => {
+        const cid = courseQueue[cursorRef.idx % courseQueue.length];
+        cursorRef.idx++;
+        return cid;
+      };
+      if (dayType === 'light') {
+        const isBoxing = dateStr === '2026-12-26';
+        return [
+          { id: `${dateStr}-b1`, slot: 'm1', start: isBoxing ? '10:30' : '09:30', end: isBoxing ? '12:00' : '11:00', courseId: pickCourse(), title: 'Révision ciblée & synthèses', done: false },
+          { id: `${dateStr}-b2`, slot: 'm2', start: isBoxing ? '14:00' : '11:15', end: isBoxing ? '15:30' : '12:30', courseId: pickCourse(), title: 'Lecture / fiches légères', done: false }
+        ];
+      }
+      // Journée normale : 4 blocs équilibrés
+      return [
+        { id: `${dateStr}-b1`, slot: 'm1', start: '09:00', end: '10:45', courseId: pickCourse(), title: 'Bloc Matin 1 — Matière dense', done: false },
+        { id: `${dateStr}-b2`, slot: 'm2', start: '11:00', end: '12:30', courseId: pickCourse(), title: 'Bloc Matin 2 — Compréhension & fiches', done: false },
+        { id: `${dateStr}-b3`, slot: 'a1', start: '14:00', end: '15:45', courseId: pickCourse(), title: 'Bloc Après-midi 1 — Exercices / cas / quiz', done: false },
+        { id: `${dateStr}-b4`, slot: 'a2', start: '16:15', end: '17:45', courseId: pickCourse(), title: 'Bloc Après-midi 2 — Révision active / lectures', done: false }
+      ];
+    }
+
+    function generateBlocusDays(targetDateStr, teamMembers, coursesState) {
+      // Construire une file pondérée de cours selon le poids + proximité date d'examen
+      const weighted = [];
+      const sortedCourses = [...COURSES].sort((a, b) => {
+        const da = coursesState?.[a.id]?.examDate || '2027-01-31';
+        const db = coursesState?.[b.id]?.examDate || '2027-01-31';
+        if (da !== db) return da.localeCompare(db);
+        return b.weight - a.weight;
+      });
+      sortedCourses.forEach(c => {
+        for (let i = 0; i < c.weight; i++) weighted.push(c.id);
+      });
+
+      const dates = getDateRange(targetDateStr);
+      const days = {};
+      const cursor = { idx: 0 };
+      const modePattern = ['maybe', 'solo', 'group', 'solo', 'maybe', 'solo', 'group'];
+
+      dates.forEach((dateStr, i) => {
+        const festive = getFestivePreset(dateStr);
+        const isTarget = dateStr === targetDateStr;
+        let type = festive ? festive.type : (isTarget ? 'off' : 'normal');
+        let festiveLabel = festive ? festive.label : (isTarget ? '🎯 Jour J — Date fatidique (Début des examens !)' : null);
+        let mode = festive ? festive.mode : modePattern[i % modePattern.length];
+
+        // Votes initiaux réalistes pour la team
+        const teamVotes = {};
+        teamMembers.forEach((m, idx) => {
+          if (type === 'off' || dateStr === '2026-12-24' || dateStr === '2026-12-31') {
+            teamVotes[m.id] = 'out';
+          } else if (mode === 'group') {
+            teamVotes[m.id] = idx < 3 ? 'hot' : 'maybe';
+          } else if (mode === 'maybe') {
+            teamVotes[m.id] = idx % 2 === 0 ? 'maybe' : 'solo';
+          } else {
+            teamVotes[m.id] = idx === 0 ? 'solo' : 'maybe';
+          }
+        });
+
+        days[dateStr] = {
+          date: dateStr,
+          type,
+          festiveLabel,
+          mode,
+          meetingPlace: mode === 'group' ? 'Biblio ISFSC' : '',
+          teamVotes,
+          blocks: buildBlocksForDay(dateStr, type, weighted, cursor)
+        };
+      });
+
+      return days;
+    }
+
+    // =========================================================================
+    // 3. ÉTAT GLOBAL & SAUVEGARDE LOCALSTORAGE
+    // =========================================================================
+    const STORAGE_KEY = 'hub_revision_isfsc_blocus_v3';
+
+    function createInitialState() {
+      const teamMembers = [
+        { id: 'm-1', name: 'Moi' },
+        { id: 'm-2', name: 'Alex' },
+        { id: 'm-3', name: 'Léa' },
+        { id: 'm-4', name: 'Sam' }
+      ];
+      const coursesState = {};
+      COURSES.forEach(c => {
+        coursesState[c.id] = { mastery: 15, examDate: '', checkedChapters: {} };
+      });
+      const readingsState = {};
+      MANDATORY_READINGS.forEach(r => {
+        readingsState[r.id] = { progress: 0, done: false };
+      });
+      const targetDate = '2027-01-04';
+      return {
+        targetDate,
+        selectedDate: START_DATE_STR,
+        settings: {
+          wakeTime: '08:00',
+          startTime: '09:00',
+          lunchStart: '12:30',
+          lunchDuration: 90,
+          curfewTime: '18:30',
+          bedTime: '22:30'
+        },
+        teamMembers,
+        coursesState,
+        readingsState,
+        days: generateBlocusDays(targetDate, teamMembers, coursesState),
+        timerLog: { totalMinutes: 0, sessions: 0 }
+      };
+    }
+
+    let state = createInitialState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = { ...createInitialState(), ...parsed };
+          if (!state.days || !state.days[state.selectedDate]) {
+            state.selectedDate = START_DATE_STR;
+          }
+        }
+      } catch (e) {
+        console.error('Erreur lecture localStorage:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Erreur sauvegarde localStorage:', e);
+      }
+    }
+
+    // État UI transitoire
+    const ui = {
+      activeTab: 'planning',      // 'planning' | 'courses' | 'timer' | 'stats'
+      planningView: 'day',        // 'day' | 'overview'
+      showSettings: false,
+      coursePriorityFilter: 'all',
+      expandedCourses: {},
+      // Timer
+      timerPreset: 'solo25',      // 'solo25' | 'solo50' | 'group45'
+      timerPhase: 'work',         // 'work' | 'break'
+      timerCourseId: 'hda',
+      timerSeconds: 25 * 60,
+      timerRunning: false,
+      timerInterval: null
+    };
+
+    // =========================================================================
+    // 4. HELPERS MÉTIER & TOAST
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function getTeamVerdict(day) {
+      const votes = state.teamMembers.map(m => day.teamVotes?.[m.id] || 'maybe');
+      const hotCount = votes.filter(v => v === 'hot').length;
+      const openCount = votes.filter(v => v === 'hot' || v === 'maybe').length;
+      const total = state.teamMembers.length;
+
+      if (openCount >= 2 && (hotCount >= 2 || openCount >= Math.ceil(total * 0.6))) {
+        return {
+          suggestedMode: 'group',
+          badge: 'bg-violet-100 text-violet-800 border-violet-200',
+          text: `${openCount}/${total} motivés → Go session à plusieurs !`
+        };
+      }
+      if (openCount >= 2) {
+        return {
+          suggestedMode: 'maybe',
+          badge: 'bg-amber-100 text-amber-800 border-amber-200',
+          text: `${openCount}/${total} hésitants → À voir selon l’énergie du jour`
+        };
+      }
+      return {
+        suggestedMode: 'solo',
+        badge: 'bg-slate-100 text-slate-700 border-slate-200',
+        text: `Motivation basse (${openCount}/${total}) → Journée Solo conseillée, sans pression`
+      };
+    }
+
+    function getPlanningMetrics() {
+      const dates = getDateRange(state.targetDate);
+      let studyDays = 0;
+      let totalBlocks = 0;
+      let doneBlocks = 0;
+      let soloDays = 0;
+      let groupDays = 0;
+      let maybeDays = 0;
+
+      dates.forEach(dStr => {
+        const d = state.days[dStr];
+        if (!d) return;
+        if (d.type !== 'off') {
+          studyDays++;
+          if (d.mode === 'solo') soloDays++;
+          else if (d.mode === 'group') groupDays++;
+          else maybeDays++;
+        }
+        (d.blocks || []).forEach(b => {
+          totalBlocks++;
+          if (b.done) doneBlocks++;
+        });
+      });
+
+      const pct = totalBlocks ? Math.round((doneBlocks / totalBlocks) * 100) : 0;
+      const plannedHours = Math.round(totalBlocks * 1.6);
+      const doneHours = Math.round(doneBlocks * 1.6);
+      // J-X par rapport à aujourd'hui (20 déc. 2026) ou date système
+      const now = new Date();
+      const target = parseDate(state.targetDate);
+      const daysLeft = Math.max(0, Math.ceil((target - now) / (1000 * 60 * 60 * 24)));
+
+      return { dates, studyDays, totalBlocks, doneBlocks, pct, plannedHours, doneHours, daysLeft, soloDays, groupDays, maybeDays };
+    }
+
+    function copyWhatsAppInvite(day) {
+      const dateFr = formatDateFrLong(day.date);
+      const courseNames = [...new Set((day.blocks || []).map(b => `${getCourse(b.courseId).emoji} ${getCourse(b.courseId).short}`))];
+      const coursesLine = courseNames.length ? courseNames.join(', ') : 'Révisions libres';
+      const placeLine = day.meetingPlace ? `📍 Lieu / RDV : ${day.meetingPlace}\n` : '';
+      const msg =
+        `Salut la team ! 👋\n` +
+        `Qui est chaud pour étudier ensemble le ${dateFr} ?\n\n` +
+        `📚 Au programme : ${coursesLine}\n` +
+        `⏰ Horaires : ${fmtColonToH(state.settings.startTime)} – ${fmtColonToH(state.settings.curfewTime)} (avec une vraie pause manger à ${fmtColonToH(state.settings.lunchStart)} 🍽️ et soirée libre pour dormir 🌙)\n` +
+        placeLine +
+        `\nRépondez avec votre motiv' : 🔥 Chaud / 🙂 Pourquoi pas / 😴 Plutôt solo !`;
+
+      // Copie compatible iframe via document.execCommand('copy')
+      const ta = document.createElement('textarea');
+      ta.value = msg;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Invitation WhatsApp / Messenger copiée ! 📋');
+      } catch (e) {
+        showToast('Impossible de copier automatiquement.');
+      }
+      ta.remove();
+    }
+
+    function playChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        [523.25, 659.25, 783.99].forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = f;
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + i * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.4);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.45);
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 5. RENDU DES 4 ONGLETS
+    // =========================================================================
+    function render() {
+      const m = getPlanningMetrics();
+      document.getElementById('header-countdown-pill').textContent = `J-${m.daysLeft} avant la date fatidique`;
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === ui.activeTab;
+        btn.className = active
+          ? 'tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex-1 sm:flex-none bg-indigo-600 text-white shadow-sm'
+          : 'tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex-1 sm:flex-none bg-slate-50 text-slate-600 hover:bg-slate-100';
+      });
+
+      const root = document.getElementById('app-root');
+      if (ui.activeTab === 'planning') root.innerHTML = renderPlanningTab(m);
+      else if (ui.activeTab === 'courses') root.innerHTML = renderCoursesTab();
+      else if (ui.activeTab === 'timer') root.innerHTML = renderTimerTab();
+      else if (ui.activeTab === 'stats') root.innerHTML = renderStatsTab(m);
+    }
+
+    // -------------------------------------------------------------------------
+    // ONGLET 1 : 📅 PLANNING DE BLOCUS INTELLIGENT
+    // -------------------------------------------------------------------------
+    function renderPlanningTab(m) {
+      const day = state.days[state.selectedDate] || state.days[START_DATE_STR];
+      const lunchEnd = addMinutesToTime(state.settings.lunchStart, state.settings.lunchDuration);
+      const verdict = getTeamVerdict(day);
+      const dayCourses = [...new Set((day.blocks || []).map(b => b.courseId))].map(getCourse);
+
+      return `
+        <!-- BANDEAU CONTRÔLE & COMPTE À REBOURS -->
+        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+            <!-- Sélecteur date fatidique -->
+            <div class="lg:col-span-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <div class="flex-1">
+                <label for="target-date-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  🎯 Date fatidique (début examens)
+                </label>
+                <input id="target-date-input" type="date" min="2026-12-22" max="2027-01-31" value="${state.targetDate}"
+                  class="w-full px-3 py-2 rounded-xl text-sm font-bold bg-indigo-50/70 text-indigo-900 border border-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <!-- 3 Mini KPI -->
+            <div class="lg:col-span-5 grid grid-cols-3 gap-2.5">
+              <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 text-center">
+                <div class="text-[10px] font-bold uppercase text-slate-400">Jours d’étude</div>
+                <div class="text-lg font-extrabold text-slate-900">${m.studyDays} j</div>
+              </div>
+              <div class="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-3 text-center">
+                <div class="text-[10px] font-bold uppercase text-indigo-500">Heures prévues</div>
+                <div class="text-lg font-extrabold text-indigo-900">~${m.plannedHours}h</div>
+              </div>
+              <div class="rounded-2xl bg-emerald-50/70 border border-emerald-100 p-3 text-center">
+                <div class="text-[10px] font-bold uppercase text-emerald-600">Avancement</div>
+                <div class="text-lg font-extrabold text-emerald-900">${m.pct}%</div>
+              </div>
+            </div>
+
+            <!-- Boutons actions planning -->
+            <div class="lg:col-span-3 flex flex-wrap lg:justify-end gap-2">
+              <button id="btn-recalc" type="button"
+                class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer">
+                🔄 Recalculer auto
+              </button>
+              <button id="btn-toggle-settings" type="button"
+                class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+                ⚙️ Horaires &amp; sommeil
+              </button>
+            </div>
+          </div>
+
+          <!-- Panneau personnalisable : Mes horaires & sommeil -->
+          ${ui.showSettings ? `
+            <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50/80 p-4 rounded-2xl border">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">🥐 Réveil</label>
+                <input type="time" data-setting="wakeTime" value="${state.settings.wakeTime}" class="setting-input w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">📚 Début étude</label>
+                <input type="time" data-setting="startTime" value="${state.settings.startTime}" class="setting-input w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-amber-700 mb-1">🍽️ Pause midi</label>
+                <input type="time" data-setting="lunchStart" value="${state.settings.lunchStart}" class="setting-input w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-amber-200" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-amber-700 mb-1">⏱️ Durée midi (min)</label>
+                <input type="number" min="45" max="150" step="15" data-setting="lunchDuration" value="${state.settings.lunchDuration}" class="setting-input w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-amber-200" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-indigo-700 mb-1">🛑 Couvre-feu soir</label>
+                <input type="time" data-setting="curfewTime" value="${state.settings.curfewTime}" class="setting-input w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-indigo-200" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">🌙 Coucher</label>
+                <input type="time" data-setting="bedTime" value="${state.settings.bedTime}" class="setting-input w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200" />
+              </div>
+            </div>
+          ` : ''}
+        </section>
+
+        <!-- BARRE DE DATES HORIZONTALE + SWITCH VUE JOUR / APERÇU COMPLET -->
+        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Fêtes / OFF</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-violet-500"></span> À plusieurs</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> À voir</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-500"></span> Solo</span>
+            </div>
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl gap-1">
+              <button type="button" data-pview="day" class="pview-btn px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${ui.planningView === 'day' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}">
+                Vue Jour
+              </button>
+              <button type="button" data-pview="overview" class="pview-btn px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${ui.planningView === 'overview' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}">
+                Aperçu complet (${m.dates.length} j)
+              </button>
+            </div>
+          </div>
+
+          <div class="date-strip flex gap-2 overflow-x-auto pb-2">
+            ${m.dates.map(dStr => {
+              const d = state.days[dStr];
+              const f = formatDateFrShort(dStr);
+              const isSelected = dStr === state.selectedDate && ui.planningView === 'day';
+              const allDone = d.blocks.length > 0 && d.blocks.every(b => b.done);
+              let dotCls = 'bg-indigo-500';
+              if (d.type === 'off' || d.festiveLabel) dotCls = 'bg-emerald-500';
+              else if (d.mode === 'group') dotCls = 'bg-violet-500';
+              else if (d.mode === 'maybe') dotCls = 'bg-amber-400';
+
+              return `
+                <button type="button" data-select-date="${dStr}"
+                  class="date-pill shrink-0 w-16 py-2.5 px-1.5 rounded-2xl border text-center transition cursor-pointer flex flex-col items-center gap-0.5 ${
+                    isSelected
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : allDone
+                        ? 'bg-emerald-50/70 text-emerald-900 border-emerald-200 hover:border-emerald-300'
+                        : 'bg-slate-50/70 text-slate-700 border-slate-200/80 hover:border-indigo-300'
+                  }">
+                  <span class="text-[10px] uppercase font-bold opacity-75">${f.wd}</span>
+                  <span class="text-base font-extrabold leading-tight">${f.day}</span>
+                  <span class="text-[10px] font-semibold opacity-75">${f.mo}</span>
+                  <span class="w-2 h-2 rounded-full mt-1 ${isSelected ? 'bg-white' : dotCls}"></span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </section>
+
+        ${ui.planningView === 'overview' ? renderPlanningOverview(m) : renderSelectedDayView(day, lunchEnd, verdict, dayCourses)}
+      `;
+    }
+
+    function renderSelectedDayView(day, lunchEnd, verdict, dayCourses) {
+      const mBlocks = day.blocks.filter(b => b.slot === 'm1' || b.slot === 'm2');
+      const aBlocks = day.blocks.filter(b => b.slot !== 'm1' && b.slot !== 'm2');
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- COLONNE GAUCHE : FRISE HORAIRE HUMAINE DU JOUR (7 cols) -->
+          <section class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
+            <!-- En-tête du jour -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <h2 class="text-xl font-extrabold text-slate-900 capitalize">${formatDateFrLong(day.date)}</h2>
+                ${day.festiveLabel ? `
+                  <span class="inline-block mt-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    ${esc(day.festiveLabel)}
+                  </span>
+                ` : ''}
+              </div>
+
+              <!-- Sélecteur Type de journée -->
+              <div class="flex flex-wrap gap-1.5">
+                ${[
+                  { id: 'normal', label: 'Normal' },
+                  { id: 'light', label: 'Allégé' },
+                  { id: 'off', label: '🎄 OFF Fêtes' }
+                ].map(t => `
+                  <button type="button" data-day-type="${t.id}"
+                    class="day-type-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      day.type === t.id
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }">${t.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Mode du jour : Solo / À plusieurs / À voir -->
+            ${day.type !== 'off' ? `
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+                <span class="text-xs font-bold text-slate-500">Mode d’étude du jour :</span>
+                <div class="flex flex-wrap gap-1.5">
+                  ${[
+                    { id: 'solo', label: '👤 Solo', active: 'bg-indigo-600 text-white border-indigo-600' },
+                    { id: 'group', label: '👥 À plusieurs', active: 'bg-violet-600 text-white border-violet-600' },
+                    { id: 'maybe', label: '🎲 À voir (selon motiv’)', active: 'bg-amber-500 text-white border-amber-500' }
+                  ].map(md => `
+                    <button type="button" data-day-mode="${md.id}"
+                      class="day-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        day.mode === md.id ? md.active : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }">${md.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${day.type === 'off' ? `
+              <div class="rounded-3xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 p-8 text-center space-y-2">
+                <div class="text-4xl">🎁</div>
+                <h3 class="text-lg font-extrabold text-emerald-950">Journée OFF — Repos &amp; Fêtes</h3>
+                <p class="text-sm text-emerald-800/80 max-w-md mx-auto">
+                  Zéro créneau d’étude imposé aujourd’hui. Profite de ta famille, mange bien et recharge les batteries sans aucune culpabilité !
+                </p>
+              </div>
+            ` : `
+              <!-- FRISE HORAIRE COMPLÈTE -->
+              <div class="space-y-3">
+                <!-- Petit-déjeuner -->
+                <div class="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-amber-50/50 border border-amber-200/60 text-xs sm:text-sm">
+                  <span class="text-lg">🥐</span>
+                  <span class="font-bold text-amber-900 whitespace-nowrap">${fmtColonToH(state.settings.wakeTime)} – ${fmtColonToH(state.settings.startTime)}</span>
+                  <span class="text-amber-800">Réveil en douceur &amp; Petit-déjeuner</span>
+                </div>
+
+                <!-- Blocs Matin -->
+                ${mBlocks.map((b, i) => `
+                  ${renderStudyBlockRow(b)}
+                  ${i === 0 && mBlocks.length > 1 ? `
+                    <div class="flex items-center gap-2.5 px-4 py-1.5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
+                      <span>☕</span>
+                      <span class="font-semibold">10h45 – 11h00</span>
+                      <span>Micro-pause (étirements, verre d’eau, loin des écrans)</span>
+                    </div>
+                  ` : ''}
+                `).join('')}
+
+                <!-- VRAIE PAUSE MANGER MIDI -->
+                <div class="flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-gradient-to-r from-amber-100/80 to-orange-50 border border-amber-300/80 shadow-xs">
+                  <span class="text-2xl">🍽️</span>
+                  <div>
+                    <div class="text-xs sm:text-sm font-extrabold text-amber-950">
+                      ${fmtColonToH(state.settings.lunchStart)} – ${lunchEnd} · Vraie Pause Manger (Midi)
+                    </div>
+                    <div class="text-xs text-amber-800/90">
+                      Coupe les cours, mange tranquillement et aère-toi l’esprit sans culpabilité !
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Blocs Après-midi -->
+                ${aBlocks.length > 0 ? aBlocks.map((b, i) => `
+                  ${renderStudyBlockRow(b)}
+                  ${i === 0 && aBlocks.length > 1 ? `
+                    <div class="flex items-center gap-2.5 px-4 py-1.5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
+                      <span>🍪</span>
+                      <span class="font-semibold">15h45 – 16h15</span>
+                      <span>Pause Goûter / Marche rapide</span>
+                    </div>
+                  ` : ''}
+                `).join('') : `
+                  <div class="px-4 py-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs sm:text-sm text-emerald-900 font-semibold">
+                    🎄 Après-midi 100% libre pour profiter des fêtes !
+                  </div>
+                `}
+
+                <!-- Bouton ajouter un bloc -->
+                <button id="btn-add-block" type="button"
+                  class="w-full py-2 rounded-xl border border-dashed border-slate-300 text-xs font-bold text-slate-500 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50/40 transition cursor-pointer">
+                  + Ajouter un bloc d’étude à cette journée
+                </button>
+
+                <!-- Souper / Dîner -->
+                <div class="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-amber-50/60 border border-amber-200/70 text-xs sm:text-sm">
+                  <span class="text-lg">🍲</span>
+                  <span class="font-bold text-amber-900 whitespace-nowrap">${fmtColonToH(state.settings.curfewTime)} – 20h00</span>
+                  <span class="text-amber-800">Souper / Dîner &amp; déconnexion</span>
+                </div>
+
+                <!-- SOMMEIL PROTÉGÉ LE SOIR -->
+                <div class="flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-slate-900 text-slate-100 shadow-sm">
+                  <span class="text-2xl">🌙</span>
+                  <div>
+                    <div class="text-xs sm:text-sm font-extrabold text-indigo-200">
+                      Dès ${fmtColonToH(state.settings.curfewTime)} · Soirée libre &amp; Sommeil respecté (dodo ${fmtColonToH(state.settings.bedTime)}–${fmtColonToH(state.settings.wakeTime)})
+                    </div>
+                    <div class="text-xs text-slate-300">
+                      Aucun créneau d’étude le soir : c’est pendant la nuit que ton cerveau mémorise !
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `}
+          </section>
+
+          <!-- COLONNE DROITE : BAROMÈTRE DE MOTIVATION DE LA TEAM (5 cols) -->
+          <aside class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base sm:text-lg font-extrabold text-slate-900">👥 Baromètre de la Team</h3>
+                  <p class="text-xs text-slate-500">Clique sur la motiv’ de chacun pour ce jour</p>
+                </div>
+              </div>
+
+              <!-- Liste des potes & votes -->
+              <div class="space-y-2.5">
+                ${state.teamMembers.map(m => {
+                  const vote = day.teamVotes?.[m.id] || 'maybe';
+                  const vInfo = MOTIVATION_LEVELS[vote];
+                  return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                          ${esc(m.name.charAt(0).toUpperCase())}
+                        </span>
+                        <span class="text-sm font-bold text-slate-800 truncate">${esc(m.name)}</span>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" data-cycle-vote="${m.id}"
+                          class="cycle-vote-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${vInfo.cls}"
+                          title="Cliquer pour changer le niveau de motivation">
+                          ${vInfo.label}
+                        </button>
+                        ${state.teamMembers.length > 1 ? `
+                          <button type="button" data-del-member="${m.id}"
+                            class="del-member-btn w-6 h-6 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold cursor-pointer" title="Retirer">✕</button>
+                        ` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- Ajouter un pote -->
+              <form id="add-member-form" class="flex gap-2">
+                <input id="new-member-input" type="text" placeholder="Ajouter un prénom (ex. Chloé)…"
+                  class="flex-1 px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button type="submit" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer">
+                  + Ajouter
+                </button>
+              </form>
+
+              <!-- Verdict dynamique automatique -->
+              <div class="rounded-2xl border p-3.5 space-y-2.5 ${verdict.badge}">
+                <div class="text-xs font-extrabold">${verdict.text}</div>
+                ${day.type !== 'off' && day.mode !== verdict.suggestedMode ? `
+                  <button type="button" data-apply-verdict="${verdict.suggestedMode}"
+                    class="apply-verdict-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-white/90 text-slate-900 hover:bg-white border border-black/10 transition cursor-pointer">
+                    Appliquer ce mode en 1 clic
+                  </button>
+                ` : ''}
+              </div>
+
+              <!-- Lieu / Lien de RDV -->
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">📍 Lieu ou lien de RDV (optionnel)</label>
+                <input id="meeting-place-input" type="text" value="${esc(day.meetingPlace || '')}"
+                  placeholder="Ex : Biblio ISFSC, Chez Léa, Salon Discord…"
+                  class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <!-- Bouton Copier l'invit' WhatsApp / Messenger -->
+              <button id="btn-copy-invite" type="button"
+                class="w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:opacity-95 shadow-sm transition cursor-pointer">
+                📋 Copier l’invit’ WhatsApp / Messenger
+              </button>
+            </div>
+
+            <!-- Conseil d'activité adapté au mode & aux cours du jour -->
+            ${day.type !== 'off' ? `
+              <div class="rounded-3xl border p-5 ${
+                day.mode === 'group'
+                  ? 'bg-violet-50/70 border-violet-200'
+                  : 'bg-indigo-50/60 border-indigo-200'
+              }">
+                <h4 class="text-xs font-extrabold uppercase tracking-wider mb-2 ${
+                  day.mode === 'group' ? 'text-violet-800' : 'text-indigo-800'
+                }">
+                  ${day.mode === 'group' ? '💡 Idées pour étudier à plusieurs aujourd’hui' : '💡 Conseil pour ta journée Solo'}
+                </h4>
+                ${day.mode === 'group' && dayCourses.length ? `
+                  <ul class="space-y-1.5 text-xs text-slate-700 list-disc list-inside">
+                    ${dayCourses.map(c => `<li><strong>${esc(c.short)} :</strong> ${esc(c.groupTip)}</li>`).join('')}
+                  </ul>
+                ` : `
+                  <p class="text-xs text-slate-700 leading-relaxed">
+                    Profite du calme pour avancer sur tes <strong>lectures obligatoires</strong> (Patino, Monvoisin, Petitcolin ou ton roman d’Atelier d’écriture), faire tes fiches synthèses et mémoriser sans distraction.
+                  </p>
+                `}
+              </div>
+            ` : ''}
+          </aside>
+        </div>
+      `;
+    }
+
+    function renderStudyBlockRow(b) {
+      const c = getCourse(b.courseId);
+      return `
+        <div class="p-3.5 rounded-2xl border transition ${
+          b.done ? 'bg-emerald-50/40 border-emerald-200' : 'bg-white border-slate-200 hover:border-indigo-300'
+        }">
+          <div class="flex items-start gap-3">
+            <input type="checkbox" data-toggle-block="${b.id}" ${b.done ? 'checked' : ''}
+              class="block-done-cb mt-1 w-5 h-5 rounded-md accent-emerald-600 cursor-pointer shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span class="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">
+                  ${fmtColonToH(b.start)} – ${fmtColonToH(b.end)}
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <a href="${c.url}" target="_blank" rel="noopener noreferrer"
+                    class="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+                    NotebookLM ↗
+                  </a>
+                  ${quizLink(b.courseId, 'px-2 py-0.5 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition')}
+                  <button type="button" data-del-block="${b.id}"
+                    class="del-block-btn px-1.5 py-0.5 rounded-lg text-xs text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="Supprimer ce bloc">✕</button>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                <select data-change-block-course="${b.id}"
+                  class="block-course-select px-2.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  style="color:${c.color}; background-color:${c.bgSoft}; border-color:${c.color}33;">
+                  ${COURSES.map(opt => `<option value="${opt.id}" ${opt.id === b.courseId ? 'selected' : ''}>${opt.emoji} ${esc(opt.short)}</option>`).join('')}
+                </select>
+                <span class="text-xs sm:text-sm font-semibold text-slate-700 ${b.done ? 'line-through text-slate-400' : ''}">
+                  ${esc(b.title)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlanningOverview(m) {
+      return `
+        <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          ${m.dates.map(dStr => {
+            const d = state.days[dStr];
+            const doneCount = d.blocks.filter(b => b.done).length;
+            const modeBadge = d.type === 'off'
+              ? '<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800">🎄 OFF</span>'
+              : d.mode === 'group'
+                ? '<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-violet-100 text-violet-800">👥 Groupe</span>'
+                : d.mode === 'maybe'
+                  ? '<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800">🎲 À voir</span>'
+                  : '<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-100 text-indigo-800">👤 Solo</span>';
+
+            return `
+              <div data-jump-day="${dStr}" class="jump-day-card bg-white rounded-2xl border border-slate-200/90 hover:border-indigo-300 p-4 shadow-xs cursor-pointer transition">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <h3 class="text-sm font-extrabold text-slate-900 capitalize">${formatDateFrLong(dStr)}</h3>
+                  ${modeBadge}
+                </div>
+                ${d.festiveLabel ? `<div class="text-[11px] font-semibold text-emerald-700 mb-2">${esc(d.festiveLabel)}</div>` : ''}
+                ${d.blocks.length ? `
+                  <div class="flex flex-wrap gap-1.5 mb-2">
+                    ${d.blocks.map(b => {
+                      const c = getCourse(b.courseId);
+                      return `<span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${b.done ? 'line-through opacity-55' : ''}" style="background:${c.bgSoft};color:${c.color};">${c.emoji} ${esc(c.short)}</span>`;
+                    }).join('')}
+                  </div>
+                  <div class="text-[11px] font-semibold text-slate-400">${doneCount}/${d.blocks.length} blocs cochés</div>
+                ` : `<div class="text-xs text-slate-400">Repos complet &amp; fêtes 🎁</div>`}
+              </div>
+            `;
+          }).join('')}
+        </section>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // ONGLET 2 : 📚 MES 11 COURS
+    // -------------------------------------------------------------------------
+    function renderCoursesTab() {
+      const filtered = COURSES.filter(c => {
+        if (ui.coursePriorityFilter === 'all') return true;
+        return c.priority === ui.coursePriorityFilter;
+      });
+
+      return `
+        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Mes 11 Cours — BAC 1 Communication</h2>
+            <p class="text-xs text-slate-500">Indique tes dates d’examen pour prioriser le recalcul automatique du planning.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${['all', 'élevée', 'haute', 'moyenne-haute', 'moyenne'].map(p => `
+              <button type="button" data-cprio="${p}"
+                class="cprio-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  ui.coursePriorityFilter === p
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }">
+                ${p === 'all' ? 'Tous (11)' : 'Priorité ' + p}
+              </button>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${filtered.map(c => {
+            const cs = state.coursesState[c.id] || { mastery: 0, examDate: '', checkedChapters: {} };
+            const isExp = !!ui.expandedCourses[c.id];
+            return `
+              <article class="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-5 flex flex-col gap-3.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold" style="background:${c.bgSoft};color:${c.color};">
+                      ${c.emoji} ${c.sources} sources · Priorité ${c.priority}
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 justify-end">
+                  ${quizLink(c.id, 'shrink-0 px-3 py-1 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-100 transition')}
+                  <a href="${c.url}" target="_blank" rel="noopener noreferrer"
+                    class="shrink-0 px-3 py-1 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-100 transition">
+                    NotebookLM ↗
+                  </a>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">${esc(c.name)}</h3>
+                  <div class="text-xs text-slate-500 mt-0.5">👤 ${esc(c.prof)}</div>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs text-slate-600">
+                  <strong class="text-slate-800">Examen :</strong> ${esc(c.format)}
+                </div>
+
+                <!-- Date d'examen + Slider Maîtrise -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">📅 Date d’examen</label>
+                    <input type="date" data-course-exam="${c.id}" value="${esc(cs.examDate || '')}"
+                      class="course-exam-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 border border-slate-200" />
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px] font-bold mb-1">
+                      <span class="text-slate-500">Maîtrise</span>
+                      <span style="color:${c.color};">${cs.mastery}%</span>
+                    </div>
+                    <input type="range" min="0" max="100" step="5" data-course-mastery="${c.id}" value="${cs.mastery}"
+                      class="course-mastery-slider w-full accent-indigo-600 cursor-pointer" />
+                  </div>
+                </div>
+
+                <!-- Chapitres dépliables -->
+                <button type="button" data-exp-course="${c.id}"
+                  class="exp-course-btn w-full py-2 rounded-xl text-xs font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/80 transition cursor-pointer">
+                  ${isExp ? 'Masquer les chapitres ▲' : `Voir les ${c.chapters.length} chapitres & lectures ▼`}
+                </button>
+
+                ${isExp ? `
+                  <div class="space-y-2 pt-1">
+                    ${c.chapters.map((ch, idx) => {
+                      const done = !!(cs.checkedChapters && cs.checkedChapters[idx]);
+                      return `
+                        <label class="flex items-start gap-2.5 text-xs cursor-pointer">
+                          <input type="checkbox" data-ch-course="${c.id}" data-ch-idx="${idx}" ${done ? 'checked' : ''}
+                            class="course-ch-cb mt-0.5 w-4 h-4 rounded accent-emerald-600 cursor-pointer shrink-0" />
+                          <span class="${done ? 'line-through text-slate-400' : 'text-slate-700'}">${esc(ch)}</span>
+                        </label>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </article>
+            `;
+          }).join('')}
+        </section>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // ONGLET 3 : ⏱️ TIMER FOCUS & PAUSES
+    // -------------------------------------------------------------------------
+    function formatMMSS(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function isPastCurfew() {
+      const now = new Date();
+      const [ch, cm] = state.settings.curfewTime.split(':').map(Number);
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const curfewMins = ch * 60 + cm;
+      return nowMins >= curfewMins || now.getHours() < 6;
+    }
+
+    function renderTimerTab() {
+      const late = isPastCurfew();
+      return `
+        <div class="max-w-2xl mx-auto space-y-5">
+          ${late ? `
+            <div class="rounded-3xl bg-slate-900 text-slate-100 p-5 flex items-center gap-4 shadow-md">
+              <span class="text-3xl">🌙</span>
+              <div>
+                <h3 class="font-extrabold text-indigo-200">Il est tard, file dormir !</h3>
+                <p class="text-xs text-slate-300 mt-0.5">
+                  Ton couvre-feu d’études (${fmtColonToH(state.settings.curfewTime)}) est dépassé. Ton cerveau a besoin de sommeil pour consolider ce que tu as révisé aujourd’hui.
+                </p>
+              </div>
+            </div>
+          ` : ''}
+
+          <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-8 text-center space-y-5">
+            <div class="flex flex-wrap justify-center gap-2">
+              ${[
+                { id: 'solo25', label: '👤 Solo 25 / 5' },
+                { id: 'solo50', label: '👤 Deep Work 50 / 10' },
+                { id: 'group45', label: '👥 Groupe 45 / 15 + Défi Quiz' }
+              ].map(pr => `
+                <button type="button" data-tpreset="${pr.id}"
+                  class="tpreset-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    ui.timerPreset === pr.id
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }">${pr.label}</button>
+              `).join('')}
+            </div>
+
+            <div class="max-w-sm mx-auto">
+              <select id="timer-course-select" class="w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-50 border border-slate-200">
+                ${COURSES.map(c => `<option value="${c.id}" ${c.id === ui.timerCourseId ? 'selected' : ''}>${c.emoji} ${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+
+            <div>
+              <span class="inline-block px-3 py-1 rounded-full text-xs font-extrabold ${
+                ui.timerPhase === 'work' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'
+              }">
+                ${ui.timerPhase === 'work' ? '🎯 Session de concentration' : '☕ Pause & hydratation'}
+              </span>
+              <div id="timer-display" class="text-6xl sm:text-7xl font-extrabold text-slate-900 tracking-tight my-4 font-mono">
+                ${formatMMSS(ui.timerSeconds)}
+              </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-2.5">
+              <button id="btn-timer-toggle" type="button"
+                class="px-6 py-3 rounded-2xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition cursor-pointer">
+                ${ui.timerRunning ? '⏸ Pause' : '▶ Démarrer'}
+              </button>
+              <button id="btn-timer-reset" type="button"
+                class="px-4 py-3 rounded-2xl text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+                ↺ Reset
+              </button>
+              <button id="btn-timer-skip" type="button"
+                class="px-4 py-3 rounded-2xl text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+                ⏭ Passer
+              </button>
+            </div>
+
+            ${ui.timerPreset === 'group45' ? `
+              <div class="rounded-2xl bg-violet-50 border border-violet-200 p-4 text-xs text-violet-900 text-left">
+                <strong>🎲 Défi Quiz fin de session (Mode Groupe) :</strong> à la sonnerie, chacun pose 2 questions éclair à l’oral sur <em>${esc(getCourse(ui.timerCourseId).short)}</em> avant de partir en pause de 15 min !
+              </div>
+            ` : ''}
+
+            <div class="rounded-2xl bg-amber-50/70 border border-amber-200 p-3.5 text-xs text-amber-900">
+              💧 <strong>Rappel bienveillant :</strong> bois un grand verre d’eau à chaque pause et ne saute jamais ta pause manger de ${fmtColonToH(state.settings.lunchStart)} !
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // ONGLET 4 : 📊 SUIVI & LECTURES
+    // -------------------------------------------------------------------------
+    function renderStatsTab(m) {
+      const avgMastery = Math.round(
+        COURSES.reduce((acc, c) => acc + (state.coursesState[c.id]?.mastery || 0), 0) / COURSES.length
+      );
+      const focusHours = (state.timerLog.totalMinutes / 60).toFixed(1);
+
+      return `
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs">
+            <div class="text-xs font-bold text-slate-400 uppercase">Blocs complétés</div>
+            <div class="text-2xl font-extrabold text-indigo-600 mt-1">${m.doneBlocks} / ${m.totalBlocks}</div>
+            <div class="text-xs text-slate-500 mt-1">~${m.doneHours}h validées sur le planning</div>
+          </div>
+          <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs">
+            <div class="text-xs font-bold text-slate-400 uppercase">Timer Focus</div>
+            <div class="text-2xl font-extrabold text-emerald-600 mt-1">${focusHours}h</div>
+            <div class="text-xs text-slate-500 mt-1">${state.timerLog.sessions} session(s) terminée(s)</div>
+          </div>
+          <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs">
+            <div class="text-xs font-bold text-slate-400 uppercase">Solo vs Groupe</div>
+            <div class="text-xl font-extrabold text-violet-600 mt-1">${m.soloDays}j / ${m.groupDays}j</div>
+            <div class="text-xs text-slate-500 mt-1">+ ${m.maybeDays}j « à voir »</div>
+          </div>
+          <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs">
+            <div class="text-xs font-bold text-slate-400 uppercase">Maîtrise moyenne</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-1">${avgMastery}%</div>
+            <div class="text-xs text-slate-500 mt-1">Sur les 11 cours ISFSC</div>
+          </div>
+        </section>
+
+        <!-- Suivi des 4 lectures obligatoires -->
+        <section class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+          <h2 class="text-lg font-extrabold text-slate-900">📖 Suivi des 4 lectures obligatoires</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            ${MANDATORY_READINGS.map(r => {
+              const rs = state.readingsState[r.id] || { progress: 0, done: false };
+              return `
+                <div class="p-4 rounded-2xl border ${rs.done ? 'bg-emerald-50/40 border-emerald-200' : 'bg-slate-50 border-slate-200/80'} space-y-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800">${esc(r.tag)}</span>
+                      <h3 class="text-sm font-extrabold text-slate-900 mt-1">${esc(r.title)}</h3>
+                      <div class="text-xs text-slate-500">${esc(r.author)}</div>
+                    </div>
+                    <label class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 cursor-pointer">
+                      <input type="checkbox" data-reading-done="${r.id}" ${rs.done ? 'checked' : ''} class="reading-done-cb w-4 h-4 accent-emerald-600 cursor-pointer" />
+                      Lu
+                    </label>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px] font-bold text-slate-500 mb-1">
+                      <span>Avancement</span>
+                      <span>${rs.progress}%</span>
+                    </div>
+                    <input type="range" min="0" max="100" step="10" data-reading-range="${r.id}" value="${rs.progress}"
+                      class="reading-range-slider w-full accent-indigo-600 cursor-pointer" />
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+
+        <!-- Maîtrise des 11 cours -->
+        <section class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-3">
+          <h2 class="text-lg font-extrabold text-slate-900">📊 Maîtrise par cours</h2>
+          <div class="space-y-2.5">
+            ${COURSES.map(c => {
+              const val = state.coursesState[c.id]?.mastery || 0;
+              return `
+                <div>
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-slate-700">${c.emoji} ${esc(c.name)}</span>
+                    <span style="color:${c.color};">${val}%</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-300" style="width:${val}%;background-color:${c.color};"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 6. LOGIQUE TIMER
+    // =========================================================================
+    function getTimerDurations() {
+      if (ui.timerPreset === 'solo50') return { work: 50, break: 10 };
+      if (ui.timerPreset === 'group45') return { work: 45, break: 15 };
+      return { work: 25, break: 5 };
+    }
+
+    function stopTimer() {
+      if (ui.timerInterval) {
+        clearInterval(ui.timerInterval);
+        ui.timerInterval = null;
+      }
+      ui.timerRunning = false;
+    }
+
+    function completeTimerPhase() {
+      stopTimer();
+      playChime();
+      const d = getTimerDurations();
+      if (ui.timerPhase === 'work') {
+        state.timerLog.totalMinutes += d.work;
+        state.timerLog.sessions += 1;
+        saveState();
+        showToast(`Bravo ! Session de ${d.work} min terminée 🎉`);
+        ui.timerPhase = 'break';
+        ui.timerSeconds = d.break * 60;
+      } else {
+        showToast('Pause terminée ! Prêt·e à reprendre ?');
+        ui.timerPhase = 'work';
+        ui.timerSeconds = d.work * 60;
+      }
+      if (ui.activeTab === 'timer' || ui.activeTab === 'stats') render();
+    }
+
+    // =========================================================================
+    // 7. INITIALISATION & ÉVÉNEMENTS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      render();
+
+      // Onglets principaux
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.activeTab = btn.dataset.tab;
+          render();
+        });
+      });
+
+      // Modale Reset
+      const modal = document.getElementById('reset-modal');
+      document.getElementById('btn-reset-open').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('btn-reset-cancel').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('btn-reset-confirm').addEventListener('click', () => {
+        stopTimer();
+        state = createInitialState();
+        saveState();
+        modal.classList.add('hidden');
+        render();
+        showToast('Hub Révision réinitialisé');
+      });
+
+      const root = document.getElementById('app-root');
+
+      // Délégation des clics
+      root.addEventListener('click', (e) => {
+        const t = e.target;
+
+        // Recalcul auto du planning
+        if (t.closest('#btn-recalc')) {
+          state.days = generateBlocusDays(state.targetDate, state.teamMembers, state.coursesState);
+          saveState();
+          render();
+          showToast('Planning recalculé automatiquement 🔄');
+          return;
+        }
+
+        // Afficher / masquer horaires
+        if (t.closest('#btn-toggle-settings')) {
+          ui.showSettings = !ui.showSettings;
+          render();
+          return;
+        }
+
+        // Switch Vue Jour / Aperçu complet
+        const pv = t.closest('.pview-btn');
+        if (pv) { ui.planningView = pv.dataset.pview; render(); return; }
+
+        // Sélectionner une date
+        const dp = t.closest('.date-pill');
+        if (dp) {
+          state.selectedDate = dp.dataset.selectDate;
+          ui.planningView = 'day';
+          saveState();
+          render();
+          return;
+        }
+
+        // Cliquer une carte dans l'aperçu complet
+        const jc = t.closest('.jump-day-card');
+        if (jc) {
+          state.selectedDate = jc.dataset.jumpDay;
+          ui.planningView = 'day';
+          saveState();
+          render();
+          return;
+        }
+
+        // Changer le type de journée (Normal / Allégé / OFF)
+        const dtBtn = t.closest('.day-type-btn');
+        if (dtBtn) {
+          const day = state.days[state.selectedDate];
+          const newType = dtBtn.dataset.dayType;
+          day.type = newType;
+          if (newType === 'off') {
+            day.blocks = [];
+          } else if (day.blocks.length === 0) {
+            day.blocks = buildBlocksForDay(day.date, newType, COURSES.map(c => c.id), { idx: 0 });
+          }
+          saveState();
+          render();
+          return;
+        }
+
+        // Changer le mode du jour (Solo / Groupe / À voir)
+        const dmBtn = t.closest('.day-mode-btn');
+        if (dmBtn) {
+          state.days[state.selectedDate].mode = dmBtn.dataset.dayMode;
+          saveState();
+          render();
+          return;
+        }
+
+        // Ajouter un bloc au jour
+        if (t.closest('#btn-add-block')) {
+          const day = state.days[state.selectedDate];
+          day.blocks.push({
+            id: `${day.date}-b-${Date.now()}`,
+            slot: 'a2',
+            start: '16:15',
+            end: '17:45',
+            courseId: COURSES[0].id,
+            title: 'Bloc supplémentaire',
+            done: false
+          });
+          saveState();
+          render();
+          return;
+        }
+
+        // Supprimer un bloc
+        const delB = t.closest('.del-block-btn');
+        if (delB) {
+          const day = state.days[state.selectedDate];
+          day.blocks = day.blocks.filter(b => b.id !== delB.dataset.delBlock);
+          saveState();
+          render();
+          return;
+        }
+
+        // Baromètre : cycler le vote d'un pote
+        const cv = t.closest('.cycle-vote-btn');
+        if (cv) {
+          const mid = cv.dataset.cycleVote;
+          const day = state.days[state.selectedDate];
+          const order = ['hot', 'maybe', 'solo', 'out'];
+          const cur = day.teamVotes?.[mid] || 'maybe';
+          const next = order[(order.indexOf(cur) + 1) % order.length];
+          if (!day.teamVotes) day.teamVotes = {};
+          day.teamVotes[mid] = next;
+          saveState();
+          render();
+          return;
+        }
+
+        // Supprimer un pote
+        const dm = t.closest('.del-member-btn');
+        if (dm) {
+          state.teamMembers = state.teamMembers.filter(m => m.id !== dm.dataset.delMember);
+          saveState();
+          render();
+          return;
+        }
+
+        // Appliquer le verdict en 1 clic
+        const av = t.closest('.apply-verdict-btn');
+        if (av) {
+          state.days[state.selectedDate].mode = av.dataset.applyVerdict;
+          saveState();
+          render();
+          showToast('Mode du jour mis à jour !');
+          return;
+        }
+
+        // Copier l'invitation WhatsApp / Messenger
+        if (t.closest('#btn-copy-invite')) {
+          copyWhatsAppInvite(state.days[state.selectedDate]);
+          return;
+        }
+
+        // Filtre priorité cours
+        const cp = t.closest('.cprio-btn');
+        if (cp) { ui.coursePriorityFilter = cp.dataset.cprio; render(); return; }
+
+        // Déplier chapitres d'un cours
+        const ec = t.closest('.exp-course-btn');
+        if (ec) {
+          const cid = ec.dataset.expCourse;
+          ui.expandedCourses[cid] = !ui.expandedCourses[cid];
+          render();
+          return;
+        }
+
+        // Timer presets & contrôles
+        const tp = t.closest('.tpreset-btn');
+        if (tp) {
+          stopTimer();
+          ui.timerPreset = tp.dataset.tpreset;
+          ui.timerPhase = 'work';
+          ui.timerSeconds = getTimerDurations().work * 60;
+          render();
+          return;
+        }
+        if (t.closest('#btn-timer-toggle')) {
+          if (ui.timerRunning) {
+            stopTimer();
+          } else {
+            ui.timerRunning = true;
+            ui.timerInterval = setInterval(() => {
+              ui.timerSeconds--;
+              const el = document.getElementById('timer-display');
+              if (el) el.textContent = formatMMSS(ui.timerSeconds);
+              if (ui.timerSeconds <= 0) completeTimerPhase();
+            }, 1000);
+          }
+          render();
+          return;
+        }
+        if (t.closest('#btn-timer-reset')) {
+          stopTimer();
+          const d = getTimerDurations();
+          ui.timerSeconds = (ui.timerPhase === 'work' ? d.work : d.break) * 60;
+          render();
+          return;
+        }
+        if (t.closest('#btn-timer-skip')) {
+          completeTimerPhase();
+          return;
+        }
+      });
+
+      // Délégation des changements (date fatidique, checkboxes, selects, sliders)
+      root.addEventListener('change', (e) => {
+        const t = e.target;
+
+        if (t.id === 'target-date-input') {
+          if (t.value >= '2026-12-22') {
+            state.targetDate = t.value;
+            state.days = generateBlocusDays(state.targetDate, state.teamMembers, state.coursesState);
+            if (!state.days[state.selectedDate]) state.selectedDate = START_DATE_STR;
+            saveState();
+            render();
+            showToast('Planning adapté à ta nouvelle date fatidique 🎯');
+          }
+          return;
+        }
+
+        if (t.classList.contains('setting-input')) {
+          const key = t.dataset.setting;
+          state.settings[key] = key === 'lunchDuration' ? Number(t.value) : t.value;
+          saveState();
+          render();
+          return;
+        }
+
+        if (t.classList.contains('block-done-cb')) {
+          const day = state.days[state.selectedDate];
+          const b = day.blocks.find(x => x.id === t.dataset.toggleBlock);
+          if (b) { b.done = t.checked; saveState(); render(); }
+          return;
+        }
+
+        if (t.classList.contains('block-course-select')) {
+          const day = state.days[state.selectedDate];
+          const b = day.blocks.find(x => x.id === t.dataset.changeBlockCourse);
+          if (b) { b.courseId = t.value; saveState(); render(); }
+          return;
+        }
+
+        if (t.classList.contains('course-exam-input')) {
+          state.coursesState[t.dataset.courseExam].examDate = t.value;
+          saveState();
+          showToast('Date d’examen enregistrée');
+          return;
+        }
+
+        if (t.classList.contains('course-ch-cb')) {
+          const cid = t.dataset.chCourse;
+          const idx = t.dataset.chIdx;
+          if (!state.coursesState[cid].checkedChapters) state.coursesState[cid].checkedChapters = {};
+          state.coursesState[cid].checkedChapters[idx] = t.checked;
+          saveState();
+          render();
+          return;
+        }
+
+        if (t.id === 'timer-course-select') {
+          ui.timerCourseId = t.value;
+          render();
+          return;
+        }
+
+        if (t.classList.contains('reading-done-cb')) {
+          const rid = t.dataset.readingDone;
+          state.readingsState[rid].done = t.checked;
+          if (t.checked) state.readingsState[rid].progress = 100;
+          saveState();
+          render();
+          return;
+        }
+      });
+
+      // Délégation des inputs en temps réel (lieu RDV, sliders)
+      root.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t.id === 'meeting-place-input') {
+          state.days[state.selectedDate].meetingPlace = t.value;
+          saveState();
+        } else if (t.classList.contains('course-mastery-slider')) {
+          state.coursesState[t.dataset.courseMastery].mastery = Number(t.value);
+          saveState();
+          render();
+        } else if (t.classList.contains('reading-range-slider')) {
+          const rid = t.dataset.readingRange;
+          state.readingsState[rid].progress = Number(t.value);
+          state.readingsState[rid].done = Number(t.value) === 100;
+          saveState();
+          render();
+        }
+      });
+
+      // Ajout d'un pote dans le baromètre
+      root.addEventListener('submit', (e) => {
+        if (e.target.id === 'add-member-form') {
+          e.preventDefault();
+          const inp = document.getElementById('new-member-input');
+          const name = inp.value.trim();
+          if (!name) return;
+          state.teamMembers.push({ id: 'm-' + Date.now(), name });
+          saveState();
+          render();
+          showToast(`${name} ajouté·e à la team !`);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

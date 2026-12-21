@@ -1562,3 +1562,4 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .art-w-txt { display: grid; gap: 6px; padding: 0 4px 4px; }
 .art-w-txt h3 { margin: 0; font-family: var(--display); font-size: 18px; font-style: italic; line-height: 1.25; }
 .art-w-txt dl { margin: 0; display: grid; gap: 4px; }
+.rev-tools { display: flex; flex-wrap: wrap; gap: 8px; }

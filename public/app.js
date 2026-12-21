@@ -294,6 +294,12 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
+    if (REV && parts[0] === 'matiere' && parts[1]) {
+      const subj = revCatalog().find(x => x.key === parts[1]);
+      if (subj) store.set('rev:set', { ...revLoad(), subject: subj.key, parts: subj.parts.map(p => p.key) });
+      history.replaceState(null, '', '#/');
+      return viewRevHome();
+    }
     if (REV) return parts[0] === 'solo' ? viewSolo() : parts[0] === 'artistes' ? viewArtists(parts[1] ? decodeURIComponent(parts[1]) : null) : viewRevHome();
     if (GAMES.some(g => g.id === parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
@@ -3148,7 +3154,9 @@
       h('section', { class: 'hero' },
         h('h1', {}, 'Fini les bêtises'),
         h('p', { class: 'rev-sub' }, 'QCM et vrai/faux sur vos cours. Seul pour s\'entraîner, ou en groupe avec les points de tout le monde.'),
-        REV_SUBJECTS.some(s => s.parts.some(p => (p.works || []).length)) ? h('a', { class: 'btn art-gal-btn', href: '#/artistes' }, '🖼️ Histoire de l\'art : voir tous les artistes et leurs œuvres') : null),
+        h('div', { class: 'rev-tools' },
+          h('a', { class: 'btn', href: '/blocus.html' }, '📅 Planning de blocus'),
+          REV_SUBJECTS.some(s => s.parts.some(p => (p.works || []).length)) ? h('a', { class: 'btn', href: '#/artistes' }, '🖼️ Artistes et œuvres (histoire de l\'art)') : null)),
       h('div', { class: 'card stack' }, h('h3', {}, 'Ce que tu révises'), pickerBox),
       h('div', { class: 'card stack' }, h('h3', {}, 'C\'est parti'),
         soloBtn,
