@@ -43,7 +43,7 @@
     // on alterne les parties pour qu'elles soient toutes représentées
     const order = [];
     for (let i = 0; perPart.some(l => i < l.length); i++) for (const l of perPart) if (i < l.length) order.push(l[i]);
-    if (!order.length) throw new Error('Aucune question pour ce choix');
+    if (!order.length) throw new Error(types === 'vf' ? 'Pas de vrai/faux dans ces parties : choisis « Mélange » ou « QCM ».' : 'Aucune question pour ce choix');
     const seeds = [];
     while (seeds.length < count) seeds.push(...(seeds.length ? shuffle(order, rnd) : order).slice(0, count - seeds.length));
 
