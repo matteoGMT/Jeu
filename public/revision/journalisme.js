@@ -365,6 +365,526 @@
       "Le ou la journaliste résume des dépêches d'agence."
      ],
      "explain": "Rapporter avec style : interview, portrait, reportage, ambiance."
+    },
+    {
+     "q": "Selon la classification des genres d'information stricte, comment est défini le « filet » ?",
+     "a": "Un petit article de 15 à 25 lignes, plus complet que la brève.",
+     "wrong": [
+      "Un petit article court qui répond aux 5W2H et forme une rivière.",
+      "Un panorama complet d'un événement, assemblé à partir de dépêches.",
+      "Une collection de citations parues dans d'autres médias."
+     ],
+     "explain": "Le filet fait 15 à 25 lignes : il va un peu plus loin que la brève."
+    },
+    {
+     "q": "Selon la classification des genres d'information stricte, comment est définie la « synthèse » ?",
+     "a": "Un panorama complet d'un événement ou d'une situation, souvent un assemblage de dépêches urgentes.",
+     "wrong": [
+      "Un résumé personnel où le journaliste donne son opinion.",
+      "Un petit article de 15 à 25 lignes.",
+      "Un ensemble d'articles qui traite un sujet sous des angles variés."
+     ],
+     "explain": "La synthèse assemble souvent des dépêches d'agence pour tout couvrir."
+    },
+    {
+     "q": "Selon la classification des genres d'information stricte, comment est définie la « revue de presse » ?",
+     "a": "Une collection de citations, d'infos ou de commentaires parus ou diffusés, souvent un assemblage de brèves ou de filets.",
+     "wrong": [
+      "Une critique de la qualité des autres journaux.",
+      "L'ensemble des dépêches d'une agence sur une journée.",
+      "Un débat entre rédacteurs en chef."
+     ],
+     "explain": "La revue de presse reprend ce qui a été publié ou diffusé ailleurs."
+    },
+    {
+     "q": "Quelle liste reprend correctement les genres de la famille « articles d'information » ?",
+     "a": "La brève, le filet, la synthèse, le compte rendu et la revue de presse.",
+     "wrong": [
+      "Le reportage, le portrait, la nécrologie et l'article documentaire.",
+      "L'éditorial, la critique et la chronique.",
+      "La tribune, la table ronde, le micro-trottoir et l'interview."
+     ],
+     "explain": "Articles d'information = brève, filet, synthèse, compte rendu, revue de presse."
+    },
+    {
+     "q": "Quelle liste reprend correctement les genres de la famille « récits » ?",
+     "a": "Le reportage, le portrait, la nécrologie et l'article documentaire.",
+     "wrong": [
+      "La brève, le filet et la synthèse.",
+      "L'enquête, l'analyse et le dossier.",
+      "L'éditorial, la critique et la chronique."
+     ],
+     "explain": "Récits = reportage, portrait, nécrologie, article documentaire."
+    },
+    {
+     "q": "Quelle liste reprend correctement les genres de la famille « commentaires » ?",
+     "a": "L'éditorial, la critique et la chronique.",
+     "wrong": [
+      "L'enquête, l'analyse et le dossier.",
+      "Le reportage, le portrait et la nécrologie.",
+      "La tribune, la table ronde et le micro-trottoir."
+     ],
+     "explain": "Commentaires = éditorial, critique, chronique."
+    },
+    {
+     "q": "Quelle liste reprend correctement les genres de la famille « études » ?",
+     "a": "L'enquête, l'analyse et le dossier.",
+     "wrong": [
+      "La brève, le filet et la revue de presse.",
+      "L'éditorial, la chronique et le billet.",
+      "Le portrait, le reportage et l'article documentaire."
+     ],
+     "explain": "Études = enquête, analyse, dossier."
+    },
+    {
+     "q": "Quelle liste reprend correctement les genres de la famille « opinions extérieures » ?",
+     "a": "La tribune, la table ronde, le micro-trottoir et l'interview.",
+     "wrong": [
+      "L'éditorial, la critique et la chronique.",
+      "Le reportage, le portrait et la nécrologie.",
+      "La synthèse, la revue de presse et le filet."
+     ],
+     "explain": "Opinions extérieures : la parole est donnée à des personnes hors rédaction."
+    },
+    {
+     "q": "Comment le cours définit-il l'« éditorial » ?",
+     "a": "Un article qui prend position sur un problème d'actualité et engage la responsabilité morale de la rédaction.",
+     "wrong": [
+      "Un court article de commentaire, piquant ou humoristique, qui n'engage que son auteur.",
+      "Un article neutre qui résume les faits du jour.",
+      "Une tribune écrite par une personnalité extérieure au journal."
+     ],
+     "explain": "L'éditorial engage toute la rédaction."
+    },
+    {
+     "q": "Comment le cours définit-il l'« enquête » ?",
+     "a": "Un article (ou une suite d'articles) qui part d'une question ou d'un problème pour trouver une réponse ou des infos inédites, avec une démarche proche de la recherche scientifique.",
+     "wrong": [
+      "Un sondage d'opinion réalisé auprès du public.",
+      "Un article qui explique des faits sans donner d'avis.",
+      "Un ensemble de brèves sur un même thème."
+     ],
+     "explain": "L'enquête part d'une question et cherche de l'inédit."
+    },
+    {
+     "q": "Comment le cours définit-il l'« analyse » ?",
+     "a": "Un article qui s'appuie sur des faits avec un ton plus personnel ; le ou la journaliste n'y donne pas son opinion mais explique (facilitateur).",
+     "wrong": [
+      "Un article où le ou la journaliste donne clairement son opinion.",
+      "Un ensemble d'articles qui couvre un sujet sous plusieurs angles.",
+      "Un article qui donne à voir et ressentir ce que le journaliste a vécu."
+     ],
+     "explain": "Dans l'analyse, le journaliste explique sans juger."
+    },
+    {
+     "q": "Comment le cours définit-il le « reportage » ?",
+     "a": "Un article qui donne à voir, entendre, sentir et ressentir ce que le ou la journaliste a vécu, avec une part de subjectivité et de la rigueur.",
+     "wrong": [
+      "Un article strictement neutre qui ne décrit rien.",
+      "Un article qui prend position au nom de la rédaction.",
+      "Un article qui décrit une personne à travers sa personnalité."
+     ],
+     "explain": "Le reportage met l'info en scène, avec rigueur."
+    },
+    {
+     "q": "Dans la catégorie « genres objectivants », quelle est l'attitude du ou de la journaliste ?",
+     "a": "Il ou elle reste neutre.",
+     "wrong": [
+      "Il ou elle s'exprime personnellement.",
+      "Il ou elle décrit et fait ressentir.",
+      "Il ou elle laisse la parole à des personnes extérieures."
+     ],
+     "explain": "Genres objectivants : neutralité (brève, dépêche, compte rendu…)."
+    },
+    {
+     "q": "Dans la catégorie « écrire en je », quelle est l'attitude du ou de la journaliste ?",
+     "a": "Il ou elle s'exprime personnellement.",
+     "wrong": [
+      "Il ou elle reste neutre.",
+      "Il ou elle décrit et fait ressentir.",
+      "Il ou elle résume des dépêches."
+     ],
+     "explain": "Écrire en « je » : éditorial, chronique, billet, critique, dessin de presse…"
+    },
+    {
+     "q": "Lequel de ces genres appartient à la catégorie « écrire en je » ?",
+     "a": "La chronique.",
+     "wrong": [
+      "La brève.",
+      "Le reportage.",
+      "La dépêche."
+     ],
+     "explain": "La chronique donne une vision personnelle."
+    },
+    {
+     "q": "Lequel de ces genres appartient à la catégorie « rapporter avec style » ?",
+     "a": "Le portrait.",
+     "wrong": [
+      "L'éditorial.",
+      "Le compte rendu.",
+      "La brève."
+     ],
+     "explain": "Le portrait décrit et fait ressentir."
+    },
+    {
+     "q": "Lequel de ces genres appartient à la catégorie « genres objectivants » ?",
+     "a": "Le compte rendu.",
+     "wrong": [
+      "La critique.",
+      "L'interview.",
+      "Le billet d'humeur."
+     ],
+     "explain": "Le compte rendu est neutre."
+    },
+    {
+     "q": "Selon le cours, où l'angle choisi par la journaliste doit-il être exprimé ?",
+     "a": "Dans le titre et le chapô de l'article.",
+     "wrong": [
+      "Uniquement dans la dernière phrase de l'article.",
+      "Dans une NDLR en bas de page.",
+      "Il ne doit jamais apparaître pour garder la neutralité."
+     ],
+     "explain": "Les lecteurs doivent sentir que l'article répond à la question exprimée dans le titre et le chapô."
+    },
+    {
+     "q": "Pourquoi le cours compare-t-il l'angle à une « corde de rappel » ?",
+     "a": "Parce qu'il évite au journaliste de glisser et de déraper hors de son sujet.",
+     "wrong": [
+      "Parce qu'il permet de rappeler l'interviewé après l'entretien.",
+      "Parce qu'il relie l'article aux autres médias.",
+      "Parce qu'il sert à mesurer la longueur de l'article."
+     ],
+     "explain": "L'angle est le fil rouge qui garde l'article sur sa question."
+    },
+    {
+     "q": "Comment trouver un angle original selon le cours ?",
+     "a": "En regardant d'abord les angles généralement traités par la presse, pour en choisir un différent.",
+     "wrong": [
+      "En demandant à l'interviewé de choisir l'angle.",
+      "En reprenant l'angle le plus fréquent dans la presse.",
+      "En choisissant l'angle après avoir rédigé l'article."
+     ],
+     "explain": "Il faut connaître ce qui existe pour proposer autre chose."
+    },
+    {
+     "q": "Quelle agence de presse est l'agence nationale de référence en Belgique ?",
+     "a": "Belga.",
+     "wrong": [
+      "L'AFP.",
+      "Reuters.",
+      "L'AJP."
+     ],
+     "explain": "Belga est l'agence belge. L'AFP est française, Reuters britannique ; l'AJP est l'association des journalistes."
+    },
+    {
+     "q": "Comment s'appelle l'information transmise rapidement par une agence de presse aux médias ?",
+     "a": "Une dépêche.",
+     "wrong": [
+      "Une brève.",
+      "Une NDLR.",
+      "Une tribune."
+     ],
+     "explain": "La dépêche est l'information envoyée par l'agence."
+    },
+    {
+     "q": "Quelle est l'activité principale d'une agence de presse ?",
+     "a": "Collecter, traiter et vendre des informations aux médias.",
+     "wrong": [
+      "Contrôler la déontologie des journalistes.",
+      "Diffuser ses propres émissions de radio et de télévision.",
+      "Défendre les droits des journalistes auprès des employeurs."
+     ],
+     "explain": "L'agence fournit l'information de base aux rédactions."
+    },
+    {
+     "q": "Que doit apporter l'interview au public, selon le cours ?",
+     "a": "Une parole inédite et un éclairage nouveau sur des faits.",
+     "wrong": [
+      "La version officielle validée par un service de presse.",
+      "Une répétition de ce que les autres médias ont déjà publié.",
+      "L'opinion personnelle du journaliste."
+     ],
+     "explain": "L'interview recherche une parole inédite et un éclairage nouveau."
+    },
+    {
+     "q": "Pourquoi faut-il se méfier de la « communication sous contrôle » quand on choisit un interviewé ?",
+     "a": "Parce qu'elle donne une parole convenue au lieu de la parole inédite recherchée.",
+     "wrong": [
+      "Parce qu'elle est interdite par la loi.",
+      "Parce qu'elle rend l'enregistrement impossible.",
+      "Parce qu'elle oblige à poser des questions fermées."
+     ],
+     "explain": "L'interview cherche l'inédit, pas un communiqué."
+    },
+    {
+     "q": "Laquelle de ces propositions décrit ce que l'interview N'EST PAS selon le cours ?",
+     "a": "Un interrogatoire, une confession ou un entretien d'aide.",
+     "wrong": [
+      "Un genre journalistique à part entière.",
+      "Une démarche structurée qui produit de l'information.",
+      "Une source d'information primaire de haute importance."
+     ],
+     "explain": "L'interview n'est ni une conversation, ni un débat, ni un interrogatoire, ni une confession, ni un entretien d'aide."
+    },
+    {
+     "q": "Selon le cours, à quoi conduit l'interview ?",
+     "a": "À la part de vérité que l'interlocuteur voudra ou pourra livrer.",
+     "wrong": [
+      "À la vérité complète sur un sujet.",
+      "À un aveu de la personne interrogée.",
+      "À un accord entre le journaliste et l'interviewé."
+     ],
+     "explain": "L'interview ne conduit pas à LA vérité."
+    },
+    {
+     "q": "Quelle définition de l'interview le cours donne-t-il ?",
+     "a": "Un entretien avec quelqu'un pour l'interroger sur ses actes, ses idées, ses projets, afin d'en publier ou diffuser le contenu.",
+     "wrong": [
+      "Une discussion libre entre deux personnes, sans objectif précis.",
+      "Un texte écrit par une personnalité et publié sans questions.",
+      "Un débat entre plusieurs invités sur un plateau."
+     ],
+     "explain": "On donne la parole à une ou plusieurs personnes pour produire de l'information."
+    },
+    {
+     "q": "Quelle est la 3e des 7 étapes avant l'interview ?",
+     "a": "La préparation élémentaire (données de base, veille, jargon).",
+     "wrong": [
+      "Préparer les questions.",
+      "Choisir l'interviewé pertinent.",
+      "Préparer la rencontre."
+     ],
+     "explain": "1 se documenter, 2 trouver un angle, 3 préparation élémentaire."
+    },
+    {
+     "q": "Quelle est la 4e des 7 étapes avant l'interview ?",
+     "a": "Identifier la nature des informations recherchées.",
+     "wrong": [
+      "Trouver un angle.",
+      "Préparer la rencontre.",
+      "Se documenter."
+     ],
+     "explain": "4e étape : expertise, récit, témoignage, opinion, document, réaction ou déclaration ?"
+    },
+    {
+     "q": "Quelle étape vient juste avant « préparer les questions » ?",
+     "a": "Préparer la rencontre.",
+     "wrong": [
+      "Choisir l'interviewé pertinent.",
+      "Trouver un angle.",
+      "Identifier la nature des informations."
+     ],
+     "explain": "6 préparer la rencontre, 7 préparer les questions."
+    },
+    {
+     "q": "Que comprend l'étape « préparer la rencontre » ?",
+     "a": "La prise de contact, le choix du lieu et de la durée, et l'accord pour l'enregistrement.",
+     "wrong": [
+      "L'écriture du titre et du chapô.",
+      "La relecture de l'article par l'interviewé.",
+      "Le choix des photos de l'article."
+     ],
+     "explain": "Préparer la rencontre : contact soigné, lieu, durée, accord d'enregistrement."
+    },
+    {
+     "q": "Que comprend l'étape « préparation élémentaire » ?",
+     "a": "Noter les données de base, faire une veille documentaire et se familiariser avec le jargon.",
+     "wrong": [
+      "Choisir le lieu et la durée de l'interview.",
+      "Écrire les questions et les hiérarchiser.",
+      "Vérifier que l'interviewé n'a pas changé de fonction."
+     ],
+     "explain": "La préparation élémentaire porte sur le contexte et le vocabulaire."
+    },
+    {
+     "q": "« Préférez-vous travailler seul, en équipe, ou les deux ? Pourquoi ? » : de quel type de question s'agit-il ?",
+     "a": "Une question semi-fermée.",
+     "wrong": [
+      "Une question fermée.",
+      "Une question semi-ouverte.",
+      "Une question ouverte."
+     ],
+     "explain": "On choisit parmi des options et on explique brièvement."
+    },
+    {
+     "q": "« Où étiez-vous au moment de l'explosion ? » : de quel type de question s'agit-il ?",
+     "a": "Une question semi-ouverte.",
+     "wrong": [
+      "Une question fermée.",
+      "Une question semi-fermée.",
+      "Une question ouverte."
+     ],
+     "explain": "Elle commence par « où » : semi-ouverte."
+    },
+    {
+     "q": "« Que pensez-vous de la place des jeunes dans la politique ? » : de quel type de question s'agit-il ?",
+     "a": "Une question ouverte.",
+     "wrong": [
+      "Une question fermée.",
+      "Une question semi-ouverte.",
+      "Une question semi-fermée."
+     ],
+     "explain": "« Que pensez-vous » laisse répondre librement."
+    },
+    {
+     "q": "« Êtes-vous satisfait du résultat ? » : de quel type de question s'agit-il ?",
+     "a": "Une question fermée.",
+     "wrong": [
+      "Une question ouverte.",
+      "Une question semi-ouverte.",
+      "Une question semi-fermée."
+     ],
+     "explain": "On peut répondre par oui ou non."
+    },
+    {
+     "q": "Par quels mots commence toujours une question semi-ouverte ?",
+     "a": "Qui, quand, où, comment (et parfois quel).",
+     "wrong": [
+      "Est-ce que, avez-vous, êtes-vous.",
+      "Selon vous, que pensez-vous.",
+      "Préférez-vous A, B ou C."
+     ],
+     "explain": "C'est la définition du cours."
+    },
+    {
+     "q": "Quelle question attend seulement « oui » ou « non » ?",
+     "a": "La question fermée.",
+     "wrong": [
+      "La question ouverte.",
+      "La question semi-ouverte.",
+      "La question semi-fermée."
+     ],
+     "explain": "Question fermée → oui/non."
+    },
+    {
+     "q": "Une personne se tient à 2 mètres de vous pendant une interview. Dans quelle zone êtes-vous ?",
+     "a": "La zone sociale.",
+     "wrong": [
+      "La zone intime.",
+      "La zone personnelle.",
+      "La zone publique."
+     ],
+     "explain": "1,20 m à 3,50 m = zone sociale."
+    },
+    {
+     "q": "Une personne se tient à 30 cm de vous. Dans quelle zone êtes-vous ?",
+     "a": "La zone intime.",
+     "wrong": [
+      "La zone personnelle.",
+      "La zone sociale.",
+      "La zone publique."
+     ],
+     "explain": "15 à 50 cm = zone intime."
+    },
+    {
+     "q": "Une personne se tient à 1 mètre de vous. Dans quelle zone êtes-vous ?",
+     "a": "La zone personnelle.",
+     "wrong": [
+      "La zone intime.",
+      "La zone sociale.",
+      "La zone publique."
+     ],
+     "explain": "50 cm à 1,20 m = zone personnelle."
+    },
+    {
+     "q": "Un conférencier parle à 6 mètres de son public. Dans quelle zone est-il ?",
+     "a": "La zone publique.",
+     "wrong": [
+      "La zone sociale.",
+      "La zone personnelle.",
+      "La zone intime."
+     ],
+     "explain": "Au-delà de 3,50 m = zone publique."
+    },
+    {
+     "q": "Quel ordre des zones, de la plus proche à la plus lointaine, est correct ?",
+     "a": "Intime, personnelle, sociale, publique.",
+     "wrong": [
+      "Personnelle, intime, sociale, publique.",
+      "Intime, sociale, personnelle, publique.",
+      "Sociale, personnelle, intime, publique."
+     ],
+     "explain": "15-50 cm, 50 cm-1,20 m, 1,20-3,50 m, + de 3,50 m."
+    },
+    {
+     "q": "Où se situe la limite entre la zone personnelle et la zone sociale ?",
+     "a": "À 1,20 m.",
+     "wrong": [
+      "À 50 cm.",
+      "À 3,50 m.",
+      "À 2 m."
+     ],
+     "explain": "La zone sociale commence à 1,20 m."
+    },
+    {
+     "q": "Où se situe la limite entre la zone sociale et la zone publique ?",
+     "a": "À 3,50 m.",
+     "wrong": [
+      "À 1,20 m.",
+      "À 2,50 m.",
+      "À 5 m."
+     ],
+     "explain": "La zone publique commence au-delà de 3,50 m."
+    },
+    {
+     "q": "Un article contient : « (NDLR : le ministre a démissionné depuis). » Qui a écrit cette précision ?",
+     "a": "La rédaction du média.",
+     "wrong": [
+      "Le ministre lui-même.",
+      "Un lecteur dans le courrier des lecteurs.",
+      "L'agence de presse Belga."
+     ],
+     "explain": "NDLR = note de la rédaction."
+    },
+    {
+     "q": "Quel est le rôle d'une NDLR dans un article ?",
+     "a": "Ajouter une courte précision explicative de la part de la rédaction.",
+     "wrong": [
+      "Indiquer qu'un article est sponsorisé.",
+      "Donner le nom de l'auteur de l'article.",
+      "Signaler la fin de l'article."
+     ],
+     "explain": "La rédaction précise ou complète une info."
+    },
+    {
+     "q": "Selon le cours, pourquoi le choix du lieu de l'interview est-il important ?",
+     "a": "Parce que l'interviewé se définit aussi par le lieu où il s'exprime.",
+     "wrong": [
+      "Parce que le lieu fixe le prix de l'interview.",
+      "Parce que l'interview doit toujours avoir lieu à la rédaction.",
+      "Parce que le lieu décide du type de questions."
+     ],
+     "explain": "Le lieu dit quelque chose de la personne."
+    },
+    {
+     "q": "Laquelle de ces consignes fait partie des 3 règles pour le lieu de l'interview ?",
+     "a": "Ajuster le lieu à l'objectif de l'entretien.",
+     "wrong": [
+      "Toujours choisir le domicile du journaliste.",
+      "Choisir un lieu bruyant pour mettre à l'aise.",
+      "Laisser l'interviewé décider sans en parler."
+     ],
+     "explain": "Les 3 règles : éviter les lieux publics, ajuster le lieu à l'objectif, favoriser la coopération."
+    },
+    {
+     "q": "Dans quel cas un lieu public peut-il être choisi pour une interview ?",
+     "a": "Seulement si cela se justifie.",
+     "wrong": [
+      "Jamais, c'est interdit.",
+      "Toujours, c'est le lieu idéal.",
+      "Uniquement pour les interviews par téléphone."
+     ],
+     "explain": "La règle : éviter les lieux publics, sauf si cela se justifie."
+    },
+    {
+     "q": "Quelle position faut-il choisir avec l'interviewé, selon les 3 règles du lieu ?",
+     "a": "Une position qui favorise une impression de coopération.",
+     "wrong": [
+      "Une position qui montre l'autorité du journaliste.",
+      "Une position dos à dos pour éviter la gêne.",
+      "La position la plus proche possible, en zone intime."
+     ],
+     "explain": "La 3e règle : une position spatiale favorisant la coopération."
     }
    ],
    "vf": []
