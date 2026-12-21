@@ -33,7 +33,7 @@
     // « graines » de questions, par partie
     const perPart = parts.map(p => shuffle([
       ...allConcepts.filter(c => c.part === p).map(c => ({ type: 'concept', part: p, c })),
-      ...(p.works || []).map(w => ({ type: 'work', part: p, w: allWorks.find(x => x.img === w.img) })),
+      ...(p.works || []).map(w => ({ type: 'work', part: p, w: allWorks.find(x => x.title === w.title && x.artist === w.artist && x.img === w.img) })),
       ...(types !== 'vf' ? p.qcm.map(x => ({ type: 'qcm', part: p, x })) : []),
       ...(types !== 'qcm' ? p.vf.map(x => ({ type: 'vf', part: p, x })) : []),
     ], rnd));
@@ -62,7 +62,8 @@
     const realPairs = new Set(allWorks.map(w => norm(w.title) + '|' + norm(w.artist)));
     const uniq = list => list.filter((x, i) => list.indexOf(x) === i);
     function otherTitles(w, n) {
-      const same = shuffle(allWorks.filter(o => o.artist === w.artist), rnd), part = shuffle(allWorks.filter(o => o.part === w.part), rnd), rest = shuffle(allWorks, rnd);
+      const pool = allWorks.filter(o => o.img);
+      const same = shuffle(pool.filter(o => o.artist === w.artist), rnd), part = shuffle(pool.filter(o => o.part === w.part), rnd), rest = shuffle(pool, rnd);
       const k = rnd() < 0.5 ? 1 : 0; // parfois un titre du même artiste, pour piéger
       return uniq([...same.slice(0, k), ...part, ...rest].map(o => o.title).filter(t => norm(t) !== norm(w.title))).slice(0, n);
     }
@@ -84,29 +85,54 @@
       for (let i = 0; out.length < n && i < 12; i++) for (let j = 0; out.length < n && j < 12; j++) add([ts[i], as[j]]);
       return shuffle(out, rnd).slice(0, n);
     }
+    const near = subj.mvtNear || {};
+    const allMvts = uniq(allWorks.map(w => w.mvt).filter(Boolean));
+    const subjMvts = uniq(subj.parts.flatMap(p => (p.works || []).map(w => w.mvt)).filter(Boolean));
+    function otherMvts(w, n) {
+      const bad = new Set([w.mvt, ...(near[w.mvt] || [])]);
+      return shuffle(uniq([...allMvts, ...subjMvts]).filter(m => !bad.has(m)), rnd).slice(0, n);
+    }
     function workQuestion(sd, base) {
       const w = sd.w;
       const who = w.credit || w.artist;
-      const explain = `« ${w.title} », ${who}${w.date ? `, ${w.date}` : ''}.`;
-      const img = { ...base, img: w.img, alt: 'Œuvre à reconnaître' };
-      const form = types === 'qcm' ? pick(['title', 'artist', 'both'], rnd) : types === 'vf' ? 'vf' : pick(['title', 'artist', 'both', 'vf', 'title', 'artist'], rnd);
+      const explain = `« ${w.title} », ${who}${w.date ? `, ${w.date}` : ''}.${w.mvt ? ` Mouvement : ${w.mvtFull || w.mvt}.` : ''}`;
+      const q0 = w.img ? { ...base, img: w.img, alt: 'Œuvre à reconnaître' } : { ...base };
+      const named = w.img ? 'cette œuvre' : `« ${w.title} »`;
+      const canMvt = !!w.mvt && otherMvts(w, 3).length === 3;
+      let forms = w.img ? ['title', 'artist', 'both', 'title', 'artist'] : ['artist', 'artist'];
+      if (canMvt) forms.push('mvt', 'mvt');
+      let vfForms = w.img ? ['vf'] : ['vf'];
+      if (canMvt) vfForms.push('vfmvt');
+      const form = types === 'qcm' ? pick(forms, rnd) : types === 'vf' ? pick(vfForms, rnd) : pick([...forms, ...vfForms, ...vfForms], rnd);
+      if (form === 'vfmvt') {
+        const truth = rnd() < 0.5;
+        const m = truth ? w.mvt : otherMvts(w, 1)[0];
+        return { ...q0, kind: 'vf', prompt: 'Vrai ou faux ?', quote: w.img ? `Cette œuvre se rattache au mouvement : ${m}.` : `« ${w.title} » (${w.artist}) se rattache au mouvement : ${m}.`, options: ['Vrai', 'Faux'], answer: truth ? 0 : 1, explain };
+      }
       if (form === 'vf') {
         const truth = rnd() < 0.5;
         let t = w.title, a = w.artist;
-        if (!truth) { const wp = wrongPairs(w, 1)[0]; if (wp) [t, a] = wp; else a = otherArtists(w, 1)[0]; }
-        return { ...img, kind: 'vf', prompt: 'Vrai ou faux ?', quote: `Cette œuvre est ${label(t, a)}.`, options: ['Vrai', 'Faux'], answer: truth ? 0 : 1, explain };
+        if (!truth) {
+          if (w.img) { const wp = wrongPairs(w, 1)[0]; if (wp) [t, a] = wp; else a = otherArtists(w, 1)[0]; }
+          else a = otherArtists(w, 1)[0];
+        }
+        return { ...q0, kind: 'vf', prompt: 'Vrai ou faux ?', quote: w.img ? `Cette œuvre est ${label(t, a)}.` : `${label(t, a)}.`.replace(/^« (.*) » (de|d'|des )/, '« $1 » est une œuvre $2'), options: ['Vrai', 'Faux'], answer: truth ? 0 : 1, explain };
+      }
+      if (form === 'mvt') {
+        const o = shuffle([w.mvt, ...otherMvts(w, 3)], rnd);
+        return { ...q0, kind: 'qcm', prompt: w.img ? 'À quel mouvement se rattache cette œuvre ?' : `À quel mouvement se rattache « ${w.title} » (${w.artist}) ?`, options: o, answer: o.indexOf(w.mvt), explain };
       }
       if (form === 'title') {
         const o = shuffle([w.title, ...otherTitles(w, 3)], rnd);
-        return { ...img, kind: 'qcm', prompt: 'Quel est le titre de cette œuvre ?', options: o, answer: o.indexOf(w.title), explain };
+        return { ...q0, kind: 'qcm', prompt: 'Quel est le titre de cette œuvre ?', options: o, answer: o.indexOf(w.title), explain };
       }
       if (form === 'artist') {
         const o = shuffle([w.artist, ...otherArtists(w, 3)], rnd);
-        return { ...img, kind: 'qcm', prompt: 'Qui a réalisé cette œuvre ?', options: o, answer: o.indexOf(w.artist), explain };
+        return { ...q0, kind: 'qcm', prompt: w.img ? 'Qui a réalisé cette œuvre ?' : `Qui a réalisé ${named} ?`, options: o, answer: o.indexOf(w.artist), explain };
       }
       const good = label(w.title, w.artist);
       const o = shuffle([good, ...wrongPairs(w, 3).map(([t, a]) => label(t, a))], rnd);
-      return { ...img, kind: 'qcm', prompt: 'Quelle est cette œuvre ? (titre et artiste)', options: o, answer: o.indexOf(good), explain, long: true };
+      return { ...q0, kind: 'qcm', prompt: 'Quelle est cette œuvre ? (titre et artiste)', options: o, answer: o.indexOf(good), explain, long: true };
     }
 
     return seeds.map((sd, i) => {
