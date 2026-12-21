@@ -1538,3 +1538,27 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .rev-f-mvt summary { cursor: pointer; font-weight: 700; }
 .rev-f-mvt p { margin: 6px 0 0; line-height: 1.5; font-size: 15px; }
 @media (max-width: 420px) { .rev-f-row { grid-template-columns: 1fr; gap: 0; } }
+/* navigation dans le quiz */
+.rev-nav { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: stretch; }
+.rev-nav .btn { min-height: 52px; }
+.rev-dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.rev-dot { width: 36px; height: 36px; border-radius: 9px; border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.rev-dot.done { background: var(--surface-2); color: var(--ink); border-color: var(--ink); }
+.rev-dot.cur { outline: 3px solid var(--a); outline-offset: 1px; }
+/* galerie des artistes */
+.art-gal-btn { justify-self: start; }
+.art-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.art-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; text-decoration: none; }
+.art-card:hover, .art-card:focus-visible { border-color: var(--ink); }
+.art-card img, .art-card-ph { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; background: #f1efe9; }
+.art-card-ph { display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 26px; color: var(--muted); }
+.art-card-txt { display: grid; gap: 2px; min-width: 0; }
+.art-card-txt b { line-height: 1.25; }
+.art-card-txt small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-works { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.art-work { border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); padding: 10px; display: grid; gap: 10px; }
+.art-work .rev-img img { max-height: 280px; }
+.art-noimg { padding: 26px 12px; text-align: center; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 12px; }
+.art-w-txt { display: grid; gap: 6px; padding: 0 4px 4px; }
+.art-w-txt h3 { margin: 0; font-family: var(--display); font-size: 18px; font-style: italic; line-height: 1.25; }
+.art-w-txt dl { margin: 0; display: grid; gap: 4px; }

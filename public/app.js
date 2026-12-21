@@ -294,7 +294,7 @@
     $topRight.replaceChildren();
     window.scrollTo(0, 0);
     if (parts[0] === 'salon' && parts[1]) return viewRoom(normCode(parts[1]));
-    if (REV) return parts[0] === 'solo' ? viewSolo() : viewRevHome();
+    if (REV) return parts[0] === 'solo' ? viewSolo() : parts[0] === 'artistes' ? viewArtists(parts[1] ? decodeURIComponent(parts[1]) : null) : viewRevHome();
     if (GAMES.some(g => g.id === parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
@@ -3071,14 +3071,14 @@
 
   function revSettingsDefault() {
     const c = revCatalog()[0];
-    return { subject: c ? c.key : null, parts: c ? c.parts.map(p => p.key) : [], count: 10, types: 'mix', find: 'all' };
+    return { subject: c ? c.key : null, parts: c ? c.parts.map(p => p.key) : [], count: 10, types: 'mix', find: 'all', corr: 'each' };
   }
   function revLoad() {
     const s = store.get('rev:set'), d = revSettingsDefault();
     const subj = revCatalog().find(x => s && x.key === s.subject);
     if (!subj) return d;
     const parts = (s.parts || []).filter(k => subj.parts.some(p => p.key === k));
-    return { subject: subj.key, parts: parts.length ? parts : subj.parts.map(p => p.key), count: s.count || 10, types: s.types || 'mix', find: s.find || 'all' };
+    return { subject: subj.key, parts: parts.length ? parts : subj.parts.map(p => p.key), count: s.count || 10, types: s.types || 'mix', find: s.find || 'all', corr: s.corr === 'end' ? 'end' : 'each' };
   }
 
   // sélecteur réutilisé (accueil solo/groupe et réglages de l'hôte)
@@ -3105,6 +3105,8 @@
         h('div', { class: 'rev-chips' }, TYPES.map(([k, l]) => chip(set.types === k, l, () => onChange({ ...set, types: k }))))),
       subj && subj.works ? h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Pour chaque œuvre, il faut trouver…'),
         h('div', { class: 'rev-chips' }, FINDS.map(([k, l]) => chip((set.find || 'all') === k, l, () => onChange({ ...set, find: k }))))) : null,
+      opts.solo ? h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Correction (en solo)'),
+        h('div', { class: 'rev-chips' }, [['each', 'Après chaque question'], ['end', 'À la fin']].map(([k, l]) => chip((set.corr || 'each') === k, l, () => onChange({ ...set, corr: k }))))) : null,
       opts.extra || null);
   }
 
@@ -3116,7 +3118,7 @@
     const joinCode = h('input', { class: 'input code', maxlength: 5, placeholder: 'CODE', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Code du groupe' });
     joinCode.addEventListener('input', () => { joinCode.value = normCode(joinCode.value); });
     const pickerBox = h('div', {});
-    const draw = () => pickerBox.replaceChildren(revPicker(set, ns => { set = ns; store.set('rev:set', set); draw(); }));
+    const draw = () => pickerBox.replaceChildren(revPicker(set, ns => { set = ns; store.set('rev:set', set); draw(); }, { solo: true }));
     draw();
     const soloBtn = h('button', { class: 'btn accent block', onclick: () => {
       if (!set.parts.length) return toast('Choisis au moins une partie.');
@@ -3145,7 +3147,8 @@
         h('span', { class: 'resume-dot' }), h('span', {}, h('b', {}, 'Revenir à mon groupe'), h('small', {}, `Groupe ${last}`))) : null,
       h('section', { class: 'hero' },
         h('h1', {}, 'Fini les bêtises'),
-        h('p', { class: 'rev-sub' }, 'QCM et vrai/faux sur vos cours. Seul pour s\'entraîner, ou en groupe avec les points de tout le monde.')),
+        h('p', { class: 'rev-sub' }, 'QCM et vrai/faux sur vos cours. Seul pour s\'entraîner, ou en groupe avec les points de tout le monde.'),
+        REV_SUBJECTS.some(s => s.parts.some(p => (p.works || []).length)) ? h('a', { class: 'btn art-gal-btn', href: '#/artistes' }, '🖼️ Histoire de l\'art : voir tous les artistes et leurs œuvres') : null),
       h('div', { class: 'card stack' }, h('h3', {}, 'Ce que tu révises'), pickerBox),
       h('div', { class: 'card stack' }, h('h3', {}, 'C\'est parti'),
         soloBtn,
@@ -3156,6 +3159,67 @@
     ].filter(Boolean));
   }
 
+  // --- galerie : tous les artistes et leurs œuvres ---
+  const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function artIndex() {
+    const map = new Map();
+    for (const subj of REV_SUBJECTS) {
+      const defs = subj.mvtDefs || {};
+      for (const p of subj.parts) for (const w of (p.works || [])) {
+        const raw = w.members ? w.members : w.artist.replace(/\s*\((?!anonymes).*?\)/g, '').split(/,\s*| et /);
+        for (let name of raw) {
+          name = name.trim(); if (!name) continue;
+          const key = slugify(name);
+          if (!map.has(key)) map.set(key, { key, name, works: [], mvts: new Set() });
+          const a = map.get(key);
+          a.works.push({ ...w, partLabel: p.label, mvtDef: w.mvt ? defs[w.mvt] : '' });
+          if (w.mvt) a.mvts.add(w.mvt);
+        }
+      }
+    }
+    return [...map.values()].sort((x, y) => x.name.localeCompare(y.name, 'fr'));
+  }
+  function viewArtists(key) {
+    const all = artIndex();
+    if (!all.length) { location.hash = '#/'; return; }
+    const back = (href, label) => h('a', { class: 'btn ghost small', href }, label);
+    const a = key && all.find(x => x.key === key);
+    if (a) {
+      $app.replaceChildren(h('div', { class: 'room' },
+        h('div', { class: 'room-head' }, h('div', { class: 'title' }, h('span', {}, `${a.works.length} œuvre${a.works.length > 1 ? 's' : ''} · ${[...a.mvts].join(', ') || 'mouvement non précisé'}`), h('h1', {}, a.name)),
+          h('div', { class: 'head-actions' }, back('#/artistes', '← Tous les artistes'))),
+        h('div', { class: 'art-works' }, a.works.map(w => h('article', { class: 'art-work' },
+          w.img ? revImg({ img: w.img, alt: w.title }) : h('div', { class: 'art-noimg' }, 'Pas d\'image dans le cours'),
+          h('div', { class: 'art-w-txt' },
+            h('h3', {}, w.title),
+            h('p', { class: 'rev-f-by' }, [w.credit || w.artist, w.date].filter(Boolean).join(', ')),
+            h('dl', {}, w.tech ? h('div', { class: 'rev-f-row' }, h('dt', {}, 'Technique'), h('dd', {}, w.tech)) : null,
+              (w.mvtFull || w.mvt) ? h('div', { class: 'rev-f-row' }, h('dt', {}, 'Mouvement'), h('dd', {}, w.mvtFull || w.mvt)) : null),
+            w.about ? h('p', { class: 'rev-f-about' }, w.about) : null,
+            w.members ? h('p', { class: 'hint' }, 'Signataires : ' + w.members.join(', ')) : null))))));
+      return;
+    }
+    const search = h('input', { class: 'input', type: 'search', placeholder: 'Chercher un artiste, une œuvre, un mouvement…', 'aria-label': 'Chercher', autocomplete: 'off' });
+    const list = h('div', { class: 'art-list' });
+    const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const draw = () => {
+      const qy = norm(search.value.trim());
+      const shown = all.filter(x => !qy || norm(x.name).includes(qy) || x.works.some(w => norm(w.title).includes(qy) || norm(w.mvt || '').includes(qy)));
+      list.replaceChildren(...(shown.length ? shown.map(x => {
+        const cover = x.works.find(w => w.img);
+        return h('a', { class: 'art-card', href: '#/artistes/' + encodeURIComponent(x.key) },
+          cover ? h('img', { src: `/revision/${cover.img}`, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'art-card-ph', 'aria-hidden': 'true' }, x.name.slice(0, 1)),
+          h('span', { class: 'art-card-txt' }, h('b', {}, x.name), h('small', {}, `${x.works.length} œuvre${x.works.length > 1 ? 's' : ''}${x.mvts.size ? ' · ' + [...x.mvts][0] : ''}`)));
+      }) : [h('p', { class: 'hint' }, 'Aucun résultat.')]));
+    };
+    search.addEventListener('input', draw);
+    draw();
+    $app.replaceChildren(h('div', { class: 'room' },
+      h('div', { class: 'room-head' }, h('div', { class: 'title' }, h('span', {}, `${all.length} artistes`), h('h1', {}, 'Les artistes')),
+        h('div', { class: 'head-actions' }, back('#/', '← Accueil'))),
+      search, list));
+  }
+
   // --- solo : tout se passe dans le navigateur ---
   let solo = null;
   function viewSolo(retry) {
@@ -3163,7 +3227,7 @@
     if (!window.RevEngine || !set.parts.length) { location.hash = '#/'; return; }
     try {
       const quiz = retry ? window.RevEngine.shuffle(retry, Math.random).map(q => reshuffleQ(q)) : window.RevEngine.buildQuiz(REV_SUBJECTS, set);
-      solo = { quiz, i: 0, picks: [], set };
+      solo = { quiz, i: 0, picks: [], sel: [], set, corr: set.corr === 'end' ? 'end' : 'each' };
     } catch (e) { toast(e.message); location.hash = '#/'; return; }
     drawSolo();
   }
@@ -3183,7 +3247,7 @@
     return fig;
   }
   function revPreload(q) { if (q && q.img) { const i = new Image(); i.src = `/revision/${q.img}`; } }
-  function questionCard(q, { n, total, chosen, reveal, onPick, picksBy, endsAt }) {
+  function questionCard(q, { n, total, chosen, reveal, onPick, picksBy, endsAt, editable }) {
     const locked = chosen !== null && chosen !== undefined;
     return h('div', { class: 'card stack rev-q' + (q.long ? ' long' : '') },
       h('div', { class: 'players-head' }, h('span', { class: 'pu-chip' }, `${q.partEmoji} ${q.partLabel.replace(/^Psychologie /, '')}`),
@@ -3196,7 +3260,7 @@
         const cls = ['rev-opt'];
         if (reveal) { if (i === reveal.answer) cls.push('good'); else if (i === chosen) cls.push('bad'); else cls.push('dim'); }
         else if (i === chosen) cls.push('picked');
-        return h('button', { class: cls.join(' '), disabled: (locked || reveal) ? true : null, onclick: () => onPick(i) },
+        return h('button', { class: cls.join(' '), disabled: (reveal || (locked && !editable)) ? true : null, 'aria-pressed': !reveal && i === chosen ? 'true' : null, onclick: () => onPick(i) },
           q.kind === 'qcm' ? h('span', { class: 'rev-letter' }, LETTERS[i]) : null,
           h('span', { class: 'rev-text' }, o),
           reveal && picksBy && picksBy[i] && picksBy[i].length ? h('span', { class: 'rev-who' }, picksBy[i].map(p => avatar(p))) : null,
@@ -3218,19 +3282,44 @@
       f.mvtDef ? h('details', { class: 'rev-f-mvt', open: '' }, h('summary', {}, `C'est quoi, ${/^[AEIOUÉÈH]/i.test(f.mvtName) ? 'l\'' : 'le '}${f.mvtName.replace(/ \(.*\)$/, '')} ?`), h('p', {}, f.mvtDef)) : null);
   }
   function drawSolo() {
-    const { quiz, i, picks } = solo;
+    const { quiz, i, picks, sel } = solo;
     if (i >= quiz.length) return drawSoloEnd();
-    const q = quiz[i], chosen = picks[i];
+    const q = quiz[i], atEnd = solo.corr === 'end';
     revPreload(quiz[i + 1]);
-    const reveal = chosen !== undefined ? { answer: q.answer, explain: q.explain, fiche: q.fiche || null } : null;
+    const has = v => v !== undefined && v !== null;
+    const validated = !atEnd && has(picks[i]);
+    const chosen = atEnd ? picks[i] : validated ? picks[i] : sel[i];
+    const reveal = validated ? { answer: q.answer, explain: q.explain, fiche: q.fiche || null } : null;
     const ok = picks.filter((p, k) => p === quiz[k].answer).length;
-    const next = h('button', { class: 'btn accent block', onclick: () => { solo.i += 1; drawSolo(); window.scrollTo(0, 0); } }, i + 1 < quiz.length ? 'Question suivante' : 'Voir mon résultat');
+    const answered = picks.filter(has).length;
+    const go = k => { solo.i = k; drawSolo(); window.scrollTo(0, 0); };
+    const finish = () => {
+      const left = quiz.length - picks.filter(has).length;
+      if (atEnd && left && !confirm(`Il reste ${left} question${left > 1 ? 's' : ''} sans réponse. Corriger quand même ?`)) return;
+      go(quiz.length);
+    };
+    const onPick = k => {
+      if (atEnd) { solo.picks[i] = k; drawSolo(); }
+      else if (!validated) { solo.sel[i] = k; drawSolo(); }
+    };
+    const prev = i > 0 ? h('button', { class: 'btn ghost', onclick: () => go(i - 1) }, '← Précédente') : h('span', {});
+    let main;
+    if (atEnd) main = i + 1 < quiz.length ? h('button', { class: 'btn accent', onclick: () => go(i + 1) }, has(chosen) ? 'Suivante →' : 'Passer →')
+      : h('button', { class: 'btn accent', onclick: finish }, 'Terminer et corriger');
+    else if (validated) main = h('button', { class: 'btn accent', onclick: () => go(i + 1) }, i + 1 < quiz.length ? (has(picks[i + 1]) ? 'Suivante →' : 'Question suivante') : 'Voir mon résultat');
+    else main = h('button', { class: 'btn accent', disabled: has(chosen) ? null : true, onclick: () => { solo.picks[i] = sel[i]; drawSolo(); } }, has(chosen) ? 'Valider ma réponse' : 'Choisis une réponse');
+    // plan des questions (correction à la fin) : on saute où on veut
+    const dots = atEnd ? h('div', { class: 'rev-dots', role: 'navigation', 'aria-label': 'Aller à une question' }, quiz.map((_, k) =>
+      h('button', { type: 'button', class: 'rev-dot' + (k === i ? ' cur' : '') + (has(picks[k]) ? ' done' : ''), 'aria-label': `Question ${k + 1}${has(picks[k]) ? ', répondue' : ''}`, 'aria-current': k === i ? 'true' : null, onclick: () => go(k) }, String(k + 1)))) : null;
     $app.replaceChildren(h('div', { class: 'room' },
-      h('div', { class: 'room-head' }, h('div', { class: 'title' }, h('span', {}, `Révision solo · ${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''}`), h('h1', {}, `Question ${i + 1}/${quiz.length}`)),
-        h('div', { class: 'head-actions' }, h('button', { class: 'btn ghost small', onclick: () => { solo.i = quiz.length; drawSolo(); } }, '🏁 Terminer'))),
-      questionCard(q, { n: i + 1, total: quiz.length, chosen, reveal, onPick: k => { if (solo.picks[i] === undefined) { solo.picks[i] = k; drawSolo(); } } }),
-      reveal ? next : null));
-    if (reveal) next.focus({ preventScroll: true });
+      h('div', { class: 'room-head' }, h('div', { class: 'title' },
+        h('span', {}, atEnd ? `Révision solo · ${answered}/${quiz.length} répondue${answered > 1 ? 's' : ''} · correction à la fin` : `Révision solo · ${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''}`),
+        h('h1', {}, `Question ${i + 1}/${quiz.length}`)),
+        h('div', { class: 'head-actions' }, h('button', { class: 'btn ghost small', onclick: finish }, '🏁 Terminer'))),
+      questionCard(q, { n: i + 1, total: quiz.length, chosen, reveal, editable: !reveal, onPick }),
+      h('div', { class: 'rev-nav' }, prev, main),
+      dots));
+    if (validated) main.focus({ preventScroll: true });
   }
   function pctMsg(p) { return p >= 90 ? 'Excellent, tu maîtrises.' : p >= 75 ? 'Très bien, encore quelques détails.' : p >= 50 ? 'Pas mal, mais il faut revoir certaines notions.' : 'Il faut retravailler ce chapitre.'; }
   function drawSoloEnd() {
@@ -3283,10 +3372,15 @@
     if (!R.q) return h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), 'Préparation…');
     const online = S.players.filter(p => p.connected);
     const done = R.answeredIds.length;
-    const chosen = me.answer;
+    const has = v => v !== null && v !== undefined;
+    const sent = has(me.answer);
+    const chosen = sent ? me.answer : me.draft;
+    const pickG = k => { if (!S.rvMe) S.rvMe = {}; S.rvMe.draft = k; S.rvMe.answer = null; renderRoom(); act('rv-answer', { choice: k, final: false }); };
+    const validate = () => { if (!S.rvMe || !has(S.rvMe.draft)) return; S.rvMe.answer = S.rvMe.draft; renderRoom(); act('rv-answer', { choice: S.rvMe.answer }); };
     return h('div', { class: 'room' },
-      questionCard(R.q, { n: R.n, total: R.total, chosen, reveal: null, endsAt: R.endsAt, onPick: k => { if (S.rvMe && S.rvMe.answer === null) { S.rvMe.answer = k; renderRoom(); act('rv-answer', { choice: k }); } } }),
-      h('p', { class: 'vote-status' }, chosen !== null && chosen !== undefined ? `Réponse envoyée. ${done}/${online.length} ont répondu.` : `${done}/${online.length} ont répondu`),
+      questionCard(R.q, { n: R.n, total: R.total, chosen, reveal: null, endsAt: R.endsAt, editable: true, onPick: pickG }),
+      sent ? null : h('button', { class: 'btn accent block', disabled: has(chosen) ? null : true, onclick: validate }, has(chosen) ? 'Valider ma réponse' : 'Choisis une réponse'),
+      h('p', { class: 'vote-status' }, sent ? `Réponse validée. Tu peux encore la changer tant que tout le monde n'a pas validé. ${done}/${online.length} ont validé.` : `${done}/${online.length} ont validé`),
       isHost && done < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('close') }, 'Révéler sans attendre')) : null);
   }
   function renderRvR(isHost) {

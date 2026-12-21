@@ -1676,7 +1676,7 @@ function rvClearTimer(room) { const r = room.rv; if (r && r.timer) { clearTimeou
 function rvStart(room) {
   rvClearTimer(room);
   const quiz = RevEngine.buildQuiz(REV_SUBJECTS, room.rvSet);
-  room.rv = { quiz, i: -1, answers: new Map(), scores: new Map(), stats: new Map(), endsAt: null, timer: null, picks: null };
+  room.rv = { quiz, i: -1, answers: new Map(), drafts: new Map(), scores: new Map(), stats: new Map(), endsAt: null, timer: null, picks: null };
   room.round = 0;
   rvNext(room);
 }
@@ -1685,7 +1685,7 @@ function rvNext(room) {
   rvClearTimer(room);
   r.i += 1;
   if (r.i >= r.quiz.length) { room.phase = 'final'; r.endsAt = null; return; }
-  r.answers = new Map(); r.picks = null;
+  r.answers = new Map(); r.drafts = new Map(); r.picks = null;
   room.round = r.i + 1;
   room.phase = 'rvq';
   if (room.rvSet.timer) {
@@ -1702,6 +1702,8 @@ function rvReveal(room) {
   const r = room.rv, q = r.quiz[r.i];
   rvClearTimer(room);
   r.endsAt = null;
+  // une réponse cochée mais pas encore validée compte quand même
+  for (const [pid, k] of r.drafts || []) if (!r.answers.has(pid)) r.answers.set(pid, k);
   // tous les joueurs présents comptent : pas de réponse = faux
   for (const p of connectedPlayers(room)) if (!r.stats.has(p.id)) r.stats.set(p.id, { ok: 0, n: 0 });
   for (const [pid, st] of r.stats) {
@@ -2525,7 +2527,7 @@ function broadcast(room) {
       if (room.q.court) myCourtVote = room.q.court.votes.get(p.id) || null;
       myProps = room.q.props.filter(x => x.pid === p.id).map(x => ({ id: x.id, text: x.text }));
     }
-    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, dm: room.dms.filter(m => m.pid === p.id || m.to === p.id).slice(-150), myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, cnMe: room.game === 'codes' ? cnPrivate(room, p.id) : null, cqMe: room.game === 'conquete' ? cqPrivate(room, p.id) : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null } : null })}\n\n`;
+    const payload = `event: state\ndata: ${JSON.stringify({ ...state, you: p.id, dm: room.dms.filter(m => m.pid === p.id || m.to === p.id).slice(-150), myVote, myProps, myAnswer, myAnswerId, myCourtVote, imMe: room.game === 'imposteur' ? imPrivate(room, p.id) : null, raMe: room.game === 'reponses' ? raPrivate(room, p.id) : null, msMe: room.game === 'mission' ? msPrivate(room, p.id) : null, mmMe: room.game === 'meme' ? mmPrivate(room, p.id) : null, puMe: room.game === 'purete' && room.pu && room.phase === 'pq' ? { answers: room.pu.answers.get(p.id) || null } : null, poMe: room.game === 'politique' && room.po && room.phase === 'polq' ? { answers: room.po.answers.get(p.id) || null } : null, cnMe: room.game === 'codes' ? cnPrivate(room, p.id) : null, cqMe: room.game === 'conquete' ? cqPrivate(room, p.id) : null, rvMe: room.game === 'revision' && room.rv ? { answer: room.rv.answers.has(p.id) ? room.rv.answers.get(p.id) : null, draft: room.rv.drafts && room.rv.drafts.has(p.id) ? room.rv.drafts.get(p.id) : null } : null })}\n\n`;
     for (const res of p.conns) res.write(payload);
   }
 }
@@ -3176,8 +3178,9 @@ async function handleApi(req, res, url) {
       const q = room.rv.quiz[room.rv.i];
       const k = Number(body.choice);
       if (!Number.isInteger(k) || k < 0 || k >= q.options.length) return json(res, 400, { error: 'Réponse invalide' });
-      if (room.rv.answers.has(p.id)) return json(res, 409, { error: 'Tu as déjà répondu.' });
-      room.rv.answers.set(p.id, k);
+      // final:false = réponse cochée, encore modifiable ; sinon réponse validée
+      if (body.final === false) { if (!room.rv.drafts) room.rv.drafts = new Map(); room.rv.drafts.set(p.id, k); room.rv.answers.delete(p.id); }
+      else { room.rv.answers.set(p.id, k); if (room.rv.drafts) room.rv.drafts.delete(p.id); }
       rvCheck(room);
       broadcast(room);
       return json(res, 200, { ok: true });
