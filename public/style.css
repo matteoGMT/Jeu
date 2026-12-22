@@ -1563,3 +1563,17 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .art-w-txt h3 { margin: 0; font-family: var(--display); font-size: 18px; font-style: italic; line-height: 1.25; }
 .art-w-txt dl { margin: 0; display: grid; gap: 4px; }
 .rev-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.rev-f-group { margin: 0; font-size: 13px; color: var(--muted); font-weight: 700; }
+.rev-f-ex, .rev-f-tip { margin: 0; line-height: 1.5; padding: 8px 10px; border-radius: 9px; }
+.rev-f-ex { background: #eef6ff; }
+.rev-f-tip { background: #fff6dd; }
+.rev-f-others { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 15px; line-height: 1.45; }
+/* fiche des notions */
+.nt-list { display: grid; gap: 14px; }
+.nt-part { margin: 10px 0 0; font-family: var(--display); font-size: 22px; }
+.nt-group { display: grid; gap: 10px; }
+.nt-gtitle { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+.nt-group { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+.nt-gtitle { grid-column: 1 / -1; }
+.nt-card { border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); padding: 12px 14px; display: grid; gap: 8px; }
+.nt-card h3 { margin: 0; font-size: 17px; line-height: 1.3; }

@@ -300,7 +300,7 @@
       history.replaceState(null, '', '#/');
       return viewRevHome();
     }
-    if (REV) return parts[0] === 'solo' ? viewSolo() : parts[0] === 'artistes' ? viewArtists(parts[1] ? decodeURIComponent(parts[1]) : null) : viewRevHome();
+    if (REV) return parts[0] === 'solo' ? viewSolo() : parts[0] === 'artistes' ? viewArtists(parts[1] ? decodeURIComponent(parts[1]) : null) : parts[0] === 'notions' ? viewNotions(parts[1]) : viewRevHome();
     if (GAMES.some(g => g.id === parts[0])) return viewGameEntry(parts[0]);
     return viewHome();
   }
@@ -3156,7 +3156,8 @@
         h('p', { class: 'rev-sub' }, 'QCM et vrai/faux sur vos cours. Seul pour s\'entraîner, ou en groupe avec les points de tout le monde.'),
         h('div', { class: 'rev-tools' },
           h('a', { class: 'btn', href: '/blocus.html' }, '📅 Planning de blocus'),
-          REV_SUBJECTS.some(s => s.parts.some(p => (p.works || []).length)) ? h('a', { class: 'btn', href: '#/artistes' }, '🖼️ Artistes et œuvres (histoire de l\'art)') : null)),
+          REV_SUBJECTS.some(s => s.parts.some(p => (p.works || []).length)) ? h('a', { class: 'btn', href: '#/artistes' }, '🖼️ Artistes et œuvres (histoire de l\'art)') : null,
+          ...REV_SUBJECTS.filter(s => s.parts.some(p => p.concepts.length)).map(s => h('a', { class: 'btn', href: '#/notions/' + s.key }, `${s.emoji} Toutes les notions de ${s.label.toLowerCase()}`)))),
       h('div', { class: 'card stack' }, h('h3', {}, 'Ce que tu révises'), pickerBox),
       h('div', { class: 'card stack' }, h('h3', {}, 'C\'est parti'),
         soloBtn,
@@ -3228,6 +3229,48 @@
       search, list));
   }
 
+  // --- fiche de toutes les notions d'une matière, triées par partie et par thème ---
+  function viewNotions(key) {
+    const subj = REV_SUBJECTS.find(s => s.key === key && s.parts.some(p => p.concepts.length));
+    if (!subj) { location.hash = '#/'; return; }
+    const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    let mode = store.get('rev:notions-mode') === 'az' ? 'az' : 'theme', part = 'all';
+    const search = h('input', { class: 'input', type: 'search', placeholder: 'Chercher une notion…', 'aria-label': 'Chercher une notion', autocomplete: 'off' });
+    const bar = h('div', { class: 'rev-chips' }), partBar = h('div', { class: 'rev-chips' }), list = h('div', { class: 'nt-list' });
+    const card = (c, showGroup) => h('article', { class: 'nt-card' },
+      h('h3', {}, c.term),
+      showGroup && c.groupLabel ? h('p', { class: 'rev-f-group' }, `${c.partEmoji} ${c.groupLabel}`) : null,
+      h('p', { class: 'rev-f-about' }, c.def),
+      c.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), c.ex) : null,
+      c.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), c.tip) : null);
+    const all = subj.parts.flatMap(p => p.concepts.map(c => ({ ...c, part: p.key, partLabel: p.label, partEmoji: p.emoji, groupLabel: (p.groups || {})[c.g] || '' })));
+    const draw = () => {
+      bar.replaceChildren(...[['theme', 'Par thème'], ['az', 'De A à Z']].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (mode === k ? ' on' : ''), 'aria-pressed': String(mode === k), onclick: () => { mode = k; store.set('rev:notions-mode', k); draw(); } }, l)));
+      partBar.replaceChildren(...[['all', 'Toutes les parties'], ...subj.parts.filter(p => p.concepts.length).map(p => [p.key, `${p.emoji} ${p.label}`])].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (part === k ? ' on' : ''), 'aria-pressed': String(part === k), onclick: () => { part = k; draw(); } }, l)));
+      const qy = norm(search.value.trim());
+      const shown = all.filter(c => (part === 'all' || c.part === part) && (!qy || norm(c.term + ' ' + c.def + ' ' + c.ex).includes(qy)));
+      if (!shown.length) return list.replaceChildren(h('p', { class: 'hint' }, 'Aucune notion trouvée.'));
+      if (mode === 'az') return list.replaceChildren(h('p', { class: 'hint' }, `${shown.length} notion${shown.length > 1 ? 's' : ''}`), ...[...shown].sort((a, b) => a.term.localeCompare(b.term, 'fr')).map(c => card(c, true)));
+      const out = [];
+      for (const p of subj.parts) {
+        const inPart = shown.filter(c => c.part === p.key); if (!inPart.length) continue;
+        out.push(h('h2', { class: 'nt-part' }, `${p.emoji} ${p.label}`));
+        const gs = [...new Set(inPart.map(c => c.g))];
+        for (const g of gs) {
+          const items = inPart.filter(c => c.g === g);
+          out.push(h('section', { class: 'nt-group' }, h('h3', { class: 'nt-gtitle' }, `${(p.groups || {})[g] || g} · ${items.length}`), ...items.map(c => card(c, false))));
+        }
+      }
+      list.replaceChildren(...out);
+    };
+    search.addEventListener('input', draw);
+    draw();
+    $app.replaceChildren(h('div', { class: 'room' },
+      h('div', { class: 'room-head' }, h('div', { class: 'title' }, h('span', {}, `${all.length} notions, avec un exemple pour chacune`), h('h1', {}, `${subj.emoji} Notions de ${subj.label.toLowerCase()}`)),
+        h('div', { class: 'head-actions' }, h('a', { class: 'btn ghost small', href: '#/' }, '← Accueil'))),
+      search, bar, partBar, list));
+  }
+
   // --- solo : tout se passe dans le navigateur ---
   let solo = null;
   function viewSolo(retry) {
@@ -3281,6 +3324,15 @@
   }
   // fiche de l'œuvre, montrée après la réponse
   function revFiche(f) {
+    if (f.kind === 'note') return h('section', { class: 'rev-fiche' }, h('p', { class: 'rev-f-about' }, f.text), h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), f.ex.replace(/^Exemple( pour [^:]+)? ?: ?/, '')));
+    if (f.kind === 'notion') return h('section', { class: 'rev-fiche', 'aria-label': 'La notion' },
+      f.group ? h('p', { class: 'rev-f-group' }, f.group) : null,
+      h('h3', {}, f.term),
+      h('p', { class: 'rev-f-about' }, f.def),
+      f.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), f.ex) : null,
+      f.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), f.tip) : null,
+      f.others && f.others.length ? h('details', { class: 'rev-f-mvt' }, h('summary', {}, f.others.length > 1 ? 'Et les autres propositions ?' : 'Et la définition proposée ?'),
+        h('ul', { class: 'rev-f-others' }, f.others.map(o => h('li', {}, h('b', {}, o.term), ' : ', o.def)))) : null);
     const row = (k, v) => v ? h('div', { class: 'rev-f-row' }, h('dt', {}, k), h('dd', {}, v)) : null;
     return h('section', { class: 'rev-fiche', 'aria-label': 'Fiche de l\'œuvre' },
       h('h3', {}, f.title),

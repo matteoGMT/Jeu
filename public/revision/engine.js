@@ -147,30 +147,33 @@
     return seeds.map((sd, i) => {
       const base = { n: i + 1, part: sd.part.key, partLabel: sd.part.label, partEmoji: sd.part.emoji };
       if (sd.type === 'work') return workQuestion(sd, base);
+      const note = x => x.ex ? { fiche: { kind: 'note', text: x.explain, ex: x.ex } } : {};
       if (sd.type === 'qcm') {
         const opts4 = shuffle([sd.x.a, ...shuffle(sd.x.wrong, rnd).slice(0, 3)], rnd);
-        return { ...base, kind: 'qcm', prompt: sd.x.q, options: opts4, answer: opts4.indexOf(sd.x.a), explain: sd.x.explain };
+        return { ...base, kind: 'qcm', prompt: sd.x.q, options: opts4, answer: opts4.indexOf(sd.x.a), explain: sd.x.explain, ...note(sd.x) };
       }
       if (sd.type === 'vf') {
-        return { ...base, kind: 'vf', prompt: 'Vrai ou faux ?', quote: sd.x.s, options: ['Vrai', 'Faux'], answer: sd.x.v ? 0 : 1, explain: sd.x.explain };
+        return { ...base, kind: 'vf', prompt: 'Vrai ou faux ?', quote: sd.x.s, options: ['Vrai', 'Faux'], answer: sd.x.v ? 0 : 1, explain: sd.x.explain, ...note(sd.x) };
       }
       const c = sd.c;
       const explain = `« ${c.term} » : ${c.def}`;
+      // fiche montrée après la réponse : la notion, un exemple, et ce que voulaient dire les autres propositions
+      const notion = others => ({ fiche: { kind: 'notion', term: c.term, def: c.def, ex: c.ex || '', tip: c.tip || '', group: (c.part.groups || {})[c.g] || '', others: (others || []).map(o => ({ term: o.term, def: o.def })) } });
       const form = types === 'qcm' ? pick(['d2t', 't2d'], rnd) : types === 'vf' ? 'vf' : pick(['d2t', 'd2t', 't2d', 't2d', 'vf', 'vf', 'd2t'], rnd);
       if (form === 'vf') {
         const truth = rnd() < 0.5;
         const other = truth ? null : distractors(c, 1)[0];
         return { ...base, kind: 'vf', prompt: 'Cette définition est-elle correcte ?', quote: `« ${c.term} » : ${truth ? c.def : other.def}`,
           options: ['Vrai', 'Faux'], answer: truth ? 0 : 1,
-          explain: truth ? explain : `${explain} (La définition proposée correspondait à « ${other.term} ».)` };
+          explain: truth ? explain : `${explain} (La définition proposée correspondait à « ${other.term} ».)`, ...notion(other ? [other] : []) };
       }
       const ds = distractors(c, 3);
       if (form === 't2d') {
         const o = shuffle([c.def, ...ds.map(d => d.def)], rnd);
-        return { ...base, kind: 'qcm', prompt: `Que désigne « ${c.term} » ?`, options: o, answer: o.indexOf(c.def), explain, long: true };
+        return { ...base, kind: 'qcm', prompt: `Que désigne « ${c.term} » ?`, options: o, answer: o.indexOf(c.def), explain, long: true, ...notion(ds) };
       }
       const o = shuffle([c.term, ...ds.map(d => d.term)], rnd);
-      return { ...base, kind: 'qcm', prompt: 'Quelle notion correspond à cette définition ?', quote: c.def, options: o, answer: o.indexOf(c.term), explain };
+      return { ...base, kind: 'qcm', prompt: 'Quelle notion correspond à cette définition ?', quote: c.def, options: o, answer: o.indexOf(c.term), explain, ...notion(ds) };
     });
   }
 
