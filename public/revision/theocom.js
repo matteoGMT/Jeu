@@ -27,7 +27,7 @@
     },
     {
      "q": "D'où vient le mot « communication » ?",
-     "a": "Du latin communicare, « rendre commun », lié à l'idée de communion et de partage.",
+     "a": "Du latin communicare, « rendre commun ».",
      "wrong": [
       "Du latin informare, « donner une forme ».",
       "Du grec kommunikos, « transmettre un signal ».",
@@ -37,7 +37,7 @@
     },
     {
      "q": "Comment Rieffel (1995) définit-il l'information ?",
-     "a": "Un stock de données (messages, signaux, symboles) transformé par le processus de communication.",
+     "a": "Un stock de données transformé par la communication.",
      "wrong": [
       "L'action d'échanger des messages et le résultat de cet échange.",
       "La réduction d'incertitude mesurée mathématiquement.",
@@ -47,7 +47,7 @@
     },
     {
      "q": "Comment Rieffel et Balle définissent-ils la communication ?",
-     "a": "L'action d'échanger des messages et le résultat de cet échange.",
+     "a": "L'action d'échanger des messages, et son résultat.",
      "wrong": [
       "Un stock de données transformé par un processus.",
       "La transmission d'un signal avec un minimum d'erreur.",
@@ -97,7 +97,7 @@
     },
     {
      "q": "Dans la rhétorique classique, à quoi correspond l'actio (ou pronuntiatio) ?",
-     "a": "Prononcer le discours en public.",
+     "a": "Le prononcer en public.",
      "wrong": [
       "Mémoriser le discours.",
       "Trouver les arguments.",
@@ -137,7 +137,7 @@
     },
     {
      "q": "Selon DeVito (1993), quels sont les trois types de contexte ?",
-     "a": "Spatio-temporel, culturel et psychosociologique.",
+     "a": "Spatio-temporel, culturel, psychosocial.",
      "wrong": [
       "Verbal, para-verbal et non-verbal.",
       "Technique, sémantique et efficacité.",
@@ -157,7 +157,7 @@
     },
     {
      "q": "Quel problème le modèle de Claude Shannon (1948) cherche-t-il à résoudre ?",
-     "a": "Un problème d'ingénierie des télécoms : reproduire un signal à travers un canal avec le minimum d'erreur.",
+     "a": "Transmettre un signal par un canal avec le moins d'erreur.",
      "wrong": [
       "Comprendre comment le public interprète un message selon sa culture.",
       "Expliquer comment la propagande influence les foules.",
@@ -167,7 +167,7 @@
     },
     {
      "q": "Quel est le schéma linéaire de Shannon ?",
-     "a": "Source → émetteur → signal → canal (+ bruit) → récepteur → destination.",
+     "a": "Source → émetteur → canal (+ bruit) → récepteur → destination.",
      "wrong": [
       "Émetteur → message → récepteur → feedback → émetteur.",
       "Qui → dit quoi → par quel canal → à qui → avec quel effet.",
@@ -177,7 +177,7 @@
     },
     {
      "q": "Que mesure l'« information » chez Shannon ?",
-     "a": "La réduction d'incertitude (la surprise) : un message imprévisible contient beaucoup d'information.",
+     "a": "La réduction d'incertitude : la surprise d'un message.",
      "wrong": [
       "La vérité et l'importance d'un message pour le public.",
       "Le nombre de personnes touchées par un message.",
@@ -187,7 +187,7 @@
     },
     {
      "q": "Qu'est-ce que la redondance chez Shannon ?",
-     "a": "La répétition d'éléments prévisibles, qui diminue l'information nouvelle mais rend le message plus robuste face au bruit.",
+     "a": "La répétition d'éléments prévisibles, contre le bruit.",
      "wrong": [
       "Le bruit qui perturbe le canal.",
       "La part du message qui n'est pas comprise.",
@@ -197,7 +197,7 @@
     },
     {
      "q": "Que dissocie strictement le modèle de Shannon ?",
-     "a": "La fidélité de la transmission technique et la compréhension du sens.",
+     "a": "La transmission et le sens.",
      "wrong": [
       "L'émetteur et la source.",
       "Le verbal et le non-verbal.",
@@ -207,7 +207,7 @@
     },
     {
      "q": "Quels sont les trois niveaux distingués par Warren Weaver (1949) ?",
-     "a": "Technique (précision des symboles), sémantique (fidélité du sens) et efficacité (modification de la conduite du récepteur).",
+     "a": "Technique, sémantique et efficacité.",
      "wrong": [
       "Verbal, para-verbal et non-verbal.",
       "Locutoire, illocutoire et perlocutoire.",
@@ -247,7 +247,7 @@
     },
     {
      "q": "Quelle critique peut-on faire au modèle de Lasswell ?",
-     "a": "Il est linéaire et unidirectionnel : le récepteur est vu comme une cible passive.",
+     "a": "Il est linéaire : le récepteur est passif.",
      "wrong": [
       "Il oublie complètement l'émetteur.",
       "Il ne s'intéresse qu'aux gestes.",
@@ -257,7 +257,7 @@
     },
     {
      "q": "Quelle notion Norbert Wiener (1948) introduit-il ?",
-     "a": "Le feedback (rétroaction), une boucle de retour permettant l'autorégulation.",
+     "a": "Le feedback (rétroaction).",
      "wrong": [
       "Le bruit dans le canal.",
       "La double contrainte.",
@@ -267,7 +267,7 @@
     },
     {
      "q": "En quoi la cybernétique de Wiener rompt-elle avec les modèles précédents ?",
-     "a": "Elle passe d'une vision linéaire à une dynamique circulaire et systémique.",
+     "a": "Elle rend la communication circulaire.",
      "wrong": [
       "Elle supprime la notion d'émetteur.",
       "Elle mesure l'information en bits.",
@@ -327,7 +327,7 @@
    "qcm": [
     {
      "q": "Quand et où apparaît l'École de Palo Alto ?",
-     "a": "Dans les années 1950, en Californie.",
+     "a": "Années 1950, en Californie.",
      "wrong": [
       "Dans les années 1920, à Vienne.",
       "Dans les années 1970, à Paris.",
@@ -347,7 +347,7 @@
     },
     {
      "q": "Comment l'École de Palo Alto conçoit-elle la communication ?",
-     "a": "Comme un système d'interactions relationnelles où chaque comportement influence autrui.",
+     "a": "Comme un système d'interactions où chacun influence l'autre.",
      "wrong": [
       "Comme la transmission d'un signal d'un point A à un point B.",
       "Comme un outil de propagande.",
@@ -357,7 +357,7 @@
     },
     {
      "q": "Que signifie la circularité des comportements chez Bateson ?",
-     "a": "Chaque acte est à la fois stimulus et réponse (A → B → A → B).",
+     "a": "Chaque acte est à la fois stimulus et réponse.",
      "wrong": [
       "L'émetteur parle toujours en premier.",
       "Le message revient toujours identique.",
@@ -367,7 +367,7 @@
     },
     {
      "q": "Que dit la métaphore de l'orchestre (Bateson) ?",
-     "a": "La communication est un orchestre sans chef ni partition, où chacun ajuste son jeu aux autres avec plusieurs instruments (mots, gestes, postures).",
+     "a": "Un orchestre sans chef ni partition, où chacun s'ajuste.",
      "wrong": [
       "Un chef d'orchestre décide de tout ce qui est dit.",
       "Chaque musicien joue seul sans écouter les autres.",
@@ -377,7 +377,7 @@
     },
     {
      "q": "Qu'est-ce que la double contrainte (double bind) ?",
-     "a": "Une situation paradoxale où l'on subit des injonctions contradictoires répétées, dans une relation de dépendance, sans pouvoir s'échapper ni dénoncer le paradoxe.",
+     "a": "Des ordres contradictoires dont on ne peut pas s'échapper.",
      "wrong": [
       "Le fait de communiquer à la fois par des mots et des gestes.",
       "Une négociation entre deux parties égales.",
@@ -397,7 +397,7 @@
     },
     {
      "q": "Que dit le premier axiome de Watzlawick ?",
-     "a": "On ne peut pas ne pas communiquer : tout comportement en interaction a valeur de message.",
+     "a": "On ne peut pas ne pas communiquer.",
      "wrong": [
       "Toute communication a un contenu et une relation.",
       "La communication est symétrique ou complémentaire.",
@@ -417,7 +417,7 @@
     },
     {
      "q": "Selon le 2e axiome, que distingue-t-on dans toute communication ?",
-     "a": "Le contenu (ce qui est dit) et la relation (comment le comprendre, qui situe les acteurs).",
+     "a": "Le contenu et la relation.",
      "wrong": [
       "Le signal et le bruit.",
       "Le signifiant et le signifié.",
@@ -427,7 +427,7 @@
     },
     {
      "q": "Que dit l'axiome de la ponctuation des séquences ?",
-     "a": "Chaque partenaire découpe la chaîne des faits à sa manière et voit son acte comme une simple réaction à l'autre.",
+     "a": "Chacun voit son acte comme une réaction à l'autre.",
      "wrong": [
       "Il faut toujours ponctuer ses phrases correctement.",
       "Le message doit avoir un début et une fin clairs.",
@@ -447,7 +447,7 @@
     },
     {
      "q": "Qu'est-ce que le mode « digital » chez Watzlawick ?",
-     "a": "Des signes conventionnels codés, sans lien de ressemblance (les mots).",
+     "a": "Des signes codés sans ressemblance (les mots).",
      "wrong": [
       "Les gestes, le ton et les mimiques.",
       "Les messages envoyés par ordinateur.",
@@ -457,7 +457,7 @@
     },
     {
      "q": "Qu'est-ce que le mode « analogique » chez Watzlawick ?",
-     "a": "Une relation de ressemblance ou de correspondance directe (gestes, ton, mimiques, postures).",
+     "a": "Une ressemblance directe (gestes, ton, mimiques).",
      "wrong": [
       "Des signes conventionnels sans ressemblance, comme les mots.",
       "Les messages transmis par radio.",
@@ -467,7 +467,7 @@
     },
     {
      "q": "Qu'est-ce qu'un échange « symétrique » ?",
-     "a": "Un échange fondé sur l'égalité et la similitude, avec un risque d'escalade.",
+     "a": "Un échange fondé sur l'égalité, avec risque d'escalade.",
      "wrong": [
       "Un échange fondé sur la différence et l'articulation des positions.",
       "Un échange où l'un parle et l'autre écoute.",
@@ -477,7 +477,7 @@
     },
     {
      "q": "Qu'est-ce qu'un échange « complémentaire » ?",
-     "a": "Un échange fondé sur la différence et l'articulation des positions (question/réponse, consigne/exécution).",
+     "a": "Un échange fondé sur la différence des positions.",
      "wrong": [
       "Un échange fondé sur l'égalité, avec risque d'escalade.",
       "Un échange où personne ne parle.",
@@ -537,7 +537,7 @@
    "qcm": [
     {
      "q": "Qu'étudie la kinésique de Ray Birdwhistell ?",
-     "a": "Les mouvements corporels communicatifs : gestes, mimiques, postures, regards.",
+     "a": "Les gestes, mimiques, postures et regards.",
      "wrong": [
       "L'usage de l'espace et des distances.",
       "Les signes linguistiques.",
@@ -547,7 +547,7 @@
     },
     {
      "q": "Que refuse Birdwhistell à propos des gestes ?",
-     "a": "L'idée d'un dictionnaire universel : le sens dépend toujours du contexte social et culturel.",
+     "a": "Un dictionnaire universel des gestes.",
      "wrong": [
       "L'idée que les gestes communiquent.",
       "L'étude des mimiques.",
@@ -557,7 +557,7 @@
     },
     {
      "q": "Qu'étudie la proxémique d'Edward T. Hall ?",
-     "a": "L'usage de l'espace et des distances interpersonnelles.",
+     "a": "L'usage des distances entre les gens.",
      "wrong": [
       "Les mouvements du corps.",
       "Les actes de langage.",
@@ -577,7 +577,7 @@
     },
     {
      "q": "Selon Hall, l'interprétation de la proximité est-elle la même partout ?",
-     "a": "Non, elle varie selon les cultures et les situations.",
+     "a": "Non, elle varie selon les cultures.",
      "wrong": [
       "Oui, elle est universelle.",
       "Oui, mais seulement en Europe.",
@@ -587,7 +587,7 @@
     },
     {
      "q": "Quelle métaphore Erving Goffman utilise-t-il pour analyser les interactions ?",
-     "a": "Le théâtre : l'individu gère l'impression qu'il produit sur son public.",
+     "a": "Le théâtre.",
      "wrong": [
       "L'orchestre sans chef.",
       "Le télégraphe.",
@@ -597,7 +597,7 @@
     },
     {
      "q": "Chez Goffman, qu'est-ce que la « scène » (front stage) ?",
-     "a": "L'espace d'interaction où l'individu offre une image sélectionnée et contrôlée de lui-même.",
+     "a": "L'espace où l'on montre une image contrôlée de soi.",
      "wrong": [
       "L'espace privé où l'on relâche son rôle.",
       "Le lieu où l'on prépare sa prestation.",
@@ -607,7 +607,7 @@
     },
     {
      "q": "Chez Goffman, que sont les « coulisses » (back stage) ?",
-     "a": "Les espaces privés hors de la vue du public, où l'on relâche son rôle ou prépare sa prestation.",
+     "a": "Les espaces privés où l'on relâche son rôle.",
      "wrong": [
       "L'espace où l'on montre une image contrôlée.",
       "Le lieu public où l'on rencontre des inconnus.",
@@ -617,7 +617,7 @@
     },
     {
      "q": "Comment Goffman s'applique-t-il aux réseaux sociaux selon le cours ?",
-     "a": "Instagram ou LinkedIn rendent explicite la scène (photos choisies, retouchées), par opposition aux coulisses (essais ratés, doutes, quotidien).",
+     "a": "Le feed est une scène ; les ratés restent en coulisses.",
      "wrong": [
       "Les réseaux sociaux n'ont aucun rapport avec Goffman.",
       "Les réseaux sociaux montrent uniquement les coulisses.",
@@ -667,7 +667,7 @@
    "qcm": [
     {
      "q": "Selon Saussure, de quoi est composé le signe linguistique ?",
-     "a": "D'un signifiant (forme matérielle, acoustique ou visuelle) et d'un signifié (concept, idée mentale).",
+     "a": "D'un signifiant et d'un signifié.",
      "wrong": [
       "D'une dénotation et d'une connotation.",
       "D'un contenu et d'une relation.",
@@ -677,7 +677,7 @@
     },
     {
      "q": "Qu'est-ce que le signifié chez Saussure ?",
-     "a": "Le concept abstrait, l'idée mentale, à ne pas confondre avec l'objet réel.",
+     "a": "Le concept, l'idée mentale (pas l'objet réel).",
      "wrong": [
       "La forme sonore ou écrite du mot.",
       "L'objet réel désigné par le mot.",
@@ -687,7 +687,7 @@
     },
     {
      "q": "Qu'est-ce que le signifiant chez Saussure ?",
-     "a": "La forme matérielle, acoustique ou visuelle du signe.",
+     "a": "La forme matérielle du signe.",
      "wrong": [
       "L'idée mentale associée au mot.",
       "L'objet réel.",
@@ -697,7 +697,7 @@
     },
     {
      "q": "Que signifie « l'arbitraire du signe » ?",
-     "a": "Le lien entre signifiant et signifié repose sur une convention sociale partagée.",
+     "a": "Le lien signifiant/signifié est une convention.",
      "wrong": [
       "Chaque personne invente ses propres mots.",
       "Les signes ressemblent toujours à ce qu'ils désignent.",
@@ -707,7 +707,7 @@
     },
     {
      "q": "Chez Barthes, qu'est-ce que la dénotation ?",
-     "a": "Ce que l'image montre de façon littérale et objectivement identifiable par tous.",
+     "a": "Ce que l'image montre littéralement.",
      "wrong": [
       "Les significations culturelles associées aux éléments.",
       "La capacité d'un signe à produire plusieurs sens.",
@@ -717,7 +717,7 @@
     },
     {
      "q": "Chez Barthes, qu'est-ce que la connotation ?",
-     "a": "Les significations culturelles, idées ou ambiances associées aux éléments dénotés, à partir de codes partagés.",
+     "a": "Les significations culturelles associées.",
      "wrong": [
       "Ce que l'image montre littéralement.",
       "La forme matérielle d'un signe.",
@@ -757,7 +757,7 @@
     },
     {
      "q": "Quand une interprétation d'une image polysémique est-elle légitime ?",
-     "a": "Quand elle repose sur des indices observables et argumentés.",
+     "a": "Quand elle repose sur des indices observables.",
      "wrong": [
       "Quand elle correspond à l'avis personnel de chacun.",
       "Seulement quand l'auteur de l'image la confirme.",
@@ -767,7 +767,7 @@
     },
     {
      "q": "Quelles sont les 4 étapes de l'analyse sémiologique ?",
-     "a": "Observer et décrire, interpréter, contextualiser, relier à l'objectif.",
+     "a": "Observer, interpréter, contextualiser, relier.",
      "wrong": [
       "Inventio, dispositio, elocutio, actio.",
       "Attention, intérêt, désir, action.",
@@ -777,7 +777,7 @@
     },
     {
      "q": "Dans l'analyse sémiologique, à quoi correspond l'étape « observer et décrire » ?",
-     "a": "La dénotation objective des éléments visibles (mots, images, couleurs, typographies).",
+     "a": "Décrire objectivement les éléments visibles.",
      "wrong": [
       "Les connotations suggérées.",
       "Le public visé et les codes culturels.",
@@ -787,7 +787,7 @@
     },
     {
      "q": "Dans l'analyse sémiologique, à quoi correspond l'étape « contextualiser » ?",
-     "a": "Identifier le public visé et les codes culturels mobilisés.",
+     "a": "Le public visé et ses codes.",
      "wrong": [
       "Décrire objectivement l'image.",
       "Relier les choix à l'objectif.",
@@ -797,7 +797,7 @@
     },
     {
      "q": "Chez Barthes, qu'est-ce que l'ancrage ?",
-     "a": "Le texte guide la lecture d'une image polysémique en sélectionnant une interprétation privilégiée.",
+     "a": "Le texte guide la lecture et fixe une interprétation.",
      "wrong": [
       "Le texte et l'image apportent des infos complémentaires et construisent ensemble un récit.",
       "L'image remplace complètement le texte.",
@@ -807,7 +807,7 @@
     },
     {
      "q": "Chez Barthes, qu'est-ce que le relais ?",
-     "a": "Le texte et l'image apportent des informations complémentaires que l'un ou l'autre ne fournit pas seul, et construisent ensemble un récit.",
+     "a": "Texte et image se complètent pour faire un récit.",
      "wrong": [
       "Le texte fixe une seule lecture de l'image.",
       "Le texte répète exactement ce que montre l'image.",
@@ -837,7 +837,7 @@
     },
     {
      "q": "Selon Stuart Hall (1980), qu'est-ce que l'encodage ?",
-     "a": "L'organisation des signes lors de la conception pour privilégier une lecture préférentielle.",
+     "a": "Organiser les signes pour une lecture préférée.",
      "wrong": [
       "Le travail d'interprétation des publics.",
       "La traduction d'un message en code binaire.",
@@ -847,7 +847,7 @@
     },
     {
      "q": "Selon Stuart Hall, qu'est-ce que le décodage ?",
-     "a": "Le travail d'interprétation des publics, selon leur position sociale et leurs cadres culturels.",
+     "a": "L'interprétation du public selon sa culture.",
      "wrong": [
       "L'organisation des signes par le concepteur.",
       "La transmission technique du signal.",
@@ -857,7 +857,7 @@
     },
     {
      "q": "Quelles sont les 3 positions de lecture selon Stuart Hall ?",
-     "a": "Dominante-hégémonique, négociée, oppositionnelle.",
+     "a": "Dominante, négociée, oppositionnelle.",
      "wrong": [
       "Cognitive, affective, conative.",
       "Locutoire, illocutoire, perlocutoire.",
@@ -867,7 +867,7 @@
     },
     {
      "q": "Qu'est-ce que la lecture « négociée » ?",
-     "a": "Accepter globalement le message tout en adaptant ou discutant certains éléments.",
+     "a": "Accepter globalement tout en discutant certains points.",
      "wrong": [
       "Adhérer totalement au cadre proposé.",
       "Comprendre le message mais rejeter tout le cadre de référence.",
@@ -877,7 +877,7 @@
     },
     {
      "q": "Qu'est-ce que la lecture « oppositionnelle » ?",
-     "a": "Comprendre le message mais rejeter totalement le cadre de référence.",
+     "a": "Comprendre, mais rejeter tout le cadre.",
      "wrong": [
       "Adhérer totalement au message.",
       "Accepter globalement en discutant des détails.",
@@ -897,7 +897,7 @@
     },
     {
      "q": "Quelle est la formule sémiologique clé du cours ?",
-     "a": "« Le communicant propose, le support oriente, le public interprète. »",
+     "a": "« Le communicant propose, le public interprète. »",
      "wrong": [
       "« Le médium est le message. »",
       "« On ne peut pas ne pas communiquer. »",
@@ -947,7 +947,7 @@
    "qcm": [
     {
      "q": "Quelle distinction John L. Austin (1962) dépasse-t-il ?",
-     "a": "Celle entre énoncés constatifs (décrire des faits vrais/faux) et performatifs (accomplir une action en la disant).",
+     "a": "Celle entre énoncés constatifs et performatifs.",
      "wrong": [
       "Celle entre signifiant et signifié.",
       "Celle entre contenu et relation.",
@@ -957,7 +957,7 @@
     },
     {
      "q": "Qu'est-ce qu'un énoncé performatif ?",
-     "a": "Un énoncé qui accomplit une action par le fait même de le dire.",
+     "a": "Un énoncé qui accomplit une action en la disant.",
      "wrong": [
       "Un énoncé qui décrit un fait vrai ou faux.",
       "Un énoncé très long et argumenté.",
@@ -977,7 +977,7 @@
     },
     {
      "q": "Qu'est-ce que l'acte locutoire ?",
-     "a": "Le fait linguistique de dire quelque chose (la signification des mots).",
+     "a": "Le simple fait de dire quelque chose.",
      "wrong": [
       "L'action accomplie en disant.",
       "L'effet produit sur l'auditeur.",
@@ -987,7 +987,7 @@
     },
     {
      "q": "Qu'est-ce que l'acte illocutoire ?",
-     "a": "L'action accomplie en disant le message (informer, ordonner, promettre, remercier…).",
+     "a": "L'action accomplie en disant (ordonner…).",
      "wrong": [
       "Le fait de prononcer des mots.",
       "L'effet réellement produit par le fait de dire.",
@@ -997,7 +997,7 @@
     },
     {
      "q": "Qu'est-ce que l'acte perlocutoire ?",
-     "a": "Les effets psychologiques ou comportementaux produits par le fait de dire (convaincre, rassurer, inquiéter, faire agir).",
+     "a": "L'effet produit par le fait de dire.",
      "wrong": [
       "L'action accomplie en disant.",
       "La signification des mots.",
@@ -1017,7 +1017,7 @@
     },
     {
      "q": "Que sont les conditions de félicité ?",
-     "a": "Les conditions de validité (autorité du locuteur, rituels, sincérité, cadre social) indispensables pour réussir l'acte.",
+     "a": "Les conditions pour que l'acte réussisse.",
      "wrong": [
       "Les émotions positives du public.",
       "Les règles de grammaire d'un énoncé.",
@@ -1027,7 +1027,7 @@
     },
     {
      "q": "Pourquoi « Je vous déclare mari et femme », dit par un inconnu dans la rue, échoue-t-il ?",
-     "a": "Parce que les conditions de félicité (autorité, cadre officiel) ne sont pas remplies.",
+     "a": "Parce qu'il n'a pas l'autorité pour le faire.",
      "wrong": [
       "Parce que la phrase est grammaticalement fausse.",
       "Parce que c'est un acte assertif.",
@@ -1047,7 +1047,7 @@
     },
     {
      "q": "Qu'est-ce qu'un acte assertif selon Searle ?",
-     "a": "Présenter un fait comme vrai (informer, expliquer, affirmer).",
+     "a": "Présenter un fait comme vrai.",
      "wrong": [
       "Chercher à faire agir le destinataire.",
       "Engager le locuteur dans le futur.",
@@ -1057,7 +1057,7 @@
     },
     {
      "q": "Qu'est-ce qu'un acte directif selon Searle ?",
-     "a": "Chercher à faire agir le destinataire (demander, ordonner, inviter).",
+     "a": "Chercher à faire agir l'autre.",
      "wrong": [
       "Présenter un fait comme vrai.",
       "S'engager pour le futur.",
@@ -1067,7 +1067,7 @@
     },
     {
      "q": "Qu'est-ce qu'un acte commissif selon Searle ?",
-     "a": "Engager le locuteur dans le futur (promettre, garantir).",
+     "a": "S'engager pour le futur.",
      "wrong": [
       "Exprimer un sentiment.",
       "Faire agir le destinataire.",
@@ -1077,7 +1077,7 @@
     },
     {
      "q": "Qu'est-ce qu'un acte expressif selon Searle ?",
-     "a": "Exprimer un état affectif (remercier, s'excuser, féliciter).",
+     "a": "Exprimer une émotion.",
      "wrong": [
       "Promettre quelque chose.",
       "Donner un ordre.",
@@ -1087,7 +1087,7 @@
     },
     {
      "q": "Qu'est-ce qu'une déclaration selon Searle ?",
-     "a": "Un acte qui modifie la réalité institutionnelle par son énonciation formalisée.",
+     "a": "Un acte qui change la réalité officielle.",
      "wrong": [
       "Un acte qui présente un fait comme vrai.",
       "Un acte qui exprime une émotion.",
@@ -1147,7 +1147,7 @@
     },
     {
      "q": "Qu'est-ce qu'un acte indirect ?",
-     "a": "Un acte dont la forme grammaticale masque l'intention réelle, souvent par politesse.",
+     "a": "Un acte qui cache son intention (politesse).",
      "wrong": [
       "Un acte prononcé par une autre personne.",
       "Un acte écrit plutôt qu'oral.",
@@ -1202,7 +1202,7 @@
    "qcm": [
     {
      "q": "Quelle est la différence entre persuader et manipuler ?",
-     "a": "Persuader cherche l'adhésion explicite ; manipuler est une influence dissimulée basée sur la tromperie.",
+     "a": "Persuader se fait à découvert, manipuler en trompant.",
      "wrong": [
       "Persuader est toujours inconscient, manipuler toujours visible.",
       "Il n'y a aucune différence.",
@@ -1212,7 +1212,7 @@
     },
     {
      "q": "Que signifie « influencer » selon le cours ?",
-     "a": "Orienter largement, et parfois non intentionnellement, les pratiques.",
+     "a": "Orienter les pratiques, parfois sans le vouloir.",
      "wrong": [
       "Transmettre des données neutres.",
       "Chercher l'adhésion explicite à une attitude.",
@@ -1252,7 +1252,7 @@
     },
     {
      "q": "Qu'est-ce que le logos ?",
-     "a": "La force de la démonstration et la logique des arguments.",
+     "a": "La logique des arguments.",
      "wrong": [
       "La crédibilité du locuteur.",
       "Les émotions suscitées.",
@@ -1262,7 +1262,7 @@
     },
     {
      "q": "Qu'est-ce que le pathos ?",
-     "a": "Les émotions suscitées chez l'auditoire.",
+     "a": "Les émotions du public.",
      "wrong": [
       "La logique des arguments.",
       "L'image du locuteur.",
@@ -1302,7 +1302,7 @@
     },
     {
      "q": "Que propose le modèle ELM de Petty et Cacioppo (1980) ?",
-     "a": "Deux voies de persuasion : centrale (arguments approfondis) et périphérique (indices de surface).",
+     "a": "Deux voies : centrale et périphérique.",
      "wrong": [
       "Trois positions de lecture.",
       "Cinq catégories d'actes.",
@@ -1312,7 +1312,7 @@
     },
     {
      "q": "Qu'est-ce que la voie centrale dans le modèle ELM ?",
-     "a": "Un traitement approfondi des arguments, avec une motivation élevée et un changement durable.",
+     "a": "Une analyse poussée des arguments.",
      "wrong": [
       "Un traitement rapide fondé sur des indices de surface.",
       "Le refus du message.",
@@ -1322,7 +1322,7 @@
     },
     {
      "q": "Qu'est-ce que la voie périphérique dans le modèle ELM ?",
-     "a": "Un traitement rapide fondé sur des indices de surface (likes, notoriété, musique).",
+     "a": "Un traitement rapide, sur des indices de surface.",
      "wrong": [
       "Un traitement approfondi des arguments.",
       "Une lecture oppositionnelle.",
@@ -1382,7 +1382,7 @@
     },
     {
      "q": "Selon Pierre Bourdieu, de quoi dépend la force d'une parole ?",
-     "a": "Du capital symbolique et de la légitimité sociale reconnue à celui qui parle.",
+     "a": "De sa légitimité sociale (capital symbolique).",
      "wrong": [
       "Du volume de la voix.",
       "Du nombre de mots utilisés.",
@@ -1392,7 +1392,7 @@
     },
     {
      "q": "Qu'est-ce que la réactance psychologique (Jack Brehm, 1966) ?",
-     "a": "Un sentiment de menace sur sa liberté de choix, qui pousse à rejeter le message ou à faire l'inverse.",
+     "a": "Le rejet d'un message qui menace notre liberté.",
      "wrong": [
       "La tendance à imiter la majorité.",
       "Le fait de se sentir redevable après un cadeau.",
@@ -1402,7 +1402,7 @@
     },
     {
      "q": "Un message « Tu DOIS arrêter de fumer maintenant ! » pousse certains à fumer davantage. Quel phénomène est-ce ?",
-     "a": "La réactance psychologique.",
+     "a": "La réactance.",
      "wrong": [
       "La preuve sociale.",
       "La voie centrale.",
@@ -1412,7 +1412,7 @@
     },
     {
      "q": "Selon le cours, qu'est-ce qu'une représentation ?",
-     "a": "Une sélection, une dénomination et un cadrage de la réalité, qui propose une intelligibilité particulière sans créer le réel de toutes pièces.",
+     "a": "Une sélection et un cadrage de la réalité.",
      "wrong": [
       "Une copie parfaite et neutre de la réalité.",
       "Une invention totale sans lien avec le réel.",
@@ -1422,7 +1422,7 @@
     },
     {
      "q": "Selon Bourdieu, pourquoi tous les acteurs ne peuvent-ils pas imposer leur vision de la réalité ?",
-     "a": "Parce qu'ils ont des accès inégaux aux canaux médiatiques et au pouvoir.",
+     "a": "Parce que leurs accès aux médias sont inégaux.",
      "wrong": [
       "Parce que les médias sont tous neutres.",
       "Parce que seul l'État peut parler.",
@@ -1432,7 +1432,7 @@
     },
     {
      "q": "Que dit la théorie de la mise à l'agenda (McCombs & Shaw, 1972) ?",
-     "a": "Les médias ne disent pas quoi penser, mais à quoi il faut penser.",
+     "a": "Les médias disent à quoi penser, pas quoi penser.",
      "wrong": [
       "Les médias disent exactement quoi penser.",
       "Les médias n'ont aucun effet sur l'opinion.",
@@ -1442,7 +1442,7 @@
     },
     {
      "q": "Qu'est-ce que la saillance ?",
-     "a": "La visibilité et la fréquence accordées à un thème, qui accroissent son importance perçue.",
+     "a": "La visibilité accordée à un thème.",
      "wrong": [
       "La crédibilité du locuteur.",
       "Le rejet d'un message.",
@@ -1452,7 +1452,7 @@
     },
     {
      "q": "Selon Robert Entman (1993), que signifie « cadrer » (framing) ?",
-     "a": "Sélectionner certains aspects de la réalité pour les rendre plus saillants.",
+     "a": "Mettre en avant certains aspects du réel.",
      "wrong": [
       "Mettre une image dans un cadre.",
       "Choisir les sujets dont on parle.",
@@ -1462,7 +1462,7 @@
     },
     {
      "q": "Quelles sont les 4 fonctions du cadrage selon Entman ?",
-     "a": "Définir le problème, désigner les causes, porter un jugement moral, suggérer des solutions.",
+     "a": "Problème, causes, jugement moral, solutions.",
      "wrong": [
       "Observer, interpréter, contextualiser, relier.",
       "Attention, intérêt, désir, action.",
@@ -1502,7 +1502,7 @@
     },
     {
      "q": "Un JT parle tous les soirs d'insécurité ; le public finit par la juger prioritaire. Quelle théorie l'explique ?",
-     "a": "La mise à l'agenda (agenda-setting).",
+     "a": "L'agenda-setting.",
      "wrong": [
       "La réactance psychologique.",
       "La double contrainte.",

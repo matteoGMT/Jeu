@@ -1577,3 +1577,17 @@ main { padding-left: max(calc(var(--margin-x) + 20px), clamp(16px, 4vw, 40px)); 
 .nt-gtitle { grid-column: 1 / -1; }
 .nt-card { border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); padding: 12px 14px; display: grid; gap: 8px; }
 .nt-card h3 { margin: 0; font-size: 17px; line-height: 1.3; }
+.rev-f-notion { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
+.rev-f-notion h3 { margin: 0; font-size: 17px; font-style: normal; font-family: inherit; }
+/* récap de fin */
+.rc-part { margin: 6px 0 0; font-size: 16px; }
+.rc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rc-item details { border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); }
+.rc-item.ko details { border-color: #f0b3ad; }
+.rc-item summary { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: start; padding: 10px 12px; cursor: pointer; list-style: none; }
+.rc-item summary::-webkit-details-marker { display: none; }
+.rc-mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: #e3f4e8; color: #1c7a3d; }
+.rc-item.ko .rc-mark { background: #fbe3e0; color: #b3261e; }
+.rc-item.skip .rc-mark { background: #eee; color: #666; }
+.rc-txt { line-height: 1.4; font-size: 15px; }
+.rc-body { padding: 0 12px 12px; display: grid; gap: 8px; }

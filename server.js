@@ -1675,7 +1675,10 @@ function cnPrivate(room, pid) {
 function rvClearTimer(room) { const r = room.rv; if (r && r.timer) { clearTimeout(r.timer); r.timer = null; } }
 function rvStart(room) {
   rvClearTimer(room);
-  const quiz = RevEngine.buildQuiz(REV_SUBJECTS, room.rvSet);
+  if (!room.rvSeen) room.rvSeen = {};
+  const subjSeen = room.rvSeen[room.rvSet.subject] || [];
+  const quiz = RevEngine.buildQuiz(REV_SUBJECTS, { ...room.rvSet, seen: subjSeen });
+  room.rvSeen[room.rvSet.subject] = RevEngine.markSeen(subjSeen, quiz);
   room.rv = { quiz, i: -1, answers: new Map(), drafts: new Map(), scores: new Map(), stats: new Map(), endsAt: null, timer: null, picks: null };
   room.round = 0;
   rvNext(room);
@@ -1712,6 +1715,7 @@ function rvReveal(room) {
     if (r.answers.get(pid) === q.answer) { st.ok += 1; r.scores.set(pid, (r.scores.get(pid) || 0) + 1); }
   }
   r.picks = Object.fromEntries(r.answers);
+  (r.hist || (r.hist = [])).push({ q: r.quiz[r.i], picks: r.picks }); // pour le récap de fin
   room.phase = 'rvr';
 }
 function rvPublicQ(q) { if (!q) return null; const { answer, explain, fiche, ...rest } = q; return rest; }
@@ -1733,7 +1737,8 @@ function rvResults(room) {
   const rows = [...r.stats.entries()].map(([pid, st]) => ({ id: pid, name: room.players.get(pid)?.name || room.names.get(pid) || '???',
     pts: r.scores.get(pid) || 0, ok: st.ok, n: st.n, pct: st.n ? Math.round((st.ok / st.n) * 100) : 0 }))
     .sort((a, b) => b.pts - a.pts || b.pct - a.pct);
-  return { rows, total: r.quiz.length, asked: Math.min(r.quiz.length, r.i + (room.phase === 'rvq' ? 0 : 1)), set: room.rvSet };
+  return { rows, total: r.quiz.length, asked: Math.min(r.quiz.length, r.i + (room.phase === 'rvq' ? 0 : 1)), set: room.rvSet,
+    recap: room.phase === 'final' ? (r.hist || []) : [] };
 }
 
 // ---------- Test d'orientation politique ----------

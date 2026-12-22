@@ -40,6 +40,11 @@
       ...(types !== 'vf' ? p.qcm.map(x => ({ type: 'qcm', part: p, x })) : []),
       ...(types !== 'qcm' ? p.vf.map(x => ({ type: 'vf', part: p, x })) : []),
     ], rnd));
+    // les questions pas encore vues passent d'abord (opts.seen = identifiants déjà vus)
+    const seenSet = new Set(opts.seen || []);
+    const sid = sd => sd.type === 'concept' ? 'c:' + sd.c.term : sd.type === 'work' ? 'w:' + sd.w.title + '|' + sd.w.artist : sd.type === 'qcm' ? 'q:' + sd.x.q : 'v:' + sd.x.s;
+    for (const l of perPart) { const fresh = l.filter(sd => !seenSet.has(sid(sd))), old = l.filter(sd => seenSet.has(sid(sd))); l.splice(0, l.length, ...fresh, ...old); }
+    const freshCount = perPart.reduce((n, l) => n + l.filter(sd => !seenSet.has(sid(sd))).length, 0);
     // on alterne les parties pour qu'elles soient toutes représentées
     const order = [];
     for (let i = 0; perPart.some(l => i < l.length); i++) for (const l of perPart) if (i < l.length) order.push(l[i]);
@@ -144,10 +149,16 @@
       return { ...q0, kind: 'qcm', prompt: 'Quelle est cette œuvre ? (titre et artiste)', options: o, answer: o.indexOf(good), explain, long: true };
     }
 
-    return seeds.map((sd, i) => {
-      const base = { n: i + 1, part: sd.part.key, partLabel: sd.part.label, partEmoji: sd.part.emoji };
+    const notionsByTerm = {};
+    for (const p of subj.parts) for (const c of [...(p.notions || []), ...p.concepts]) notionsByTerm[c.term] = c;
+    const quiz = seeds.map((sd, i) => {
+      const base = { n: i + 1, id: sid(sd), part: sd.part.key, partLabel: sd.part.label, partEmoji: sd.part.emoji };
       if (sd.type === 'work') return workQuestion(sd, base);
-      const note = x => x.ex ? { fiche: { kind: 'note', text: x.explain, ex: x.ex } } : {};
+      const note = x => {
+        const nt = x.n && notionsByTerm[x.n];
+        if (!x.ex && !nt) return {};
+        return { fiche: { kind: 'note', text: x.explain, ex: x.ex || '', notion: nt ? { term: nt.term, def: nt.def, ex: nt.ex || '', tip: nt.tip || '' } : null } };
+      };
       if (sd.type === 'qcm') {
         const opts4 = shuffle([sd.x.a, ...shuffle(sd.x.wrong, rnd).slice(0, 3)], rnd);
         return { ...base, kind: 'qcm', prompt: sd.x.q, options: opts4, answer: opts4.indexOf(sd.x.a), explain: sd.x.explain, ...note(sd.x) };
@@ -175,7 +186,15 @@
       const o = shuffle([c.term, ...ds.map(d => d.term)], rnd);
       return { ...base, kind: 'qcm', prompt: 'Quelle notion correspond à cette définition ?', quote: c.def, options: o, answer: o.indexOf(c.term), explain, ...notion(ds) };
     });
+    quiz.fresh = freshCount; // nombre de questions encore jamais vues avant ce quiz
+    return quiz;
+  }
+  // mémorise les questions vues ; quand il n'en reste presque plus de nouvelles, on repart pour un tour
+  function markSeen(seen, quiz) {
+    const ids = quiz.map(q => q.id);
+    if ((quiz.fresh || 0) <= quiz.length) return [...new Set(ids)]; // tout a été vu : nouveau tour, ce quiz passe en dernier
+    return [...new Set([...seen, ...ids])].slice(-5000);
   }
 
-  return { buildQuiz, catalog, shuffle };
+  return { buildQuiz, catalog, shuffle, markSeen };
 });

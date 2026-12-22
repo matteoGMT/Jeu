@@ -17,17 +17,17 @@
    "qcm": [
     {
      "q": "Selon le cours, en quoi consiste toujours la communication ?",
-     "a": "Une organisation (émetteur, QUI ?) utilise des canaux (COMMENT ?) pour transmettre un message (QUOI ?) à un public précis (À QUI ?).",
+     "a": "Un émetteur passe un message à un public via des canaux.",
      "wrong": [
-      "Un journaliste transmet des faits vérifiés au public.",
-      "Une marque vend un produit au prix le plus bas.",
-      "Un public choisit librement les messages qu'il reçoit."
+      "Un journaliste transmet des faits vérifiés au grand public.",
+      "Une marque vend son produit au prix le plus bas possible.",
+      "Un public choisit seul les messages qu'il veut recevoir."
      ],
      "explain": "Qui, quoi, comment, à qui."
     },
     {
      "q": "Quels sont les deux types de communication selon l'audience visée ?",
-     "a": "La communication interne et la communication externe.",
+     "a": "La communication interne et externe.",
      "wrong": [
       "La communication marchande et non marchande.",
       "La communication orale et écrite.",
@@ -37,29 +37,29 @@
     },
     {
      "q": "À qui s'adresse la communication externe ?",
-     "a": "Aux publics extérieurs à l'organisation : clients, consommateurs, adhérents, partenaires…",
+     "a": "Aux publics hors de l'organisation (clients…).",
      "wrong": [
-      "Uniquement aux employés de l'organisation.",
-      "Uniquement aux journalistes.",
+      "Uniquement aux employés et à la direction de l'organisation.",
+      "Uniquement aux journalistes et aux médias.",
       "Aux actionnaires seulement."
      ],
      "explain": "Externe = hors de l'organisation."
     },
     {
      "q": "Selon quoi une démarche de communication doit-elle se construire ?",
-     "a": "Des objectifs définis, la connaissance des publics, un contexte de diffusion et de réception, un calendrier et un budget.",
+     "a": "Des objectifs, des publics, un contexte, un budget.",
      "wrong": [
-      "L'inspiration du moment.",
-      "Uniquement le budget disponible.",
+      "L'inspiration et la créativité du moment.",
+      "Uniquement le budget disponible cette année.",
       "Les goûts personnels du communicant."
      ],
      "explain": "Communiquer ne s'improvise pas."
     },
     {
      "q": "Quelle est la différence principale entre secteur marchand et non marchand ?",
-     "a": "L'objectif principal : le profit (marchand) ou le service à la communauté (non marchand).",
+     "a": "Le but : le profit ou le service à la collectivité.",
      "wrong": [
-      "La taille de l'organisation.",
+      "La taille de l'organisation et son chiffre d'affaires.",
       "Le fait d'avoir un site internet ou non.",
       "Le nombre d'employés."
      ],
@@ -67,7 +67,7 @@
     },
     {
      "q": "Quels sont les statuts les plus courants dans le secteur marchand ?",
-     "a": "SA (société anonyme) et SPRL (société privée à responsabilité limitée).",
+     "a": "SA et SPRL.",
      "wrong": [
       "ASBL et ONG.",
       "CPAS et ONE.",
@@ -87,7 +87,7 @@
     },
     {
      "q": "Que devient le bénéfice d'une organisation non marchande qui vend quelque chose ?",
-     "a": "Il est réinjecté dans l'objet social de l'organisation.",
+     "a": "Il est réinjecté dans l'objet social.",
      "wrong": [
       "Il est distribué aux actionnaires.",
       "Il est reversé à l'État.",
@@ -97,17 +97,17 @@
     },
     {
      "q": "Que devient le profit dans le secteur marchand ?",
-     "a": "Il est distribué aux actionnaires (dividendes) et/ou réinjecté pour faire croître l'entreprise.",
+     "a": "Il revient aux actionnaires ou à l'entreprise.",
      "wrong": [
-      "Il est obligatoirement donné à une ASBL.",
-      "Il est versé intégralement à l'État.",
+      "Il est obligatoirement donné à une ASBL partenaire.",
+      "Il est versé intégralement à l'État belge.",
       "Il n'y a jamais de profit."
      ],
      "explain": "Logique de rentabilité."
     },
     {
      "q": "Une organisation non marchande qui reçoit des subsides de l'État devient-elle publique ?",
-     "a": "Non, recevoir des subsides n'en fait pas une entreprise publique.",
+     "a": "Non, subsides ne veut pas dire entreprise publique.",
      "wrong": [
       "Oui, automatiquement.",
       "Oui, si les subsides dépassent 10 %.",
@@ -117,7 +117,7 @@
     },
     {
      "q": "Une entreprise publique peut-elle appartenir au secteur marchand ?",
-     "a": "Oui, par exemple Bpost, qui vend un service et cherche des bénéfices.",
+     "a": "Oui, par exemple Bpost, qui cherche des bénéfices.",
      "wrong": [
       "Non, une entreprise publique est toujours non marchande.",
       "Non, c'est interdit par la loi belge.",
@@ -137,17 +137,17 @@
     },
     {
      "q": "Pourquoi Bpost appartient-il au secteur marchand ?",
-     "a": "C'est une SA de droit public qui fournit un service payant et cherche à dégager des bénéfices (cotée en bourse).",
+     "a": "C'est une SA qui cherche à faire des bénéfices.",
      "wrong": [
-      "Parce que c'est une ASBL subsidiée.",
-      "Parce qu'elle n'a aucun actionnaire.",
+      "Parce que c'est une ASBL largement subsidiée.",
+      "Parce qu'elle n'a aucun actionnaire privé ou public.",
       "Parce qu'elle ne vend rien."
      ],
      "explain": "Objectif lucratif → marchand, même si l'État est actionnaire majoritaire."
     },
     {
      "q": "Pourquoi la STIB est-elle plutôt classée dans le non marchand ?",
-     "a": "Ses tarifs sont fixés et subventionnés par la Région, son excédent n'est pas distribué à des actionnaires privés, et sa mission est un service public de mobilité.",
+     "a": "Sa mission est un service public subventionné.",
      "wrong": [
       "Parce qu'elle est gratuite pour tous.",
       "Parce qu'elle appartient à une multinationale.",
@@ -157,20 +157,20 @@
     },
     {
      "q": "Pourquoi Proximus est-il classé dans le secteur marchand ?",
-     "a": "SA de droit public sur un marché concurrentiel, elle vise le profit.",
+     "a": "Elle vise le profit sur un marché concurrentiel.",
      "wrong": [
-      "Parce que c'est une ONG.",
-      "Parce que ses services sont gratuits.",
+      "Parce que c'est une ONG d'utilité publique.",
+      "Parce que tous ses services sont gratuits.",
       "Parce qu'elle ne reçoit aucun client."
      ],
      "explain": "L'État détient plus de 50 % mais l'objectif est lucratif."
     },
     {
      "q": "Pourquoi Tomorrowland appartient-il au secteur marchand malgré sa dimension culturelle ?",
-     "a": "Organisé par une entreprise privée (SA), avec sponsors, merchandising et billets très chers : son but est lucratif.",
+     "a": "Il est organisé par une SA dans un but lucratif.",
      "wrong": [
-      "Parce que c'est un festival de musique.",
-      "Parce qu'il est subsidié par la Région.",
+      "Parce que c'est un festival de musique électronique.",
+      "Parce qu'il est entièrement subsidié par la Région.",
       "Parce qu'il est organisé par une ASBL."
      ],
      "explain": "La culture n'est pas toujours non marchande : ça dépend !"
@@ -199,7 +199,7 @@
      "q": "Lequel de ces exemples est une organisation non marchande privée ?",
      "a": "Médecins du monde.",
      "wrong": [
-      "Le CPAS.",
+      "Le CPAS de Bruxelles.",
       "L'ONE.",
       "Bpost."
      ],
@@ -207,40 +207,40 @@
     },
     {
      "q": "Quels sont les principaux domaines du secteur non marchand ?",
-     "a": "La politique, les administrations, la culture, l'associatif, la santé et l'éducation.",
+     "a": "Politique, administrations, culture, santé, éducation.",
      "wrong": [
       "La banque, l'assurance et la grande distribution.",
-      "Le luxe, la mode et l'automobile.",
+      "Le luxe, la mode, l'automobile et l'horlogerie.",
       "Les réseaux sociaux et le streaming."
      ],
      "explain": "Le non marchand vise à diminuer les inégalités."
     },
     {
      "q": "Au sens restreint, quelle 3e condition s'ajoute pour définir le non marchand ?",
-     "a": "Fournir des services relevant surtout de la santé, de l'action sociale, de l'éducation ou de la culture.",
+     "a": "Agir surtout dans la santé, le social, l'éducation ou la culture.",
      "wrong": [
-      "Avoir plus de 50 employés.",
-      "Être coté en bourse.",
+      "Avoir plus de 50 employés et un conseil d'administration.",
+      "Être coté en bourse depuis au moins cinq ans.",
       "Avoir un site internet."
      ],
      "explain": "Sens large : ressources non marchandes + finalité non lucrative ; sens restreint : + ces domaines."
     },
     {
      "q": "Comment savoir avec certitude à quel secteur appartient un émetteur ?",
-     "a": "S'informer (site, rapport d'activité, presse, Moniteur belge…) sur son statut juridique, ses ressources financières et ses missions.",
+     "a": "S'informer sur son statut, son financement, ses missions.",
      "wrong": [
-      "Regarder uniquement son logo.",
-      "Deviner d'après le nom.",
-      "Demander à un passant."
+      "Regarder uniquement son logo et ses couleurs.",
+      "Deviner d'après le nom de l'organisation.",
+      "Demander l'avis d'un passant."
      ],
      "explain": "Statut, financement, mission."
     },
     {
      "q": "Lequel de ces critères aide à déterminer le secteur d'un émetteur ?",
-     "a": "Ses ressources financières : fonds publics ou privés, subsides ou capitaux.",
+     "a": "Son financement : fonds publics ou privés.",
      "wrong": [
-      "La couleur de son logo.",
-      "Le nombre d'abonnés Instagram.",
+      "La couleur de son logo et de sa charte.",
+      "Le nombre d'abonnés sur Instagram.",
       "La longueur de son slogan."
      ],
      "explain": "Avec le statut juridique et les missions."
@@ -287,7 +287,7 @@
    "qcm": [
     {
      "q": "Comment le Publicitor définit-il le branding ?",
-     "a": "La politique d'une marque (gestion de marque).",
+     "a": "La politique d'une marque.",
      "wrong": [
       "La création d'un logo uniquement.",
       "La vente d'un produit au meilleur prix.",
@@ -297,19 +297,19 @@
     },
     {
      "q": "Que permet le branding selon le cours ?",
-     "a": "Façonner la perception de la marque, la différencier de la concurrence et créer une connexion émotionnelle avec le public.",
+     "a": "Différencier la marque et créer un lien émotionnel.",
      "wrong": [
-      "Baisser les prix pour vendre davantage.",
-      "Remplacer la communication interne.",
+      "Baisser les prix pour vendre davantage que la concurrence.",
+      "Remplacer complètement la communication interne.",
       "Supprimer la concurrence."
      ],
      "explain": "Une personnalité forte et une identité unique."
     },
     {
      "q": "Quelles sont les trois composantes du branding ?",
-     "a": "L'identité visuelle, le storytelling de la marque et le positionnement.",
+     "a": "Identité visuelle, storytelling, positionnement.",
      "wrong": [
-      "Le prix, la place et la promotion.",
+      "Le prix, la place, la promotion et le produit.",
       "L'ethos, le logos et le pathos.",
       "Le cognitif, l'affectif et le conatif."
      ],
@@ -317,7 +317,7 @@
     },
     {
      "q": "Quelles sont les 4 fonctions du branding ?",
-     "a": "La reconnaissance, la création de confiance, la différenciation et la fidélisation.",
+     "a": "Reconnaissance, confiance, différenciation, fidélisation.",
      "wrong": [
       "Informer, persuader, influencer, manipuler.",
       "Attention, intérêt, désir, action.",
@@ -327,9 +327,9 @@
     },
     {
      "q": "Qu'est-ce que le storytelling de la marque ?",
-     "a": "L'histoire qui explique qui est la marque, d'où elle vient, ses valeurs, sa mission et sa vision, pour l'humaniser.",
+     "a": "L'histoire qui raconte qui est la marque.",
      "wrong": [
-      "La liste des prix des produits.",
+      "La liste complète des prix des produits.",
       "Le règlement interne de l'entreprise.",
       "Le logo et ses couleurs."
      ],
@@ -337,19 +337,19 @@
     },
     {
      "q": "Quel rôle jouent les valeurs en interne dans le branding ?",
-     "a": "Elles donnent des repères et fédèrent les équipes autour d'un socle identitaire commun.",
+     "a": "Elles fédèrent les équipes autour de repères.",
      "wrong": [
-      "Elles servent uniquement à vendre.",
-      "Elles n'ont aucun rôle en interne.",
+      "Elles servent uniquement à vendre davantage.",
+      "Elles n'ont aucun rôle à l'intérieur de l'entreprise.",
       "Elles remplacent le salaire."
      ],
      "explain": "En externe, elles construisent la réputation."
     },
     {
      "q": "Qu'est-ce que le rebranding ?",
-     "a": "Rafraîchir l'image de marque d'un produit ou d'une entreprise, du simple changement de logo à une vraie métamorphose.",
+     "a": "Rafraîchir l'image d'une marque existante.",
      "wrong": [
-      "Créer une marque pour la première fois.",
+      "Créer une toute nouvelle marque pour la première fois.",
       "Vendre une marque à un concurrent.",
       "Supprimer toute communication."
      ],
@@ -357,9 +357,9 @@
     },
     {
      "q": "Quelle citation de Bill Bowerman est à l'origine du branding de Nike ?",
-     "a": "« Dès lors que vous avez un corps, vous êtes un athlète. »",
+     "a": "« Si vous avez un corps, vous êtes un athlète. »",
      "wrong": [
-      "« Just do it. »",
+      "« Just do it, and never give up. »",
       "« Think different. »",
       "« Impossible is nothing. »"
      ],
@@ -367,7 +367,7 @@
     },
     {
      "q": "Comment s'appelle le logo de Nike ?",
-     "a": "Le Swoosh (la « virgule »).",
+     "a": "Le Swoosh.",
      "wrong": [
       "Le Trefoil.",
       "Le Jumpman.",
@@ -387,9 +387,9 @@
     },
     {
      "q": "Quelles sont les 4 composantes de l'identité ?",
-     "a": "Les valeurs, la personnalité, l'histoire et la culture, le public cible.",
+     "a": "Valeurs, personnalité, histoire et culture, public.",
      "wrong": [
-      "Le logo, la couleur, la typo, la forme.",
+      "Le logo, la couleur, la typographie, la forme.",
       "Le prix, le produit, la place, la promotion.",
       "Cognitif, affectif, conatif, sensibilisation."
      ],
@@ -397,9 +397,9 @@
     },
     {
      "q": "Quelle est la relation entre l'identité et l'image ?",
-     "a": "L'identité précède l'image : elle est construite volontairement par l'organisation, alors que l'image résulte de la perception du public.",
+     "a": "L'identité précède l'image, qui vient du public.",
      "wrong": [
-      "L'image précède toujours l'identité.",
+      "L'image précède toujours l'identité de la marque.",
       "Ce sont exactement la même chose.",
       "L'identité est décidée par le public."
      ],
@@ -407,7 +407,7 @@
     },
     {
      "q": "Quelles sont les 4 fonctions de l'identité ?",
-     "a": "La différenciation, la confiance et crédibilité, l'attraction, la cohérence stratégique.",
+     "a": "Différenciation, confiance, attraction, cohérence.",
      "wrong": [
       "La vente, la promotion, la réduction, la livraison.",
       "Repère, valeurs, cadre, logo.",
@@ -427,17 +427,17 @@
     },
     {
      "q": "Qu'est-ce que la charte graphique ?",
-     "a": "La « bible » qui rassemble les éléments visuels (logo, typo, couleurs, mise en page) et leurs règles d'utilisation sur tous les supports.",
+     "a": "La « bible » des règles visuelles de la marque.",
      "wrong": [
-      "Le contrat de travail du graphiste.",
-      "Le tableau des prix d'une agence.",
+      "Le contrat de travail signé avec le graphiste.",
+      "Le tableau des prix d'une agence de communication.",
       "Le planning d'une campagne."
      ],
      "explain": "Elle garantit la reconnaissance immédiate."
     },
     {
      "q": "Qu'est-ce que l'identité sonore ?",
-     "a": "L'utilisation stratégique de sons, musiques ou jingles associés à une marque.",
+     "a": "Des sons ou jingles associés à la marque.",
      "wrong": [
       "Le volume de la musique dans un magasin.",
       "Le slogan écrit d'une marque.",
@@ -447,9 +447,9 @@
     },
     {
      "q": "Qu'est-ce que l'identité olfactive ?",
-     "a": "Créer des senteurs associées à la marque pour provoquer une reconnaissance (souvent inconsciente).",
+     "a": "Des senteurs associées à la marque.",
      "wrong": [
-      "Le goût des produits d'une marque.",
+      "Le goût des produits vendus par une marque.",
       "Les couleurs d'un magasin.",
       "La musique d'un spot radio."
      ],
@@ -457,7 +457,7 @@
     },
     {
      "q": "Quelle est la caractéristique essentielle de l'identité en ligne ?",
-     "a": "Elle se construit AVEC les interactions digitales : son contrôle n'appartient pas uniquement à la marque.",
+     "a": "Elle se construit avec les interactions du public.",
      "wrong": [
       "Elle est entièrement contrôlée par la marque.",
       "Elle n'a pas besoin de respecter la charte graphique.",
@@ -467,11 +467,11 @@
     },
     {
      "q": "Comment le cours définit-il l'image d'une entreprise ?",
-     "a": "L'ensemble des représentations que s'en font les individus, des opinions qu'ils en ont, à partir de ce qu'ils perçoivent.",
+     "a": "Les représentations que s'en fait le public.",
      "wrong": [
-      "Le logo de l'entreprise.",
+      "Le logo et le slogan de l'entreprise.",
       "La photo du directeur.",
-      "Le rapport annuel."
+      "Le rapport annuel publié chaque année."
      ],
      "explain": "Définition de Demont-Lugol et al."
     },
@@ -487,7 +487,7 @@
     },
     {
      "q": "Qu'est-ce que l'image voulue ?",
-     "a": "La représentation idéale que l'organisation souhaite que ses publics aient d'elle.",
+     "a": "L'image que l'organisation souhaite donner.",
      "wrong": [
       "La perception réelle du public.",
       "L'image que les concurrents ont de la marque.",
@@ -497,7 +497,7 @@
     },
     {
      "q": "Qu'est-ce que l'image perçue ?",
-     "a": "La manière dont les publics perçoivent réellement l'organisation, après avoir reçu les messages.",
+     "a": "L'image que le public a réellement.",
      "wrong": [
       "L'image que l'entreprise souhaite donner.",
       "Le logo de l'entreprise.",
@@ -507,7 +507,7 @@
     },
     {
      "q": "Que se passe-t-il s'il y a un décalage entre image voulue et image perçue ?",
-     "a": "La communication et la crédibilité de l'organisation sont fragilisées.",
+     "a": "Sa crédibilité est fragilisée.",
      "wrong": [
       "Cela n'a aucune importance.",
       "L'image perçue devient automatiquement l'image voulue.",
@@ -517,7 +517,7 @@
     },
     {
      "q": "Quelle est la différence entre « image DE LA marque » et « image DE marque » ?",
-     "a": "L'image de la marque est la perception spontanée du public ; l'image de marque est façonnée intentionnellement par l'entreprise.",
+     "a": "De la marque = perçue par le public ; de marque = voulue.",
      "wrong": [
       "C'est exactement la même chose.",
       "L'image de marque est la perception du public ; l'image de la marque est créée par l'entreprise.",
@@ -530,16 +530,16 @@
      "a": "Les locaux, comme Flagey ou l'Atomium.",
      "wrong": [
       "Le compte en banque de l'entreprise.",
-      "Le code postal du siège.",
+      "Le code postal du siège social.",
       "Le nombre de photocopieuses."
      ],
      "explain": "Fondateur, dirigeant, logo, locaux, uniforme."
     },
     {
      "q": "Quelles sont les 3 fonctions de l'image de marque ?",
-     "a": "Être un repère, transmettre des valeurs, donner un cadre pour la communication.",
+     "a": "Être un repère, porter des valeurs, cadrer la com.",
      "wrong": [
-      "Vendre, livrer, facturer.",
+      "Vendre, livrer et facturer les produits.",
       "Identification, différenciation, polyvalence.",
       "Informer, sensibiliser, faire agir."
      ],
@@ -567,7 +567,7 @@
     },
     {
      "q": "Qu'est-ce qu'un logo selon le cours ?",
-     "a": "Un signe graphique qui représente une organisation, une marque, un produit ou un service, et permet son identification immédiate et différenciée.",
+     "a": "Un signe graphique qui identifie une marque.",
      "wrong": [
       "L'ensemble des perceptions du public.",
       "Le slogan de la marque.",
@@ -577,7 +577,7 @@
     },
     {
      "q": "D'où vient le mot « logo » ?",
-     "a": "Du grec logos : parole, discours, raison.",
+     "a": "Du grec logos, la parole.",
      "wrong": [
       "Du latin locus : le lieu.",
       "De l'anglais logo : marque déposée.",
@@ -587,17 +587,17 @@
     },
     {
      "q": "Quelle est la différence entre logo et identité visuelle ?",
-     "a": "Le logo est un symbole graphique ; l'identité visuelle est l'ensemble des éléments graphiques (logo, couleurs, typos, iconographie).",
+     "a": "Le logo est un des éléments de l'identité visuelle.",
      "wrong": [
-      "Ce sont deux mots pour la même chose.",
-      "Le logo englobe l'identité visuelle.",
+      "Ce sont deux mots différents pour la même chose.",
+      "Le logo englobe toute l'identité visuelle.",
       "L'identité visuelle est uniquement sonore."
      ],
      "explain": "Logo ⊂ identité visuelle."
     },
     {
      "q": "Quelles sont les 5 fonctions stratégiques du logo ?",
-     "a": "Identification, différenciation, communication des valeurs, séduction/mémorisation/fidélisation, polyvalence.",
+     "a": "Identifier, différencier, porter des valeurs, séduire, s'adapter.",
      "wrong": [
       "Repère, valeurs, cadre, prix, promotion.",
       "Attention, intérêt, désir, action, satisfaction.",
@@ -607,7 +607,7 @@
     },
     {
      "q": "Que signifie la polyvalence d'un logo ?",
-     "a": "Il doit être adaptable sur différents supports (digital, print, merchandising).",
+     "a": "Il s'adapte à tous les supports.",
      "wrong": [
       "Il doit changer chaque année.",
       "Il doit contenir plusieurs couleurs.",
@@ -617,20 +617,20 @@
     },
     {
      "q": "Qu'est-ce qu'un logotype (mot-symbole) ?",
-     "a": "Le nom de la marque en toutes lettres dans une typographie spécifique.",
+     "a": "Le nom écrit dans une typo propre.",
      "wrong": [
-      "Les initiales de l'entreprise.",
-      "Une forme abstraite.",
-      "Un personnage porte-parole."
+      "Les initiales de l'entreprise, dessinées.",
+      "Une forme abstraite et unique.",
+      "Un personnage porte-parole de la marque."
      ],
      "explain": "Ex. : Netflix, Coca-Cola, Google."
     },
     {
      "q": "Qu'est-ce qu'un monogramme ?",
-     "a": "Une typographie qui reprend les initiales de l'entreprise avec un design travaillé.",
+     "a": "Les initiales de la marque.",
      "wrong": [
-      "Une seule lettre.",
-      "Le nom complet.",
+      "Une seule lettre stylisée.",
+      "Le nom complet de la marque.",
       "Un dessin d'animal."
      ],
      "explain": "Ex. : YSL, HP, NASA, ISFSC, H&M."
@@ -687,10 +687,10 @@
     },
     {
      "q": "Quel inconvénient le cours cite-t-il pour les emblèmes ?",
-     "a": "Ils sont plus compliqués à adapter aux réseaux sociaux.",
+     "a": "Ils s'adaptent mal aux réseaux sociaux.",
      "wrong": [
-      "Ils sont trop simples.",
-      "Ils ne contiennent jamais le nom.",
+      "Ils sont trop simples à mémoriser.",
+      "Ils ne contiennent jamais le nom de la marque.",
       "Ils sont interdits en Belgique."
      ],
      "explain": "Formes complexes."
@@ -699,7 +699,7 @@
      "q": "Quelles sont les 3 composantes d'un logo ?",
      "a": "La forme, la couleur et la typographie.",
      "wrong": [
-      "Le prix, la taille et le poids.",
+      "Le prix, la taille et le poids du logo.",
       "Le son, l'odeur et le goût.",
       "Le slogan, la mascotte et le jingle."
      ],
@@ -707,7 +707,7 @@
     },
     {
      "q": "Quelles sont les 4 étapes de conception d'un logo ?",
-     "a": "Analyse de la marque et de la concurrence, brainstorming créatif, création de variantes, test et révision.",
+     "a": "Analyse, brainstorming, variantes, test.",
      "wrong": [
       "Dessin, impression, vente, livraison.",
       "Observer, interpréter, contextualiser, relier.",
@@ -717,30 +717,30 @@
     },
     {
      "q": "Qu'est-ce que le positionnement ?",
-     "a": "La place qu'occupe une marque par rapport à ses concurrents et surtout comment elle souhaite être perçue par rapport à eux.",
+     "a": "La place d'une marque face à ses concurrents.",
      "wrong": [
       "L'emplacement du magasin dans la ville.",
-      "La position du logo sur une affiche.",
+      "La position du logo sur une affiche publicitaire.",
       "Le classement d'un site sur Google."
      ],
      "explain": "Se positionner de façon claire dans l'esprit d'un public à la mémoire limitée."
     },
     {
      "q": "Quel outil sert à visualiser le positionnement ?",
-     "a": "La carte perceptuelle (mapping).",
+     "a": "La carte perceptuelle.",
      "wrong": [
-      "Le rétroplanning.",
-      "Le SWOT.",
+      "Le rétroplanning de la campagne.",
+      "L'analyse SWOT.",
       "Le KPI."
      ],
      "explain": "Ex. : eaux en bouteille selon prix et bien-être."
     },
     {
      "q": "Pourquoi faut-il un positionnement clair et distinctif ?",
-     "a": "Parce que le consommateur a une mémoire limitée et une perception sélective.",
+     "a": "Parce que la mémoire du public est limitée.",
      "wrong": [
-      "Parce que la loi l'impose.",
-      "Pour pouvoir augmenter les prix.",
+      "Parce que la loi belge l'impose aux marques.",
+      "Pour pouvoir augmenter les prix plus facilement.",
       "Pour éviter de faire de la publicité."
      ],
      "explain": "Il faut occuper une place claire dans son esprit."
@@ -807,9 +807,9 @@
     },
     {
      "q": "Quelle est la différence entre information et communication ?",
-     "a": "L'information transmet des faits sans exiger d'interaction ; la communication est un processus interactif et stratégique qui cherche à influencer, convaincre, séduire.",
+     "a": "L'information transmet des faits ; la communication cherche un effet.",
      "wrong": [
-      "Il n'y a aucune différence.",
+      "Il n'y a aucune différence entre les deux.",
       "L'information est toujours payante, la communication gratuite.",
       "La communication est toujours neutre et objective."
      ],
@@ -817,17 +817,17 @@
     },
     {
      "q": "Selon Charaudeau, quelles sont les deux visées du contrat de communication ?",
-     "a": "Faire savoir (information) et faire ressentir (captation).",
+     "a": "Faire savoir et faire ressentir.",
      "wrong": [
       "Vendre et acheter.",
-      "Informer et manipuler.",
-      "Encoder et décoder."
+      "Informer et manipuler le public.",
+      "Encoder et décoder un message."
      ],
      "explain": "Logique civique vs logique commerciale."
     },
     {
      "q": "D'où vient le mot « information » selon ce cours ?",
-     "a": "Du latin informatio : donner forme, instruire.",
+     "a": "Du latin informatio.",
      "wrong": [
       "Du grec logos.",
       "Du latin communicare.",
@@ -837,7 +837,7 @@
     },
     {
      "q": "Quel est l'objectif des relations presse ?",
-     "a": "Obtenir une couverture médiatique la plus large possible et favoriser la visibilité de l'organisation.",
+     "a": "Obtenir le plus de visibilité dans les médias.",
      "wrong": [
       "Acheter de l'espace publicitaire dans les journaux.",
       "Écrire les articles à la place des journalistes.",
@@ -857,11 +857,11 @@
     },
     {
      "q": "Pourquoi faut-il éviter les « coups médiatiques » en relations presse ?",
-     "a": "Parce que les relations presse se construisent sur le long terme et reposent sur la confiance.",
+     "a": "Parce qu'elles reposent sur la confiance, sur le long terme.",
      "wrong": [
-      "Parce qu'ils coûtent trop cher.",
+      "Parce qu'ils coûtent beaucoup trop cher à organiser.",
       "Parce qu'ils sont interdits par la loi.",
-      "Parce que les journalistes ne lisent pas les communiqués."
+      "Parce que les journalistes ne lisent jamais les communiqués."
      ],
      "explain": "Liens privilégiés bâtis sur la confiance."
     },
@@ -877,7 +877,7 @@
     },
     {
      "q": "Qu'est-ce qu'un communiqué de presse ?",
-     "a": "Un document court (1 à 2 pages) et synthétique, centré sur UNE information essentielle, dont le titre est capital.",
+     "a": "Un document court centré sur une seule information.",
      "wrong": [
       "Un dossier complet de 30 pages avec bios et chiffres.",
       "Une publicité payée dans un journal.",
@@ -887,7 +887,7 @@
     },
     {
      "q": "Qu'est-ce qu'un dossier de presse ?",
-     "a": "Un support détaillé et complet destiné aux médias (historique, bios, chiffres, visuels…), qui doit être séduisant, clair et précis.",
+     "a": "Un document complet et détaillé pour les médias.",
      "wrong": [
       "Un document d'une seule page sur une info ponctuelle.",
       "Un article écrit par un journaliste.",
@@ -897,7 +897,7 @@
     },
     {
      "q": "Quel élément est capital dans un communiqué de presse ?",
-     "a": "Le titre, car c'est par lui qu'on suscite l'intérêt des journalistes.",
+     "a": "Le titre.",
      "wrong": [
       "La signature du directeur.",
       "Le nombre de pages.",
@@ -917,7 +917,7 @@
     },
     {
      "q": "Comment évaluer les actions de relations presse ?",
-     "a": "En recensant les publications et passages médias (revue de presse ou société spécialisée comme Auxipress), de façon quantitative et qualitative.",
+     "a": "En recensant les articles et passages médias.",
      "wrong": [
       "En comptant les employés du service presse.",
       "En demandant aux journalistes s'ils sont contents.",
@@ -927,9 +927,9 @@
     },
     {
      "q": "Qu'est-ce que la communication interne ?",
-     "a": "L'ensemble des échanges et actions de communication menées à l'intérieur d'une organisation, vers ses acteurs.",
+     "a": "La communication à l'intérieur de l'organisation.",
      "wrong": [
-      "La communication vers les clients.",
+      "La communication vers les clients et les partenaires.",
       "Les articles écrits par les journalistes.",
       "La publicité diffusée à la télévision."
      ],
@@ -947,27 +947,27 @@
     },
     {
      "q": "Pourquoi se préoccuper d'abord de la communication interne ?",
-     "a": "Parce que les membres de l'organisation en sont les premiers « consommateurs » et les meilleurs ambassadeurs.",
+     "a": "Parce que ses membres sont ses premiers ambassadeurs.",
      "wrong": [
-      "Parce qu'elle coûte moins cher.",
-      "Parce que la loi l'impose avant la pub.",
+      "Parce qu'elle coûte beaucoup moins cher que la pub.",
+      "Parce que la loi l'impose avant toute publicité.",
       "Parce que les clients ne lisent pas."
      ],
      "explain": "Cohérence interne/externe."
     },
     {
      "q": "À quel risque fait penser une communication interne rattachée à la direction générale ?",
-     "a": "L'effet « la voix de son maître ».",
+     "a": "L'effet « voix de son maître ».",
      "wrong": [
       "L'effet de rareté.",
-      "La réactance.",
+      "La réactance psychologique.",
       "La double contrainte."
      ],
      "explain": "Communication perçue comme imposée d'en haut."
     },
     {
      "q": "Lequel de ces publics est un public de la communication interne ?",
-     "a": "Les employés, y compris stagiaires et freelances.",
+     "a": "Les employés et stagiaires.",
      "wrong": [
       "Les clients d'un magasin.",
       "Les journalistes.",
@@ -977,9 +977,9 @@
     },
     {
      "q": "Quels sont les deux grands enjeux des objectifs de communication interne ?",
-     "a": "L'adhésion (aux valeurs, aux projets) et la qualité de vie au travail.",
+     "a": "L'adhésion et le bien-être au travail.",
      "wrong": [
-      "Le profit et la croissance.",
+      "Le profit et la croissance de l'entreprise.",
       "La notoriété et les ventes.",
       "Le prix et la promotion."
      ],
@@ -987,7 +987,7 @@
     },
     {
      "q": "Lequel de ces objectifs est un objectif de communication interne ?",
-     "a": "Accompagner le changement (restructuration, digitalisation, fusion).",
+     "a": "Accompagner le changement.",
      "wrong": [
       "Augmenter les ventes en magasin.",
       "Obtenir des articles dans la presse.",
@@ -1017,7 +1017,7 @@
     },
     {
      "q": "Dans quel sens circule la communication motivationnelle ?",
-     "a": "De façon descendante (du haut vers le bas de la hiérarchie).",
+     "a": "De façon descendante.",
      "wrong": [
       "De façon ascendante.",
       "De façon transversale.",
@@ -1027,7 +1027,7 @@
     },
     {
      "q": "Qu'est-ce que la communication descendante (top-down) ?",
-     "a": "L'information circule des dirigeants vers le personnel (notes de service, directives).",
+     "a": "Des dirigeants vers le personnel.",
      "wrong": [
       "Des employés vers la direction.",
       "Entre services de même niveau.",
@@ -1037,7 +1037,7 @@
     },
     {
      "q": "Qu'est-ce que la communication ascendante (bottom-up) ?",
-     "a": "L'information remonte des employés vers la direction (enquêtes internes, boîtes à idées).",
+     "a": "Des employés vers la direction.",
      "wrong": [
       "Des dirigeants vers les employés.",
       "Entre deux services de même niveau.",
@@ -1047,7 +1047,7 @@
     },
     {
      "q": "Qu'est-ce que la communication transversale ?",
-     "a": "Des échanges entre personnes ou services de même niveau, pour améliorer la collaboration.",
+     "a": "Entre collègues de même niveau.",
      "wrong": [
       "De la direction vers les équipes.",
       "Des équipes vers la direction.",
@@ -1087,9 +1087,9 @@
     },
     {
      "q": "Lequel de ces effets est un effet de la communication interne ?",
-     "a": "L'amélioration de l'image à l'extérieur.",
+     "a": "Une meilleure image à l'extérieur.",
      "wrong": [
-      "La baisse des salaires.",
+      "Une baisse des salaires des employés.",
       "La suppression des syndicats.",
       "La disparition de la concurrence."
      ],
@@ -1137,17 +1137,17 @@
    "qcm": [
     {
      "q": "Pourquoi faut-il connaître son public AVANT de définir ses objectifs ?",
-     "a": "Pour gagner en pertinence, identifier des opportunités, ajuster l'image, élaborer des messages audibles et créer une relation.",
+     "a": "Pour fixer des objectifs pertinents pour ce public.",
      "wrong": [
-      "Parce que les objectifs ne servent à rien.",
+      "Parce que les objectifs ne servent à rien sans public.",
       "Parce que le public décide seul des objectifs.",
-      "Pour pouvoir dépenser plus de budget."
+      "Pour pouvoir dépenser plus de budget en publicité."
      ],
      "explain": "Objectifs plus pertinents et efficaces."
     },
     {
      "q": "À quoi le cours compare-t-il les objectifs de communication ?",
-     "a": "À une boussole de la stratégie.",
+     "a": "À une boussole.",
      "wrong": [
       "À un thermomètre.",
       "À un orchestre.",
@@ -1167,7 +1167,7 @@
     },
     {
      "q": "Qu'est-ce qu'un objectif cognitif ?",
-     "a": "Faire connaître, informer : niveau de la connaissance (notoriété).",
+     "a": "Faire connaître, informer.",
      "wrong": [
       "Faire aimer, toucher l'émotion.",
       "Faire agir, inciter à l'action.",
@@ -1177,7 +1177,7 @@
     },
     {
      "q": "Qu'est-ce qu'un objectif affectif ?",
-     "a": "Faire aimer, jouer sur l'émotion : niveau de l'appréciation.",
+     "a": "Faire aimer, jouer sur l'émotion.",
      "wrong": [
       "Informer sur les caractéristiques du produit.",
       "Inciter à acheter ou à s'inscrire.",
@@ -1187,7 +1187,7 @@
     },
     {
      "q": "Qu'est-ce qu'un objectif conatif ?",
-     "a": "Faire agir, inciter à l'action : niveau comportemental.",
+     "a": "Faire agir.",
      "wrong": [
       "Faire connaître la marque.",
       "Faire aimer la marque.",
@@ -1227,7 +1227,7 @@
     },
     {
      "q": "Combien d'objectifs dominants identifie-t-on dans une action de communication ?",
-     "a": "Toujours un objectif dominant (principal).",
+     "a": "Toujours un objectif dominant.",
      "wrong": [
       "Toujours trois à égalité.",
       "Aucun : ils sont tous secondaires.",
@@ -1237,20 +1237,20 @@
     },
     {
      "q": "Qu'est-ce que la sensibilisation ?",
-     "a": "Rendre le public réceptif (conscientiser) à une cause ou un problème ; elle peut combiner cognitif, affectif et conatif, et vise souvent à faire agir.",
+     "a": "Rendre le public réceptif à une cause, pour le faire agir.",
      "wrong": [
-      "Un objectif uniquement cognitif.",
-      "Une technique pour vendre plus.",
+      "Un objectif uniquement cognitif, qui informe sans plus.",
+      "Une technique pour vendre plus de produits.",
       "La mesure de l'audience."
      ],
      "explain": "On informe pour convaincre et faire agir."
     },
     {
      "q": "Selon l'histoire de Nike, quel objectif dominait dans les années 1960-1970 ?",
-     "a": "Cognitif : faire connaître la nouvelle marque et la qualité des chaussures.",
+     "a": "Cognitif : faire connaître la marque.",
      "wrong": [
       "Affectif : « Just Do It ».",
-      "Conatif : inciter à l'achat.",
+      "Conatif : inciter à l'achat des chaussures.",
       "Sociétal : diversité et inclusion."
      ],
      "explain": "Blue Ribbon Sports."
@@ -1291,7 +1291,7 @@
      "wrong": [
       "Spécifique uniquement.",
       "Réaliste uniquement.",
-      "Aucun."
+      "Aucun, l'objectif est complet."
      ],
      "explain": "Version temporelle : « +15 % d'ici fin novembre »."
     },
@@ -1307,7 +1307,7 @@
     },
     {
      "q": "« Augmenter le taux de satisfaction de 65 % à 75 % en 6 mois » respecte surtout quel critère ?",
-     "a": "Mesurable (et temporel).",
+     "a": "Mesurable.",
      "wrong": [
       "Aucun critère.",
       "Uniquement affectif.",
@@ -1317,7 +1317,7 @@
     },
     {
      "q": "Que signifie le R de SMART ?",
-     "a": "Réaliste : pertinent et cohérent avec les valeurs et objectifs globaux de l'organisation.",
+     "a": "Réaliste.",
      "wrong": [
       "Rapide.",
       "Rentable.",
@@ -1327,7 +1327,7 @@
     },
     {
      "q": "Que signifie SWOT ?",
-     "a": "Strengths, Weaknesses, Opportunities, Threats (forces, faiblesses, opportunités, menaces).",
+     "a": "Forces, faiblesses, opportunités, menaces.",
      "wrong": [
       "Spécifique, Mesurable, Atteignable, Temporel.",
       "Source, Writer, Object, Target.",
@@ -1337,7 +1337,7 @@
     },
     {
      "q": "Qu'est-ce que la pyramide inversée (pour les objectifs) ?",
-     "a": "Aller du plus général au plus particulier : objectif principal > intermédiaires > spécifiques.",
+     "a": "Aller de l'objectif général aux objectifs précis.",
      "wrong": [
       "Commencer par l'info la plus importante dans un article.",
       "Classer les publics par âge.",
@@ -1347,7 +1347,7 @@
     },
     {
      "q": "Qu'est-ce que le benchmarking ?",
-     "a": "Une méthode de comparaison avec des concurrents ou références du même secteur, pour définir des objectifs réalistes.",
+     "a": "Se comparer aux concurrents de son secteur.",
      "wrong": [
       "Un outil pour mesurer les vues d'une vidéo.",
       "Le nom d'un type de logo.",
@@ -1357,7 +1357,7 @@
     },
     {
      "q": "Quelle est la différence entre benchmarking et benchmark ?",
-     "a": "Le benchmarking est la méthode (la démarche), le benchmark est le résultat (l'outil, le document final).",
+     "a": "Le benchmarking est la méthode, le benchmark le résultat.",
      "wrong": [
       "Ce sont deux mots identiques.",
       "Le benchmark est la méthode, le benchmarking le résultat.",
@@ -1367,9 +1367,9 @@
     },
     {
      "q": "Quelles sont les 3 méthodes d'évaluation des objectifs ?",
-     "a": "Définir des KPI, collecter des données, comparer les résultats aux objectifs.",
+     "a": "Fixer des KPI, collecter, comparer.",
      "wrong": [
-      "Créer, diffuser, oublier.",
+      "Créer, diffuser, puis passer à autre chose.",
       "Attention, intérêt, désir.",
       "SWOT, SMART, AIDA."
      ],
@@ -1377,7 +1377,7 @@
     },
     {
      "q": "Quelle est la différence entre une campagne et une publicité ?",
-     "a": "La campagne est le plan global (ensemble d'actions coordonnées) ; la publicité est un outil payant pour l'exécuter.",
+     "a": "La campagne est le plan, la pub un de ses outils.",
      "wrong": [
       "Ce sont deux synonymes.",
       "La publicité est le plan global, la campagne un outil.",
@@ -1387,19 +1387,19 @@
     },
     {
      "q": "Quelles sont les caractéristiques d'une campagne ?",
-     "a": "Durée limitée, objectif précis et mesurable, message cohérent sur plusieurs supports, cible clairement identifiée.",
+     "a": "Durée limitée, objectif mesurable, cible claire.",
      "wrong": [
-      "Durée illimitée et cible floue.",
-      "Un seul support et aucun objectif.",
+      "Durée illimitée et cible volontairement floue.",
+      "Un seul support et aucun objectif précis.",
       "Uniquement de la publicité télé."
      ],
      "explain": "Contrairement à une communication continue."
     },
     {
      "q": "Qu'est-ce qu'une campagne institutionnelle (corporate) ?",
-     "a": "Elle promeut l'organisation, ses valeurs et sa politique RSE, et non ses produits.",
+     "a": "Elle valorise l'organisation et ses valeurs.",
      "wrong": [
-      "Elle vend un produit précis.",
+      "Elle vend un produit précis en magasin.",
       "Elle recrute de nouveaux employés.",
       "Elle informe sur un numéro d'urgence."
      ],
@@ -1410,14 +1410,14 @@
      "a": "Responsabilité sociétale des entreprises.",
      "wrong": [
       "Réseau social d'entreprise.",
-      "Relations sociales externes.",
+      "Relations sociales externes de l'entreprise.",
       "Recherche et stratégie événementielle."
      ],
      "explain": "Au cœur des campagnes institutionnelles."
     },
     {
      "q": "Qu'est-ce qu'une campagne de sensibilisation (sociétale) ?",
-     "a": "Elle crée une prise de conscience autour d'une cause et vise un changement d'attitude ou de comportement.",
+     "a": "Elle vise une prise de conscience et un changement.",
      "wrong": [
       "Elle transmet uniquement des faits, sans viser de changement.",
       "Elle stimule les ventes d'un produit.",
@@ -1427,27 +1427,27 @@
     },
     {
      "q": "Qu'est-ce qu'une campagne d'information ?",
-     "a": "Elle transmet des faits objectifs d'intérêt général, sur un ton neutre, sans chercher à changer les comportements (objectif uniquement cognitif).",
+     "a": "Elle informe de façon neutre, sans viser à changer.",
      "wrong": [
       "Elle cherche à faire agir et à toucher l'émotion.",
-      "Elle vend un produit.",
+      "Elle vend un produit ou un service.",
       "Elle valorise l'employeur."
      ],
      "explain": "Ex. : le 1733 pour un médecin de garde."
     },
     {
      "q": "Comment distinguer campagne d'information et campagne de sensibilisation ?",
-     "a": "Si le message informe seulement : information (cognitif) ; s'il touche et incite à réfléchir ou agir : sensibilisation.",
+     "a": "Informer seulement, ou en plus pousser à agir.",
      "wrong": [
       "La sensibilisation est toujours payante.",
-      "L'information utilise toujours l'émotion.",
+      "L'information utilise toujours l'émotion pour convaincre.",
       "Il n'y a aucune différence."
      ],
      "explain": "Sensibilisation = souvent cognitif + affectif + conatif."
     },
     {
      "q": "Qu'est-ce qu'une campagne d'employer branding (marque employeur) ?",
-     "a": "Elle valorise l'entreprise comme employeur attractif, pour attirer des talents et fidéliser les employés.",
+     "a": "Elle valorise l'entreprise comme employeur.",
      "wrong": [
       "Elle recrute pour un poste précis via des offres d'emploi.",
       "Elle vend un produit aux employés.",
@@ -1457,9 +1457,9 @@
     },
     {
      "q": "Quelle est la différence entre employer branding et campagne de recrutement ?",
-     "a": "L'employer branding valorise l'image d'employeur ; la campagne de recrutement attire et convertit des candidats via des offres.",
+     "a": "L'une soigne l'image d'employeur, l'autre recrute.",
      "wrong": [
-      "Ce sont deux synonymes.",
+      "Ce sont deux synonymes pour la même campagne.",
       "Le recrutement concerne les clients.",
       "L'employer branding est uniquement interne."
      ],
@@ -1479,7 +1479,7 @@
      "q": "Une campagne montre les dangers de l'alcool au volant pour faire changer les comportements. Quel type de campagne ?",
      "a": "Une campagne de sensibilisation.",
      "wrong": [
-      "Une campagne d'information.",
+      "Une campagne d'information neutre.",
       "Une campagne institutionnelle.",
       "Une campagne commerciale."
      ],
@@ -1487,17 +1487,17 @@
     },
     {
      "q": "Que signifie KPI ?",
-     "a": "Key Performance Indicator : indicateur clé de performance.",
+     "a": "Key Performance Indicator.",
      "wrong": [
       "Key Public Information.",
       "Knowledge Process Index.",
-      "Keep People Interested."
+      "Keep People Interested and Active."
      ],
      "explain": "Une donnée chiffrée liée à un objectif."
     },
     {
      "q": "Quand faut-il définir les KPI ?",
-     "a": "AVANT le lancement de l'action ou de la campagne.",
+     "a": "Avant le lancement.",
      "wrong": [
       "Après la campagne uniquement.",
       "Jamais, ils se calculent tout seuls.",
@@ -1507,7 +1507,7 @@
     },
     {
      "q": "Le KPI fixe-t-il le but de la campagne ?",
-     "a": "Non : il permet de suivre le but, d'évaluer si l'objectif est atteint.",
+     "a": "Non, il sert à suivre le but.",
      "wrong": [
       "Oui, c'est lui qui définit l'objectif.",
       "Oui, il remplace la méthode SMART.",
@@ -1517,7 +1517,7 @@
     },
     {
      "q": "Quels sont les 4 rôles d'un KPI ?",
-     "a": "Mesurer la performance, ajuster la stratégie, communiquer les résultats, légitimer ses compétences.",
+     "a": "Mesurer, ajuster, communiquer, légitimer.",
      "wrong": [
       "Créer, diffuser, vendre, oublier.",
       "Attention, intérêt, désir, action.",
@@ -1527,7 +1527,7 @@
     },
     {
      "q": "Quelle est la différence entre reach (portée) et impressions ?",
-     "a": "Le reach compte les utilisateurs uniques ; les impressions comptent tous les affichages, même répétés pour la même personne.",
+     "a": "Le reach compte les personnes uniques.",
      "wrong": [
       "C'est la même chose.",
       "Le reach compte les clics, les impressions les achats.",
@@ -1577,7 +1577,7 @@
     },
     {
      "q": "Que mesure le taux de conversion ?",
-     "a": "Le pourcentage de personnes ayant effectué l'action souhaitée après exposition.",
+     "a": "La part du public qui fait l'action voulue.",
      "wrong": [
       "Le nombre d'affichages d'un contenu.",
       "Le pourcentage de clics sur les impressions.",
@@ -1587,17 +1587,17 @@
     },
     {
      "q": "Que mesure le NPS (Net Promoter Score) ?",
-     "a": "La probabilité que les clients recommandent la marque (de 0 à 10).",
+     "a": "La probabilité de recommander la marque.",
      "wrong": [
-      "Le nombre de vues d'une vidéo.",
-      "Le coût par vue.",
+      "Le nombre de vues d'une vidéo en ligne.",
+      "Le coût moyen payé par vue.",
       "Le nombre d'abonnés."
      ],
      "explain": "Fidélité et perception globale."
     },
     {
      "q": "Comment calcule-t-on le CPV (Cost Per View) ?",
-     "a": "Budget dépensé ÷ nombre de vues.",
+     "a": "Budget ÷ nombre de vues.",
      "wrong": [
       "Nombre de vues ÷ budget.",
       "Clics ÷ impressions.",
@@ -1617,17 +1617,17 @@
     },
     {
      "q": "Quel KPI convient pour l'objectif « fidéliser une communauté » ?",
-     "a": "Le taux d'abonnements ou de rétention.",
+     "a": "Le taux de rétention.",
      "wrong": [
       "Le nombre de vues.",
-      "Le CPV.",
+      "Le CPV (coût par vue).",
       "Le taux de rebond."
      ],
      "explain": "Selon le tableau du cours."
     },
     {
      "q": "Quel KPI convient pour l'objectif « améliorer l'image de marque » ?",
-     "a": "Le taux de satisfaction ou le score NPS.",
+     "a": "Le score NPS.",
      "wrong": [
       "Le nombre de visites.",
       "Le CTR.",
@@ -1687,19 +1687,19 @@
    "qcm": [
     {
      "q": "Qu'est-ce que le message selon le cours ?",
-     "a": "L'information transmise par un émetteur à un récepteur ; il sert l'objectif et articule contenu, forme et intention.",
+     "a": "L'information qu'un émetteur transmet à un récepteur.",
      "wrong": [
       "Uniquement le logo d'une marque.",
-      "Le budget de la campagne.",
-      "Le canal de diffusion."
+      "Le budget alloué à la campagne.",
+      "Le canal de diffusion choisi."
      ],
      "explain": "Contenu (ce qui est dit) ≠ forme (comment c'est dit)."
     },
     {
      "q": "Selon quoi faut-il « lire » un message ?",
-     "a": "Selon le qui, le à qui, le pourquoi, le comment, et le contexte (moment, culture).",
+     "a": "Selon l'émetteur, le public, l'objectif et le contexte.",
      "wrong": [
-      "Uniquement selon le nombre de mots.",
+      "Uniquement selon le nombre de mots utilisés.",
       "Uniquement selon les couleurs utilisées.",
       "Selon l'avis personnel du lecteur."
      ],
@@ -1707,7 +1707,7 @@
     },
     {
      "q": "Quelles sont les 3 fonctions du message selon le cours ?",
-     "a": "Informative, expressive, argumentative/persuasive.",
+     "a": "Informative, expressive, argumentative.",
      "wrong": [
       "Cognitive, affective, conative.",
       "Descendante, ascendante, transversale.",
@@ -1717,7 +1717,7 @@
     },
     {
      "q": "Qu'est-ce que la fonction expressive d'un message ?",
-     "a": "Faire connaître les sentiments ou émotions de l'émetteur.",
+     "a": "Exprimer les émotions de l'émetteur.",
      "wrong": [
       "Transmettre une information factuelle.",
       "Convaincre le récepteur.",
@@ -1727,7 +1727,7 @@
     },
     {
      "q": "Quels sont les 5 éléments pour analyser un message ?",
-     "a": "Le contenu, le style, l'objectif, le public visé, le support/format.",
+     "a": "Contenu, style, objectif, public, support.",
      "wrong": [
       "Attention, intérêt, désir, action, satisfaction.",
       "Le logo, la couleur, la typo, la forme, le nom.",
@@ -1737,7 +1737,7 @@
     },
     {
      "q": "Dans l'analyse d'un message, le « style » concerne…",
-     "a": "Le ton, le langage et la structure (comment c'est dit).",
+     "a": "Le ton, le langage, la structure.",
      "wrong": [
       "L'idée centrale et les arguments.",
       "Le public visé.",
@@ -1747,7 +1747,7 @@
     },
     {
      "q": "Quelles sont les 4 caractéristiques d'un message efficace ?",
-     "a": "Clarté et lisibilité, pertinence, crédibilité, attractivité.",
+     "a": "Clarté, pertinence, crédibilité, attractivité.",
      "wrong": [
       "Longueur, complexité, prix, quantité.",
       "Spécifique, mesurable, atteignable, temporel.",
@@ -1757,7 +1757,7 @@
     },
     {
      "q": "Que signifie le principe KISS ?",
-     "a": "Keep It Simple, Stupid : rester simple et structuré.",
+     "a": "Keep It Simple, Stupid.",
      "wrong": [
       "Keep In Strong Style.",
       "Know Instantly Simple Stories.",
@@ -1767,7 +1767,7 @@
     },
     {
      "q": "Qu'est-ce que la crédibilité d'un message ?",
-     "a": "Sa cohérence avec l'image de l'émetteur.",
+     "a": "Sa cohérence avec l'émetteur.",
      "wrong": [
       "Le fait qu'il soit très long.",
       "Le fait qu'il soit drôle.",
@@ -1777,11 +1777,11 @@
     },
     {
      "q": "Qu'est-ce que la promesse d'un message ?",
-     "a": "L'engagement implicite ou explicite de l'émetteur envers la cible : « qu'est-ce que je gagne si j'adopte ce message ? ».",
+     "a": "Ce que la cible gagne à adopter le message.",
      "wrong": [
-      "Le prix promis au client.",
+      "Le prix promis au client en magasin.",
       "Le contrat signé avec l'agence.",
-      "Le slogan obligatoirement en anglais."
+      "Le slogan, obligatoirement en anglais."
      ],
      "explain": "Le cœur de l'argumentation persuasive."
     },
@@ -1827,7 +1827,7 @@
     },
     {
      "q": "Pourquoi la promesse doit-elle être unique et univoque ?",
-     "a": "Parce qu'enrichir un message de plusieurs promesses fait tendre son efficacité vers zéro.",
+     "a": "Parce que plusieurs promesses diluent l'efficacité.",
      "wrong": [
       "Parce que la loi interdit plusieurs promesses.",
       "Parce qu'une promesse coûte cher.",
@@ -1847,7 +1847,7 @@
     },
     {
      "q": "Dans AIDA, que fait-on à l'étape « Désir » ?",
-     "a": "Mettre en avant les avantages et la valeur du produit pour donner envie de le posséder.",
+     "a": "Donner envie de posséder le produit.",
      "wrong": [
       "Attirer l'œil avec un visuel accrocheur.",
       "Pousser à acheter ou s'inscrire.",
@@ -1867,7 +1867,7 @@
     },
     {
      "q": "Qu'est-ce qu'un événement selon le cours ?",
-     "a": "Une action planifiée et temporaire visant un objectif précis auprès d'un public identifié.",
+     "a": "Une action planifiée et temporaire.",
      "wrong": [
       "Une publicité télévisée.",
       "Une communication continue sans fin.",
@@ -1877,7 +1877,7 @@
     },
     {
      "q": "Lequel de ces rôles est une fonction d'un événement ?",
-     "a": "Renforcer l'image de marque et la notoriété.",
+     "a": "Renforcer l'image et la notoriété.",
      "wrong": [
       "Remplacer la comptabilité.",
       "Supprimer la communication interne.",
@@ -1897,7 +1897,7 @@
     },
     {
      "q": "Qu'est-ce qu'un événement hybride ?",
-     "a": "Un événement qui combine présentiel et en ligne.",
+     "a": "Mêlant présentiel et en ligne.",
      "wrong": [
       "Un événement à la fois interne et externe.",
       "Un événement uniquement en ligne.",
@@ -1907,7 +1907,7 @@
     },
     {
      "q": "Le salon SIEP pour une école est un événement de quel type ?",
-     "a": "Externe, à finalité de recrutement (futures inscriptions), format physique.",
+     "a": "Externe, de recrutement, en présentiel.",
      "wrong": [
       "Interne, à finalité culturelle, format digital.",
       "Externe, commercial, format hybride.",
@@ -1917,7 +1917,7 @@
     },
     {
      "q": "Quelles sont les 3 phases de la communication événementielle ?",
-     "a": "Avant (créer l'attente), pendant (animer, médiatiser), après (prolonger l'impact, évaluer).",
+     "a": "Avant, pendant, après.",
      "wrong": [
       "Attention, intérêt, action.",
       "Encodage, transmission, décodage.",
@@ -1927,9 +1927,9 @@
     },
     {
      "q": "Un teaser vidéo publié deux semaines avant un festival correspond à quelle phase ?",
-     "a": "Avant l'événement : créer l'attente.",
+     "a": "Avant : créer l'attente.",
      "wrong": [
-      "Pendant l'événement.",
+      "Pendant l'événement : animer.",
       "Après l'événement.",
       "L'évaluation."
      ],
@@ -1940,14 +1940,14 @@
      "a": "Après : prolonger l'impact.",
      "wrong": [
       "Avant : créer l'attente.",
-      "Pendant : animer.",
+      "Pendant : animer le public.",
       "La planification."
      ],
      "explain": "Aussi : bilan, retours d'expérience, relance."
     },
     {
      "q": "Quels supports de communication sont particuliers à l'événementiel ?",
-     "a": "Les techniques immersives et expérientielles (réalité augmentée, gamification, installations interactives).",
+     "a": "Les techniques immersives.",
      "wrong": [
       "Les communiqués de presse.",
       "Les affiches.",
@@ -1957,17 +1957,17 @@
     },
     {
      "q": "À quoi sert la signalétique pendant un événement ?",
-     "a": "Orienter le public, fluidifier la circulation et valoriser l'identité visuelle de l'événement.",
+     "a": "Orienter le public et valoriser l'identité.",
      "wrong": [
-      "Remplacer le personnel d'accueil.",
-      "Vendre des billets.",
+      "Remplacer le personnel d'accueil à l'entrée.",
+      "Vendre des billets sur place.",
       "Mesurer la satisfaction."
      ],
      "explain": "Elle est aussi un critère d'évaluation."
     },
     {
      "q": "Comment évaluer un événement ?",
-     "a": "De façon quantitative (participants, ventes, retombées presse) et qualitative (satisfaction, image, notoriété).",
+     "a": "En quantité et en qualité.",
      "wrong": [
       "Uniquement en comptant les participants.",
       "Uniquement avec l'avis de l'organisateur.",
@@ -1977,7 +1977,7 @@
     },
     {
      "q": "Laquelle de ces tendances actuelles de l'événementiel est citée ?",
-     "a": "L'écoresponsabilité et la durabilité.",
+     "a": "L'écoresponsabilité.",
      "wrong": [
       "L'abandon du digital.",
       "La suppression des budgets.",

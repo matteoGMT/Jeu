@@ -3157,7 +3157,7 @@
         h('div', { class: 'rev-tools' },
           h('a', { class: 'btn', href: '/blocus.html' }, '📅 Planning de blocus'),
           REV_SUBJECTS.some(s => s.parts.some(p => (p.works || []).length)) ? h('a', { class: 'btn', href: '#/artistes' }, '🖼️ Artistes et œuvres (histoire de l\'art)') : null,
-          ...REV_SUBJECTS.filter(s => s.parts.some(p => p.concepts.length)).map(s => h('a', { class: 'btn', href: '#/notions/' + s.key }, `${s.emoji} Toutes les notions de ${s.label.toLowerCase()}`)))),
+          ...REV_SUBJECTS.filter(s => s.parts.some(p => p.concepts.length || (p.notions || []).length)).map(s => h('a', { class: 'btn', href: '#/notions/' + s.key }, `${s.emoji} Toutes les notions de ${s.label.toLowerCase()}`)))),
       h('div', { class: 'card stack' }, h('h3', {}, 'Ce que tu révises'), pickerBox),
       h('div', { class: 'card stack' }, h('h3', {}, 'C\'est parti'),
         soloBtn,
@@ -3231,7 +3231,8 @@
 
   // --- fiche de toutes les notions d'une matière, triées par partie et par thème ---
   function viewNotions(key) {
-    const subj = REV_SUBJECTS.find(s => s.key === key && s.parts.some(p => p.concepts.length));
+    const pc = p => [...p.concepts, ...(p.notions || [])];
+    const subj = REV_SUBJECTS.find(s => s.key === key && s.parts.some(p => pc(p).length));
     if (!subj) { location.hash = '#/'; return; }
     const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     let mode = store.get('rev:notions-mode') === 'az' ? 'az' : 'theme', part = 'all';
@@ -3243,10 +3244,10 @@
       h('p', { class: 'rev-f-about' }, c.def),
       c.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), c.ex) : null,
       c.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), c.tip) : null);
-    const all = subj.parts.flatMap(p => p.concepts.map(c => ({ ...c, part: p.key, partLabel: p.label, partEmoji: p.emoji, groupLabel: (p.groups || {})[c.g] || '' })));
+    const all = subj.parts.flatMap(p => pc(p).map(c => ({ ...c, part: p.key, partLabel: p.label, partEmoji: p.emoji, groupLabel: (p.groups || {})[c.g] || '' })));
     const draw = () => {
       bar.replaceChildren(...[['theme', 'Par thème'], ['az', 'De A à Z']].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (mode === k ? ' on' : ''), 'aria-pressed': String(mode === k), onclick: () => { mode = k; store.set('rev:notions-mode', k); draw(); } }, l)));
-      partBar.replaceChildren(...[['all', 'Toutes les parties'], ...subj.parts.filter(p => p.concepts.length).map(p => [p.key, `${p.emoji} ${p.label}`])].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (part === k ? ' on' : ''), 'aria-pressed': String(part === k), onclick: () => { part = k; draw(); } }, l)));
+      partBar.replaceChildren(...[['all', 'Toutes les parties'], ...subj.parts.filter(p => pc(p).length).map(p => [p.key, `${p.emoji} ${p.label}`])].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (part === k ? ' on' : ''), 'aria-pressed': String(part === k), onclick: () => { part = k; draw(); } }, l)));
       const qy = norm(search.value.trim());
       const shown = all.filter(c => (part === 'all' || c.part === part) && (!qy || norm(c.term + ' ' + c.def + ' ' + c.ex).includes(qy)));
       if (!shown.length) return list.replaceChildren(h('p', { class: 'hint' }, 'Aucune notion trouvée.'));
@@ -3277,7 +3278,9 @@
     const set = revLoad();
     if (!window.RevEngine || !set.parts.length) { location.hash = '#/'; return; }
     try {
-      const quiz = retry ? window.RevEngine.shuffle(retry, Math.random).map(q => reshuffleQ(q)) : window.RevEngine.buildQuiz(REV_SUBJECTS, set);
+      const seenKey = 'rev:seen:' + set.subject;
+      const quiz = retry ? window.RevEngine.shuffle(retry, Math.random).map(q => reshuffleQ(q)) : window.RevEngine.buildQuiz(REV_SUBJECTS, { ...set, seen: store.get(seenKey) || [] });
+      if (!retry) store.set(seenKey, window.RevEngine.markSeen(store.get(seenKey) || [], quiz));
       solo = { quiz, i: 0, picks: [], sel: [], set, corr: set.corr === 'end' ? 'end' : 'each' };
     } catch (e) { toast(e.message); location.hash = '#/'; return; }
     drawSolo();
@@ -3324,7 +3327,14 @@
   }
   // fiche de l'œuvre, montrée après la réponse
   function revFiche(f) {
-    if (f.kind === 'note') return h('section', { class: 'rev-fiche' }, h('p', { class: 'rev-f-about' }, f.text), h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), f.ex.replace(/^Exemple( pour [^:]+)? ?: ?/, '')));
+    if (f.kind === 'note') return h('section', { class: 'rev-fiche' },
+      h('p', { class: 'rev-f-about' }, f.text),
+      f.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), f.ex.replace(/^Exemple( pour [^:]+)? ?: ?/, '')) : null,
+      f.notion ? h('div', { class: 'rev-f-notion' },
+        h('h3', {}, f.notion.term),
+        h('p', { class: 'rev-f-about' }, f.notion.def),
+        !f.ex && f.notion.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), f.notion.ex) : null,
+        f.notion.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), f.notion.tip) : null) : null);
     if (f.kind === 'notion') return h('section', { class: 'rev-fiche', 'aria-label': 'La notion' },
       f.group ? h('p', { class: 'rev-f-group' }, f.group) : null,
       h('h3', {}, f.term),
@@ -3398,13 +3408,48 @@
         wrong.length ? h('button', { class: 'btn accent', onclick: () => { viewSolo(wrong.map(w => w.q)); window.scrollTo(0, 0); } }, `Refaire mes erreurs (${wrong.length})`) : null,
         h('button', { class: wrong.length ? 'btn' : 'btn accent', onclick: () => { viewSolo(); window.scrollTo(0, 0); } }, 'Nouvelle série'),
         h('a', { class: 'btn ghost', href: '#/' }, 'Changer de chapitres')),
-      wrong.length ? h('div', { class: 'card stack' }, h('h3', {}, 'À revoir'),
-        h('ol', { class: 'rev-errors' }, wrong.map(({ q, k }) => h('li', {},
-          q.img ? h('img', { class: 'rev-e-img', src: `/revision/${q.img}`, alt: '', loading: 'lazy' }) : null,
-          h('p', { class: 'rev-e-q' }, q.prompt, q.quote ? h('span', {}, ` « ${q.quote} »`) : null),
-          h('p', {}, h('span', { class: 'bad-t' }, '✗ ', q.options[picks[k]])),
-          h('p', {}, h('span', { class: 'good-t' }, '✓ ', q.options[q.answer])),
-          h('p', { class: 'hint' }, q.explain))))) : null));
+      revRecap(quiz.map((q, k) => ({ q, pick: picks[k] })).slice(0, solo.corr === 'end' ? quiz.length : Math.max(0, ...picks.map((p, k) => p !== undefined ? k + 1 : 0))))));
+  }
+  // récap de fin : tout ce qui a été vu, trié par partie, avec la bonne réponse et l'explication à déplier
+  function revRecap(items) {
+    items = items.filter(it => it.q);
+    if (!items.length) return null;
+    const has = v => v !== undefined && v !== null;
+    const title = q => q.fiche && q.fiche.kind === 'notion' ? q.fiche.term : q.fiche && q.fiche.title ? `« ${q.fiche.title} », ${q.fiche.artist}` : q.fiche && q.fiche.notion ? q.fiche.notion.term : null;
+    const seenTitles = [...new Set(items.map(it => title(it.q)).filter(Boolean))];
+    let only = 'all';
+    const box = h('div', { class: 'stack' });
+    const tabs = h('div', { class: 'rev-chips' });
+    const draw = () => {
+      const errs = items.filter(it => has(it.pick) && it.pick !== it.q.answer);
+      tabs.replaceChildren(...[['all', `Tout (${items.length})`], ['err', `Mes erreurs (${errs.length})`]].map(([k, l]) =>
+        h('button', { type: 'button', class: 'rev-chip' + (only === k ? ' on' : ''), 'aria-pressed': String(only === k), onclick: () => { only = k; draw(); } }, l)));
+      const list = only === 'err' ? errs : items;
+      const parts = [...new Set(list.map(it => it.q.partLabel))];
+      box.replaceChildren(...(list.length ? parts.flatMap(pl => {
+        const group = list.filter(it => it.q.partLabel === pl);
+        return [h('h4', { class: 'rc-part' }, `${group[0].q.partEmoji || ''} ${pl}`), h('ol', { class: 'rc-list' }, group.map(({ q, pick }) => {
+          const ok = has(pick) && pick === q.answer;
+          return h('li', { class: 'rc-item ' + (!has(pick) ? 'skip' : ok ? 'ok' : 'ko') },
+            h('details', {},
+              h('summary', {},
+                h('span', { class: 'rc-mark', 'aria-label': !has(pick) ? 'Sans réponse' : ok ? 'Bonne réponse' : 'Erreur' }, !has(pick) ? '–' : ok ? '✓' : '✗'),
+                h('span', { class: 'rc-txt' }, title(q) ? h('b', {}, title(q)) : null, h('span', {}, title(q) ? ` · ${q.prompt}` : q.prompt))),
+              h('div', { class: 'rc-body' },
+                q.img ? h('img', { class: 'rev-e-img', src: `/revision/${q.img}`, alt: '', loading: 'lazy' }) : null,
+                q.quote ? h('p', { class: 'rev-e-q' }, `« ${q.quote} »`) : null,
+                has(pick) && !ok ? h('p', {}, h('span', { class: 'bad-t' }, '✗ Ta réponse : ', q.options[pick])) : null,
+                h('p', {}, h('span', { class: 'good-t' }, '✓ ', q.options[q.answer])),
+                q.fiche ? revFiche(q.fiche) : h('p', { class: 'hint' }, q.explain))));
+        }))];
+      }) : [h('p', { class: 'hint' }, 'Aucune erreur, bravo !')]));
+    };
+    draw();
+    return h('div', { class: 'card stack rc' },
+      h('h3', {}, 'Récap de ce que tu as vu'),
+      seenTitles.length ? h('p', { class: 'hint' }, `${seenTitles.length} notion${seenTitles.length > 1 ? 's' : ''} ou œuvre${seenTitles.length > 1 ? 's' : ''} : ${seenTitles.slice(0, 12).join(', ')}${seenTitles.length > 12 ? '…' : ''}`) : null,
+      h('p', { class: 'hint' }, 'Touche une question pour revoir l\'explication.'),
+      tabs, box);
   }
 
   // --- groupe ---
@@ -3471,6 +3516,7 @@
         h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || String(i + 1)), avatar(r),
         h('span', { class: 'rname' }, h('b', {}, r.name), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.ok}/${r.n} bonnes réponses`)),
         h('span', { class: 'pu-score', style: `background:hsl(${Math.round(r.pct * 1.2)},70%,85%)` }, `${r.pct} %`))))));
+    if ((F.recap || []).length) out.push(revRecap(F.recap.map(x => ({ q: x.q, pick: x.picks ? x.picks[S.you] : undefined }))));
     return out;
   }
 
