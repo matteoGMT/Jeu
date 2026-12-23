@@ -154,14 +154,17 @@
     const quiz = seeds.map((sd, i) => {
       const base = { n: i + 1, id: sid(sd), part: sd.part.key, partLabel: sd.part.label, partEmoji: sd.part.emoji };
       if (sd.type === 'work') return workQuestion(sd, base);
-      const note = x => {
+      // wrongs : pour chaque proposition fausse affichée, pourquoi elle est fausse (champ wx, parallèle à wrong)
+      const note = (x, wrongs) => {
         const nt = x.n && notionsByTerm[x.n];
-        if (!x.ex && !nt) return {};
-        return { fiche: { kind: 'note', text: x.explain, ex: x.ex || '', notion: nt ? { term: nt.term, def: nt.def, ex: nt.ex || '', tip: nt.tip || '' } : null } };
+        if (!x.ex && !nt && !(wrongs && wrongs.length)) return {};
+        return { fiche: { kind: 'note', text: x.explain, ex: x.ex || '', notion: nt ? { term: nt.term, def: nt.def, ex: nt.ex || '', tip: nt.tip || '' } : null, wrongs: wrongs || [] } };
       };
       if (sd.type === 'qcm') {
         const opts4 = shuffle([sd.x.a, ...shuffle(sd.x.wrong, rnd).slice(0, 3)], rnd);
-        return { ...base, kind: 'qcm', prompt: sd.x.q, options: opts4, answer: opts4.indexOf(sd.x.a), explain: sd.x.explain, ...note(sd.x) };
+        const wx = sd.x.wx || [];
+        const wrongs = wx.length ? opts4.filter(o => o !== sd.x.a).map(o => ({ text: o, why: wx[sd.x.wrong.indexOf(o)] || '' })).filter(w => w.why) : [];
+        return { ...base, kind: 'qcm', prompt: sd.x.q, options: opts4, answer: opts4.indexOf(sd.x.a), explain: sd.x.explain, ...note(sd.x, wrongs) };
       }
       if (sd.type === 'vf') {
         return { ...base, kind: 'vf', prompt: 'Vrai ou faux ?', quote: sd.x.s, options: ['Vrai', 'Faux'], answer: sd.x.v ? 0 : 1, explain: sd.x.explain, ...note(sd.x) };

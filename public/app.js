@@ -3334,7 +3334,10 @@
         h('h3', {}, f.notion.term),
         h('p', { class: 'rev-f-about' }, f.notion.def),
         !f.ex && f.notion.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), f.notion.ex) : null,
-        f.notion.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), f.notion.tip) : null) : null);
+        f.notion.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), f.notion.tip) : null) : null,
+      f.wrongs && f.wrongs.length ? h('div', { class: 'rev-f-wrongs' },
+        h('h4', {}, 'Et les autres réponses ?'),
+        h('ul', {}, f.wrongs.map(w => h('li', {}, h('b', {}, w.text), ' ', w.why)))) : null);
     if (f.kind === 'notion') return h('section', { class: 'rev-fiche', 'aria-label': 'La notion' },
       f.group ? h('p', { class: 'rev-f-group' }, f.group) : null,
       h('h3', {}, f.term),
