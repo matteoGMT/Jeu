@@ -40,6 +40,8 @@ const PURETE = require('./purete-questions');
 const POLITIQUE = require('./politique-questions');
 const CN_WORDS = require('./mots-codes');
 const CQ_MAP = require('./public/conquete-carte.js');
+// cartes de Conquête : la classique + celles avec lacs et montagnes
+const CQ_MAPS = { classique: { ...CQ_MAP, key: 'classique', title: 'Le Continent' }, ...require('./public/conquete-cartes.js') };
 const GAMES = ['tu-preferes', 'qui-de-nous', 'meilleure-reponse', 'imposteur', 'reponses', 'mission', 'meme', 'codes', 'conquete', 'roulette', 'blackjack', 'purete', 'politique', 'revision'];
 // Deux sites, un seul code : SITE_MODE=revision → « Fini les bêtises » (révisions uniquement)
 const SITE_MODE = process.env.SITE_MODE === 'revision' ? 'revision' : 'fun';
@@ -141,7 +143,7 @@ function createRoom(game) {
     dms: [],                 // messages privés (chacun ne reçoit que les siens)
     cn: null,                // Agents Secrets
     cq: null,                // Conquête Express
-    cqSet: { size: 'auto', timer: 90, fog: true, spy: true },
+    cqSet: { size: 'auto', timer: 90, fog: true, spy: true, map: 'classique', mode: 'solo', win: 0 },
     cnSet: { mode: 'auto', mute: true },
     ruSet: { timer: 25 },
     bjSet: { timer: 20 },
@@ -815,9 +817,14 @@ function raPrivate(room, pid) {
 // ---------- Conquête Express ----------
 // Économie : chaque manche, chaque joueur reçoit des pièces et les dépense dans la boutique
 // (soldats, trébuchets, forts, remparts, ports, bateaux). Les ordres sont donnés en secret puis résolus en même temps.
-const CQ_Z = Object.fromEntries(CQ_MAP.zones.map(z => [z.id, z]));
+const cqM = q => CQ_MAPS[(q && q.map) || 'classique'] || CQ_MAPS.classique;
 const CQ_MAX_PLAYERS = 6;
-const CQ_PRICE = { soldat: 2, treb: 8, fort: 10, mur: 2, port: 8, bateau: 5 };
+const CQ_PRICE = { soldat: 2, treb: 8, fort: 10, mur: 2, port: 8, bateau: 5, champ: 5, village: 15 };
+const CQ_FIELD = 1;        // pièces par manche et par champ
+const CQ_VILLAGE = 3;      // soldats par manche et par village
+// mode équipes : deux joueurs de la même équipe sont alliés (ni attaque ni rempart entre eux, vision partagée)
+const cqAlly = (q, a, b) => a != null && b != null && (a === b || (!!q.team && q.team[a] !== undefined && q.team[a] === q.team[b]));
+const cqSide = (q, pid) => q.team ? 't' + q.team[pid] : pid;
 const CQ_BOAT = 10;        // places par bateau
 const CQ_TRADE = 3;        // pièces par manche et par route commerciale, pour chacun des deux
 const CQ_MAX_TRADES = 3;   // routes commerciales par joueur
@@ -838,35 +845,64 @@ function cqSize(room, n) {
   const s = room.cqSet.size;
   return s === 'auto' ? (n <= 2 ? 'petite' : n <= 4 ? 'moyenne' : 'grande') : s;
 }
-function cqDist(active, from) {
+function cqDist(ZZ, active, from) {
   const dist = { [from]: 0 }; const qq = [from];
-  while (qq.length) { const x = qq.shift(); for (const y of CQ_Z[x].nb) if (active.has(y) && dist[y] === undefined) { dist[y] = dist[x] + 1; qq.push(y); } }
+  while (qq.length) { const x = qq.shift(); for (const y of ZZ[x].nb) if (active.has(y) && dist[y] === undefined) { dist[y] = dist[x] + 1; qq.push(y); } }
   return dist;
 }
 function cqStart(room) {
   const online = connectedPlayers(room);
   if (online.length < 2) return 'Il faut au moins 2 joueurs.';
   if (online.length > CQ_MAX_PLAYERS) return `${CQ_MAX_PLAYERS} joueurs maximum pour Conquête Express.`;
+  const teams = room.cqSet.mode === 'equipes';
+  if (teams && (online.length < 4 || online.length % 2)) return 'Le mode équipes se joue à 4 ou 6 joueurs (équipes de 2).';
   cqClearTimer(room);
+  const M = CQ_MAPS[room.cqSet.map] || CQ_MAPS.classique, ZZ = M.zones;
   const size = cqSize(room, online.length);
-  const regions = CQ_MAP.sets[size];
-  const zones = CQ_MAP.zones.filter(z => regions.includes(z.region)).map(z => z.id);
+  const regions = M.sets[size];
+  const zones = M.zones.filter(z => regions.includes(z.region)).map(z => z.id);
   const active = new Set(zones);
   const players = shuffle(online.map(p => p.id));
+  const team = teams ? Object.fromEntries(players.map((p, i) => [p, Math.floor(i / 2)])) : null;
   const owner = {}, troops = {};
-  for (const z of zones) { owner[z] = null; troops[z] = CQ_Z[z].isl ? 3 : 2; }
+  for (const z of zones) { owner[z] = null; troops[z] = ZZ[z].isl ? 3 : 2; }
   // départs : 2 zones voisines par joueur sur le continent, le plus loin possible des autres
-  const taken = [];
-  for (const pid of players) {
-    const far = z => taken.length ? Math.min(...taken.map(t => { const d = cqDist(active, t)[z]; return d === undefined ? 99 : d; })) : 0;
-    const free = zones.filter(z => owner[z] === null && !CQ_Z[z].isl);
-    const best = Math.max(...free.map(far));
-    const a = pick(free.filter(z => far(z) === best));
-    owner[a] = pid; troops[a] = 5; taken.push(a);
-    const nbs = CQ_Z[a].nb.filter(z => active.has(z) && owner[z] === null && !CQ_Z[z].isl);
-    if (nbs.length) { const b = nbs.reduce((x, y) => (far(y) > far(x) ? y : x)); owner[b] = pid; troops[b] = 5; taken.push(b); }
+  // (en équipes : le coéquipier s'installe à 2 ou 3 zones de son allié)
+  const taken = [], takenBy = {};
+  const dists = {};
+  const D = z => (dists[z] = dists[z] || cqDist(ZZ, active, z));
+  // équipes : des bases aussi éloignées que possible les unes des autres (aux extrémités de la carte)
+  const bases = [];
+  if (team) {
+    const land = zones.filter(z => !ZZ[z].isl);
+    const dd = (a, b) => { const d = D(a)[b]; return d === undefined ? 99 : d; };
+    const ref = pick(land); bases.push(land.reduce((x, y) => (dd(ref, y) > dd(ref, x) ? y : x)));
+    while (bases.length < players.length / 2) bases.push(land.filter(z => !bases.includes(z)).reduce((x, y) => (Math.min(...bases.map(b => dd(b, y))) > Math.min(...bases.map(b => dd(b, x))) ? y : x)));
+    bases.splice(0, bases.length, ...shuffle(bases));
   }
-  room.cq = { size, zones, owner, troops, treb: {}, forts: {}, ports: {}, boats: {}, walls: {},
+  // en équipes : d'abord un joueur par équipe (sur sa base), puis les coéquipiers
+  const placeOrder = team ? [...players.filter((_, i) => i % 2 === 0), ...players.filter((_, i) => i % 2 === 1)] : players;
+  for (const pid of placeOrder) {
+    const foesT = taken.filter(t => !team || team[takenBy[t]] !== team[pid]);
+    const far = z => foesT.length ? Math.min(...foesT.map(t => { const d = D(t)[z]; return d === undefined ? 99 : d; })) : 0;
+    const free = zones.filter(z => owner[z] === null && !ZZ[z].isl);
+    const mate = team ? taken.find(t => team[takenBy[t]] === team[pid]) : undefined;
+    let a;
+    if (team && mate === undefined) a = bases[team[pid]];
+    else if (mate !== undefined) {
+      const near = free.filter(z => { const d = D(mate)[z]; return d >= 2 && d <= 3; });
+      const pool = near.length ? near : free;
+      const best = Math.max(...pool.map(far));
+      a = pick(pool.filter(z => far(z) === best));
+    } else {
+      const best = Math.max(...free.map(far));
+      a = pick(free.filter(z => far(z) === best));
+    }
+    owner[a] = pid; troops[a] = 5; taken.push(a); takenBy[a] = pid;
+    const nbs = ZZ[a].nb.filter(z => active.has(z) && owner[z] === null && !ZZ[z].isl);
+    if (nbs.length) { const b = nbs.reduce((x, y) => (far(y) > far(x) ? y : x)); owner[b] = pid; troops[b] = 5; taken.push(b); takenBy[b] = pid; }
+  }
+  room.cq = { map: M.key, size, zones, owner, troops, treb: {}, forts: {}, ports: {}, boats: {}, walls: {}, fields: {}, villages: {}, team,
     players, colors: Object.fromEntries(players.map((p, i) => [p, i])),
     coins: Object.fromEntries(players.map(p => [p, 0])), income: {}, trades: [], offers: [],
     round: 0, set: { ...room.cqSet }, orders: new Map(), ready: new Set(),
@@ -881,21 +917,25 @@ const cqZonesOf = (q, pid) => q.zones.filter(z => q.owner[z] === pid);
 const cqHasPort = (q, pid) => q.zones.some(z => q.owner[z] === pid && q.ports[z]);
 const cqRoutes = (q, pid) => q.trades.filter(t => t.a === pid || t.b === pid);
 function cqRegionsHeld(q, pid) {
-  return CQ_MAP.regions.filter(r => CQ_MAP.sets[q.size].includes(r.id) && r.zones.every(z => q.owner[z] === pid));
+  const M = cqM(q);
+  return M.regions.filter(r => M.sets[q.size].includes(r.id) && r.zones.every(z => q.owner[z] === pid));
 }
 function cqIncome(q, pid) {
-  const zones = cqZonesOf(q, pid).length;
+  const mine = cqZonesOf(q, pid);
+  const zones = mine.length;
   const regions = cqRegionsHeld(q, pid).reduce((a, r) => a + r.bonus * 2, 0);
   const trade = cqRoutes(q, pid).length * CQ_TRADE;
-  return { base: 4, zones, regions, trade, total: 4 + zones + regions + trade };
+  const fields = mine.filter(z => q.fields[z]).length * CQ_FIELD;
+  const recruits = mine.filter(z => q.villages[z]).length * CQ_VILLAGE;
+  return { base: 4, zones, regions, trade, fields, recruits, total: 4 + zones + regions + trade + fields };
 }
 // frontières d'une région où tu touches un adversaire et qui n'ont pas encore de rempart
 function cqWallSegs(q, pid, r) {
-  const reg = CQ_MAP.regions[r], out = [];
-  if (!reg || !CQ_MAP.sets[q.size].includes(r)) return out;
+  const M = cqM(q), reg = M.regions[r], out = [];
+  if (!reg || !M.sets[q.size].includes(r)) return out;
   for (const z of reg.zones) {
     if (q.owner[z] !== pid) continue;
-    for (const n of CQ_Z[z].nb) if (q.zones.includes(n) && q.owner[n] && q.owner[n] !== pid && !q.walls[`${z}>${n}`]) out.push([z, n]);
+    for (const n of M.zones[z].nb) if (q.zones.includes(n) && q.owner[n] && !cqAlly(q, q.owner[n], pid) && !q.walls[`${z}>${n}`]) out.push([z, n]);
   }
   return out;
 }
@@ -905,6 +945,8 @@ function cqRound(room) {
   q.round += 1;
   q.orders = new Map(); q.ready = new Set(); q.spied = {};
   for (const p of cqAlive(q)) { const inc = cqIncome(q, p); q.income[p] = inc; q.coins[p] = (q.coins[p] || 0) + inc.total; }
+  // villages : de nouvelles recrues chaque manche (pas à la première)
+  if (q.round > 1) for (const z of q.zones) if (q.villages[z] && q.owner[z] && !q.eliminated.includes(q.owner[z])) q.troops[z] += CQ_VILLAGE;
   room.round = q.round;
   if (q.set.timer) {
     q.endsAt = Date.now() + q.set.timer * 1000;
@@ -913,18 +955,19 @@ function cqRound(room) {
 }
 function cqVisible(q, pid) {
   if (!q.set.fog || !q.players.includes(pid) || q.eliminated.includes(pid) || q.winner) return null; // tout visible
-  const v = new Set();
-  for (const z of cqZonesOf(q, pid)) {
+  const v = new Set(), ZZ = cqM(q).zones;
+  for (const z of q.zones.filter(z => cqAlly(q, q.owner[z], pid))) { // ses zones et celles de son allié
     v.add(z);
-    for (const n of CQ_Z[z].nb) v.add(n);
-    if (q.ports[z]) for (const n of CQ_Z[z].sea) v.add(n); // depuis un port, on voit les côtes d'en face
+    for (const n of ZZ[z].nb) v.add(n);
+    if (q.ports[z]) for (const n of ZZ[z].sea) v.add(n); // depuis un port, on voit les côtes d'en face
   }
   for (const z of q.spied[pid] || []) v.add(z);
   return v;
 }
-const cqEmptyBuy = () => ({ soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [] });
+const cqEmptyBuy = () => ({ soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [], champ: [], village: [] });
 // nettoie et vérifie les ordres d'un joueur ; renvoie une erreur ou l'ordre propre
 function cqCleanOrders(q, pid, body) {
+  const ZZ = cqM(q).zones;
   const mine = new Set(cqZonesOf(q, pid));
   const B = body.buy && typeof body.buy === 'object' ? body.buy : {};
   const buy = cqEmptyBuy();
@@ -947,11 +990,13 @@ function cqCleanOrders(q, pid, body) {
     }
     return null;
   };
-  let e = list(B.port, CQ_PRICE.port, 'port', z => !mine.has(z) ? 'Tu ne peux construire que sur tes zones.' : !CQ_Z[z].coast ? `${CQ_Z[z].name} n'est pas au bord de la mer.` : q.ports[z] ? `${CQ_Z[z].name} a déjà un port.` : null)
-    || list(B.fort, CQ_PRICE.fort, 'fort', z => !mine.has(z) ? 'Tu ne peux construire que sur tes zones.' : q.forts[z] ? `${CQ_Z[z].name} a déjà un fort.` : null)
+  let e = list(B.port, CQ_PRICE.port, 'port', z => !mine.has(z) ? 'Tu ne peux construire que sur tes zones.' : !ZZ[z].coast ? `${ZZ[z].name} n'est pas au bord de la mer.` : q.ports[z] ? `${ZZ[z].name} a déjà un port.` : null)
+    || list(B.fort, CQ_PRICE.fort, 'fort', z => !mine.has(z) ? 'Tu ne peux construire que sur tes zones.' : q.forts[z] ? `${ZZ[z].name} a déjà un fort.` : null)
+    || list(B.champ, CQ_PRICE.champ, 'champ', z => !mine.has(z) ? 'Tu ne peux construire que sur tes zones.' : q.fields[z] ? `${ZZ[z].name} a déjà un champ.` : null)
+    || list(B.village, CQ_PRICE.village, 'village', z => !mine.has(z) ? 'Tu ne peux construire que sur tes zones.' : q.villages[z] ? `${ZZ[z].name} a déjà un village.` : null)
     || count(B.soldat, 300, CQ_PRICE.soldat, 'soldat')
     || count(B.treb, 30, CQ_PRICE.treb, 'treb')
-    || count(B.bateau, 10, CQ_PRICE.bateau, 'bateau', z => q.ports[z] || buy.port.includes(z) ? null : `Il faut un port à ${CQ_Z[z].name} pour construire un bateau.`);
+    || count(B.bateau, 10, CQ_PRICE.bateau, 'bateau', z => q.ports[z] || buy.port.includes(z) ? null : `Il faut un port à ${ZZ[z].name} pour construire un bateau.`);
   if (e) return e;
   for (const v of Array.isArray(B.mur) ? B.mur.slice(0, 20) : []) {
     const r = Number(v);
@@ -965,19 +1010,20 @@ function cqCleanOrders(q, pid, body) {
   for (const m of Array.isArray(body.moves) ? body.moves.slice(0, 80) : []) {
     const from = Number(m.from), to = Number(m.to), n = Number(m.n || 0), t = Number(m.t || 0), sea = m.sea === true;
     if (!mine.has(from) || !q.zones.includes(to) || from === to) return 'Ordre invalide.';
+    if (q.owner[to] !== pid && cqAlly(q, q.owner[to], pid)) return `${ZZ[to].name} appartient à ton allié : tu ne peux pas y envoyer de troupes.`;
     if (!Number.isInteger(n) || !Number.isInteger(t) || n < 0 || t < 0 || n + t < 1) return 'Nombre de troupes invalide.';
     if (sea) {
-      if (!CQ_Z[from].sea.includes(to)) return `${CQ_Z[to].name} est hors de portée des bateaux.`;
-      if (!q.ports[from] && !buy.port.includes(from)) return `Il faut un port à ${CQ_Z[from].name} pour partir en bateau.`;
+      if (!ZZ[from].sea.includes(to)) return `${ZZ[to].name} est hors de portée des bateaux.`;
+      if (!q.ports[from] && !buy.port.includes(from)) return `Il faut un port à ${ZZ[from].name} pour partir en bateau.`;
       seaUse[from] = (seaUse[from] || 0) + n + t;
       const boats = (q.boats[from] || 0) + (buy.bateau[from] || 0);
-      if (seaUse[from] > boats * CQ_BOAT) return boats ? `Pas assez de bateaux à ${CQ_Z[from].name} (${CQ_BOAT} places par bateau).` : `Il faut un bateau à ${CQ_Z[from].name}.`;
-    } else if (!CQ_Z[from].nb.includes(to)) return 'Ordre invalide : zones non voisines.';
+      if (seaUse[from] > boats * CQ_BOAT) return boats ? `Pas assez de bateaux à ${ZZ[from].name} (${CQ_BOAT} places par bateau).` : `Il faut un bateau à ${ZZ[from].name}.`;
+    } else if (!ZZ[from].nb.includes(to)) return 'Ordre invalide : zones non voisines.';
     if (t > 0 && n < 1 && !mine.has(to)) return 'Un trébuchet doit être accompagné d\'au moins 1 soldat pour attaquer.';
     usedS[from] = (usedS[from] || 0) + n;
-    if (usedS[from] > q.troops[from] + (buy.soldat[from] || 0) - 1) return `Pas assez de soldats à ${CQ_Z[from].name} (il faut en laisser 1).`;
+    if (usedS[from] > q.troops[from] + (buy.soldat[from] || 0) - 1) return `Pas assez de soldats à ${ZZ[from].name} (il faut en laisser 1).`;
     usedT[from] = (usedT[from] || 0) + t;
-    if (usedT[from] > (q.treb[from] || 0) + (buy.treb[from] || 0)) return `Pas assez de trébuchets à ${CQ_Z[from].name}.`;
+    if (usedT[from] > (q.treb[from] || 0) + (buy.treb[from] || 0)) return `Pas assez de trébuchets à ${ZZ[from].name}.`;
     moves.push({ from, to, n, t, sea });
   }
   return { buy, moves, cost };
@@ -1003,6 +1049,8 @@ function cqResolve(room) {
     const mineZ = z => q.owner[z] === pid;
     for (const z of b.port) if (mineZ(z) && !q.ports[z] && c >= P.port) { c -= P.port; q.ports[z] = true; ev.push({ t: 'build', k: 'port', z, p: pid }); }
     for (const z of b.fort) if (mineZ(z) && !q.forts[z] && c >= P.fort) { c -= P.fort; q.forts[z] = true; ev.push({ t: 'build', k: 'fort', z, p: pid }); }
+    for (const z of b.champ || []) if (mineZ(z) && !q.fields[z] && c >= P.champ) { c -= P.champ; q.fields[z] = true; ev.push({ t: 'build', k: 'champ', z, p: pid }); }
+    for (const z of b.village || []) if (mineZ(z) && !q.villages[z] && c >= P.village) { c -= P.village; q.villages[z] = true; ev.push({ t: 'build', k: 'village', z, p: pid }); }
     for (const r of b.mur) {
       const segs = cqWallSegs(q, pid, r);
       if (segs.length && c >= segs.length * P.mur) { c -= segs.length * P.mur; for (const [z, n] of segs) q.walls[`${z}>${n}`] = true; ev.push({ t: 'build', k: 'mur', r, p: pid, n: segs.length, z: segs[0][0] }); }
@@ -1024,6 +1072,7 @@ function cqResolve(room) {
       seaUsed[m.from] = (seaUsed[m.from] || 0) + n + t;
     }
     const attack = before.owner[m.to] !== pid;
+    if (attack && cqAlly(q, before.owner[m.to], pid)) continue; // pas d'attaque entre alliés
     if (n + t < 1 || (attack && n < 1)) continue;
     q.troops[m.from] -= n; q.treb[m.from] = (q.treb[m.from] || 0) - t;
     moves.push({ p: pid, from: m.from, to: m.to, n, t, sea: !!m.sea, attack });
@@ -1046,10 +1095,13 @@ function cqResolve(room) {
     const z = Number(tz);
     const sides = {};
     for (const m of list) {
-      const s = sides[m.p] = sides[m.p] || { p: m.p, n: 0, t: 0, from: [], land: [], sea: false };
-      s.n += m.n; s.t += m.t; s.from.push(m.from);
+      const k = cqSide(q, m.p);
+      const s = sides[k] = sides[k] || { p: m.p, n: 0, t: 0, from: [], land: [], sea: false, by: {} };
+      s.n += m.n; s.t += m.t; s.from.push(m.from); s.by[m.p] = (s.by[m.p] || 0) + m.n;
       if (m.sea) s.sea = true; else s.land.push([m.from, m.n]);
     }
+    // deux alliés qui attaquent ensemble : la zone revient à celui qui a envoyé le plus de soldats
+    for (const s of Object.values(sides)) s.p = Object.keys(s.by).sort((a, b) => s.by[b] - s.by[a])[0];
     const att = Object.values(sides).sort((x, y) => y.n - x.n);
     const startAtt = att.map(x => ({ p: x.p, n: x.n, t: x.t, from: x.from, sea: x.sea }));
     let cur = att[0];
@@ -1059,7 +1111,7 @@ function cqResolve(room) {
     }
     const defP = q.owner[z], defN = q.troops[z];
     if (!cur.p || cur.n <= 0) { ev.push({ t: 'attack', z, att: startAtt, def: defP, dn: defN, win: defP, left: defN, multi: att.length > 1 }); continue; }
-    if (defP === cur.p) { q.troops[z] += cur.n; q.treb[z] = (q.treb[z] || 0) + cur.t; continue; }
+    if (cqAlly(q, defP, cur.p)) { q.troops[z] += cur.n; q.treb[z] = (q.treb[z] || 0) + cur.t; continue; }
     // siège : chaque trébuchet détruit un fort ou un rempart avant l'assaut
     const siege = []; let tl = cur.t;
     if (tl > 0 && q.forts[z]) { delete q.forts[z]; tl--; siege.push('fort'); }
@@ -1090,8 +1142,14 @@ function cqResolve(room) {
   q.last = { round: q.round, ev, before };
   q.history.push({ round: q.round, counts: Object.fromEntries(q.players.map(p => [p, cqZonesOf(q, p).length])) });
   const still = cqAlive(q);
-  // pas de limite de manches : on joue jusqu'au dernier survivant (garde-fou à 300 manches)
-  if (still.length <= 1 || q.round >= 300) return cqEnd(room);
+  const sidesLeft = new Set(still.map(p => cqSide(q, p)));
+  // victoire au pourcentage de la carte (si l'hôte l'a choisie)
+  const goal = q.set.win ? Math.ceil(q.zones.length * q.set.win / 100) : 0;
+  const share = {};
+  for (const z of q.zones) if (q.owner[z]) share[cqSide(q, q.owner[z])] = (share[cqSide(q, q.owner[z])] || 0) + 1;
+  const reached = goal && Object.values(share).some(n => n >= goal);
+  // sinon pas de limite de manches : on joue jusqu'au dernier survivant (garde-fou à 300 manches)
+  if (sidesLeft.size <= 1 || reached || q.round >= 300) return cqEnd(room);
   cqRound(room);
 }
 function cqEnd(room) {
@@ -1099,19 +1157,32 @@ function cqEnd(room) {
   cqClearTimer(room);
   q.endsAt = null;
   const tot = p => cqZonesOf(q, p).reduce((a, z) => a + q.troops[z], 0);
-  q.ranking = q.players.map(p => ({ id: p, zones: cqZonesOf(q, p).length, troops: tot(p), out: q.eliminated.indexOf(p) }))
-    .sort((a, b) => b.zones - a.zones || b.troops - a.troops || b.out - a.out);
-  q.winner = q.ranking[0].id;
-  [3, 2, 1].forEach((pts, i) => { const r = q.ranking[i]; if (r && (r.zones > 0 || i === 0)) q.scores.set(r.id, (q.scores.get(r.id) || 0) + pts); });
+  const rows = q.players.map(p => ({ id: p, zones: cqZonesOf(q, p).length, troops: tot(p), out: q.eliminated.indexOf(p) }));
+  if (q.team) {
+    // équipes : classement de l'équipe (zones cumulées), puis des joueurs dans l'équipe
+    const T = {};
+    for (const r of rows) { const t = q.team[r.id]; T[t] = T[t] || { zones: 0, troops: 0 }; T[t].zones += r.zones; T[t].troops += r.troops; }
+    for (const r of rows) { r.team = q.team[r.id]; r.tz = T[r.team].zones; r.tt = T[r.team].troops; }
+    q.ranking = rows.sort((a, b) => b.tz - a.tz || b.tt - a.tt || a.team - b.team || b.zones - a.zones);
+    q.winner = q.ranking[0].id; q.winTeam = q.ranking[0].team;
+    const order = [...new Set(q.ranking.map(r => r.team))];
+    order.forEach((t, i) => { const pts = [3, 1, 0][i] || 0; if (pts) for (const r of q.ranking) if (r.team === t) q.scores.set(r.id, (q.scores.get(r.id) || 0) + pts); });
+  } else {
+    q.ranking = rows.sort((a, b) => b.zones - a.zones || b.troops - a.troops || b.out - a.out);
+    q.winner = q.ranking[0].id;
+    [3, 2, 1].forEach((pts, i) => { const r = q.ranking[i]; if (r && (r.zones > 0 || i === 0)) q.scores.set(r.id, (q.scores.get(r.id) || 0) + pts); });
+  }
   room.phase = 'final';
 }
 function cqState(room) {
   const q = room.cq;
-  const base = { set: room.cqSet, maxPlayers: CQ_MAX_PLAYERS, price: CQ_PRICE, boat: CQ_BOAT, tradeGain: CQ_TRADE, maxTrades: CQ_MAX_TRADES };
+  const base = { set: room.cqSet, maxPlayers: CQ_MAX_PLAYERS, price: CQ_PRICE, boat: CQ_BOAT, tradeGain: CQ_TRADE, maxTrades: CQ_MAX_TRADES, fieldGain: CQ_FIELD, villageGain: CQ_VILLAGE,
+    maps: Object.values(CQ_MAPS).map(m => ({ key: m.key, title: m.title })) };
   if (!q) return base;
   return { ...base, size: q.size, zones: q.zones, owner: q.owner, players: q.players, colors: q.colors, round: q.round,
     gset: q.set, endsAt: q.endsAt, readyIds: [...q.ready], eliminated: q.eliminated, winner: q.winner, ranking: q.ranking,
     forts: Object.keys(q.forts).map(Number), ports: Object.keys(q.ports).map(Number), walls: Object.keys(q.walls),
+    fields: Object.keys(q.fields).map(Number), villages: Object.keys(q.villages).map(Number), map: q.map, team: q.team, winTeam: q.winTeam ?? null,
     trades: q.trades.map(t => [t.a, t.b]),
     held: Object.fromEntries(q.players.map(p => [p, cqRegionsHeld(q, p).map(r => r.id)])), counts: Object.fromEntries(q.players.map(p => [p, cqZonesOf(q, p).length])),
     history: q.history, scores: Object.fromEntries(q.scores) };
@@ -2325,19 +2396,25 @@ function botTodo(room, b) {
   if (room.game === 'conquete' && cq && ph === 'cqplay' && cqAlive(cq).includes(b.id) && !cq.ready.has(b.id)) {
     t.push([`cq${cq.round}`, 2500 + crypto.randomInt(4000), () => {
       if (room.cq !== cq || room.phase !== 'cqplay') return;
-      const mine = cqZonesOf(cq, b.id);
-      const foes = z => CQ_Z[z].nb.filter(n => cq.zones.includes(n) && cq.owner[n] !== b.id);
+      const mine = cqZonesOf(cq, b.id), BZ = cqM(cq).zones;
+      const foes = z => BZ[z].nb.filter(n => cq.zones.includes(n) && !cqAlly(cq, cq.owner[n], b.id));
       const border = mine.filter(z => foes(z).length);
-      const buy = { soldat: {}, port: [], bateau: {}, fort: [] };
+      const buy = { soldat: {}, port: [], bateau: {}, fort: [], champ: [], village: [] };
       let coins = cq.coins[b.id] || 0;
       const tr = Object.fromEntries(mine.map(z => [z, cq.troops[z]]));
       const P = CQ_PRICE;
       // de temps en temps : un port (et un bateau) ou un fort
-      const coast = mine.filter(z => CQ_Z[z].coast && CQ_Z[z].sea.some(n => cq.zones.includes(n)));
+      const coast = mine.filter(z => BZ[z].coast && BZ[z].sea.some(n => cq.zones.includes(n)));
       let port = mine.find(z => cq.ports[z]);
       if (!port && coast.length && coins >= P.port + P.bateau + 4 && crypto.randomInt(3) === 0) { port = pick(coast); buy.port.push(port); buy.bateau[port] = 1; coins -= P.port + P.bateau; }
       const hot = border.filter(z => !cq.forts[z]).sort((x, y) => tr[x] - tr[y]);
       if (hot.length && coins >= P.fort + 6 && crypto.randomInt(5) === 0) { buy.fort.push(hot[0]); coins -= P.fort; }
+      // économie : un champ à l'arrière, parfois un village
+      const back = mine.filter(z => !border.includes(z));
+      const noF = (back.length ? back : mine).filter(z => !cq.fields[z]);
+      if (noF.length && coins >= P.champ + 6 && crypto.randomInt(3) === 0) { buy.champ.push(pick(noF)); coins -= P.champ; }
+      const noV = mine.filter(z => !cq.villages[z]);
+      if (noV.length && coins >= P.village + 8 && crypto.randomInt(4) === 0) { buy.village.push(pick(noV)); coins -= P.village; }
       while (coins >= P.soldat) { const z = pick(border.length ? border : mine); buy.soldat[z] = (buy.soldat[z] || 0) + 1; tr[z] += 1; coins -= P.soldat; }
       const moves = [];
       for (const z of mine) {
@@ -2346,10 +2423,10 @@ function botTodo(room, b) {
         const targets = foes(z).sort((x, y) => cq.troops[x] - cq.troops[y]);
         if (targets.length && free >= Math.ceil(cq.troops[targets[0]] * (cq.forts[targets[0]] ? 2.6 : 1.4)) + 1) moves.push({ from: z, to: targets[0], n: free });
         else if (!targets.length) {
-          const nb = CQ_Z[z].nb.filter(n => border.includes(n));
+          const nb = BZ[z].nb.filter(n => border.includes(n));
           if (nb.length) moves.push({ from: z, to: pick(nb), n: free });
           else if (z === port || (cq.ports[z] && cq.boats[z])) {
-            const land = CQ_Z[z].sea.filter(n => cq.zones.includes(n) && cq.owner[n] !== b.id && free >= cq.troops[n] * 1.5 + 1);
+            const land = BZ[z].sea.filter(n => cq.zones.includes(n) && !cqAlly(cq, cq.owner[n], b.id) && free >= cq.troops[n] * 1.5 + 1);
             if (land.length && (cq.boats[z] || buy.bateau[z])) moves.push({ from: z, to: land[0], n: Math.min(free, CQ_BOAT * ((cq.boats[z] || 0) + (buy.bateau[z] || 0))), sea: true });
           }
         }
@@ -2707,6 +2784,9 @@ async function handleApi(req, res, url) {
         if (['auto', 'petite', 'moyenne', 'grande'].includes(C.size)) cs.size = C.size;
         if ([0, 45, 60, 90, 120].includes(C.timer)) cs.timer = C.timer;
         for (const k of ['fog', 'spy']) if (typeof C[k] === 'boolean') cs[k] = C[k];
+        if (CQ_MAPS[C.map]) cs.map = C.map;
+        if (['solo', 'equipes'].includes(C.mode)) cs.mode = C.mode;
+        if ([0, 50, 60, 75].includes(C.win)) cs.win = C.win;
       }
       if (typeof body.cnMute === 'boolean') room.cnSet.mute = body.cnMute;
       if (body.cnShuffle === true) {
@@ -3508,7 +3588,7 @@ function indexHtml() {
       .replace('<body>', '<body data-site="revision">')
       .replace('<script src="/app.js"></script>', `${cfg}<script src="/revision/engine.js"></script><script src="/revision/all.js"></script><script src="/app.js"></script>`);
   } else {
-    html = html.replace('<script src="/app.js"></script>', `${cfg}<script src="/conquete-carte.js"></script><script src="/app.js"></script>`);
+    html = html.replace('<script src="/app.js"></script>', `${cfg}<script src="/conquete-carte.js"></script><script src="/conquete-cartes.js"></script><script src="/app.js"></script>`);
   }
   return (INDEX_CACHE = html);
 }

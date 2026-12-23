@@ -1593,14 +1593,21 @@
     for (const c of kids.flat()) if (c) el.append(c);
     return el;
   }
-  const cqMap = () => window.CQ_MAP;
+  // cartes : la classique + celles avec lacs et montagnes (conquete-cartes.js)
+  const CQ_ALL = () => (window.CQ_ALLMAPS = window.CQ_ALLMAPS || { classique: { ...window.CQ_MAP, key: 'classique', title: 'Le Continent' }, ...(window.CQ_MAPS_EXTRA || {}) });
+  const cqMapKey = () => {
+    const c = S.cq || {}, F = S.final || {};
+    const k = S.phase === 'final' && F.map ? F.map : c.map || (c.set && c.set.map) || F.map || 'classique';
+    return CQ_ALL()[k] ? k : 'classique';
+  };
+  const cqMap = (k = cqMapKey()) => CQ_ALL()[k];
   function mixHex(a, b, t) {
     const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
     return '#' + pa.map((x, i) => Math.round(x * t + pb[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
   }
   const cqBoundsCache = {};
   function cqBounds(zoneIds) {
-    const key = zoneIds.join(',');
+    const key = cqMapKey() + ':' + zoneIds.join(',');
     if (cqBoundsCache[key]) return cqBoundsCache[key];
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const id of zoneIds) for (const m of cqMap().zones[id].d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)) {
@@ -1613,11 +1620,54 @@
   const cqZName = z => cqMap().zones[z].name;
 
   // frontières partagées (pour dessiner les remparts)
-  let cqBorderD = null;
+  const cqBorderD = {};
   const cqBorder = (a, b) => {
-    if (!cqBorderD) { cqBorderD = {}; for (const [x, y, d] of cqMap().borders || []) cqBorderD[`${Math.min(x, y)}-${Math.max(x, y)}`] = d; }
-    return cqBorderD[`${Math.min(a, b)}-${Math.max(a, b)}`];
+    const mk = cqMapKey();
+    if (!cqBorderD[mk]) { const o = cqBorderD[mk] = {}; for (const [x, y, d] of cqMap().borders || []) o[`${Math.min(x, y)}-${Math.max(x, y)}`] = d; }
+    return cqBorderD[mk][`${Math.min(a, b)}-${Math.max(a, b)}`];
   };
+  // alliés (mode équipes)
+  const cqAllyOf = (Q, a, b) => a != null && b != null && (a === b || (!!Q.team && Q.team[a] !== undefined && Q.team[a] === Q.team[b]));
+  const CQ_TEAMS = ['A', 'B', 'C'];
+
+  // --- petits dessins posés sur les cases (fort, port, champ, village), en coordonnées écran
+  function cqStructSvg(kind, col, pending) {
+    const g = sv('g', { class: 'cq-st cq-st-' + kind + (pending ? ' pending' : '') });
+    const ink = '#3b2f22';
+    if (kind === 'fort') {
+      g.append(
+        sv('path', { d: 'M-9,6 L-9,-7 L-10.5,-7 L-10.5,-10 L-8.5,-10 L-8.5,-8.5 L-7,-8.5 L-7,-10 L-5,-10 L-5,-8.5 L-3.5,-8.5 L-3.5,-10 L-1.5,-10 L-1.5,-7 L-3,-7 L-3,-3 L3,-3 L3,-7 L1.5,-7 L1.5,-10 L3.5,-10 L3.5,-8.5 L5,-8.5 L5,-10 L7,-10 L7,-8.5 L8.5,-8.5 L8.5,-10 L10.5,-10 L10.5,-7 L9,-7 L9,6 Z', fill: '#cdbb98', stroke: ink, 'stroke-width': 1.3, 'stroke-linejoin': 'round' }),
+        sv('path', { d: 'M-3,6 L-3,1.5 A3,3 0 0 1 3,1.5 L3,6 Z', fill: ink }),
+        sv('rect', { x: -7, y: -5.5, width: 1.6, height: 3, fill: ink }), sv('rect', { x: 5.4, y: -5.5, width: 1.6, height: 3, fill: ink }),
+        sv('line', { x1: 0, y1: -3, x2: 0, y2: -14, stroke: ink, 'stroke-width': 1.2 }),
+        sv('path', { d: 'M0,-14 L7,-12 L0,-10 Z', fill: col || '#8a8a8a', stroke: ink, 'stroke-width': .8 }));
+    } else if (kind === 'port') {
+      g.append(
+        sv('path', { d: 'M-11,4 q2.75,-2 5.5,0 t5.5,0 t5.5,0 t5.5,0', fill: 'none', stroke: '#2f7fc0', 'stroke-width': 1.4, 'stroke-linecap': 'round' }),
+        sv('rect', { x: -10, y: -1, width: 11, height: 3, rx: .6, fill: '#a5713f', stroke: ink, 'stroke-width': 1 }),
+        sv('line', { x1: -8, y1: 2, x2: -8, y2: 6, stroke: ink, 'stroke-width': 1.2 }), sv('line', { x1: -1.5, y1: 2, x2: -1.5, y2: 6, stroke: ink, 'stroke-width': 1.2 }),
+        sv('path', { d: 'M2,1 L11,1 L9,4 L4,4 Z', fill: '#7a4f2a', stroke: ink, 'stroke-width': 1 }),
+        sv('line', { x1: 6.5, y1: 1, x2: 6.5, y2: -11, stroke: ink, 'stroke-width': 1.1 }),
+        sv('path', { d: 'M6.5,-10 L6.5,-1 L1.5,-1 Z', fill: '#ffffff', stroke: ink, 'stroke-width': .9 }),
+        sv('path', { d: 'M6.5,-11 L10.5,-9.8 L6.5,-8.6 Z', fill: col || '#8a8a8a' }));
+    } else if (kind === 'champ') {
+      g.append(
+        sv('path', { d: 'M-10,5 L-6,-6 L10,-6 L6,5 Z', fill: '#e8c75a', stroke: ink, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }),
+        ...[-5, -1, 3, 7].map(x => sv('line', { x1: x - 1, y1: -5, x2: x - 5, y2: 4, stroke: '#b38a24', 'stroke-width': 1.2 })),
+        sv('path', { d: 'M-1,-6 q0,-5 -3,-7 M-1,-6 q0,-5 3,-7 M-1,-6 L-1,-13', fill: 'none', stroke: '#4f8a2b', 'stroke-width': 1.3, 'stroke-linecap': 'round' }));
+    } else if (kind === 'village') {
+      const roof = col || '#c0533a';
+      g.append(
+        sv('rect', { x: -10, y: -3, width: 9, height: 8, fill: '#f3e7cf', stroke: ink, 'stroke-width': 1.1 }),
+        sv('path', { d: 'M-11.5,-2.5 L-5.5,-9 L0.5,-2.5 Z', fill: roof, stroke: ink, 'stroke-width': 1.1, 'stroke-linejoin': 'round' }),
+        sv('rect', { x: -6.8, y: 1, width: 2.6, height: 4, fill: ink }),
+        sv('rect', { x: 1, y: -6, width: 9, height: 11, fill: '#efe0c2', stroke: ink, 'stroke-width': 1.1 }),
+        sv('path', { d: 'M-0.5,-5.5 L5.5,-12.5 L11.5,-5.5 Z', fill: roof, stroke: ink, 'stroke-width': 1.1, 'stroke-linejoin': 'round' }),
+        sv('rect', { x: 3, y: -3, width: 2.4, height: 2.4, fill: '#8fc0e0', stroke: ink, 'stroke-width': .7 }),
+        sv('rect', { x: 6.4, y: 1, width: 2.4, height: 4, fill: ink }));
+    }
+    return g;
+  }
 
   // dessin de la carte (utilisé en jeu, dans la salle d'attente et à la fin)
   function cqMapSvg({ active, interactive }) {
@@ -1627,6 +1677,8 @@
       sv('pattern', { id: 'cq-hatch', width: 10, height: 10, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, sv('line', { x1: 0, y1: 0, x2: 0, y2: 10, stroke: '#a9a39a', 'stroke-width': 3 })),
       sv('pattern', { id: 'cq-fog', width: 18, height: 18, patternUnits: 'userSpaceOnUse' }, sv('rect', { width: 18, height: 18, fill: 'rgba(248,249,252,.5)' }), sv('circle', { cx: 9, cy: 9, r: 1.6, fill: 'rgba(120,130,160,.35)' })),
       sv('pattern', { id: 'cq-sea', width: 60, height: 30, patternUnits: 'userSpaceOnUse' }, sv('rect', { width: 60, height: 30, fill: '#cfe3f1' }), sv('path', { d: 'M0 18 q7.5 -6 15 0 t15 0', fill: 'none', stroke: '#b4d0e6', 'stroke-width': 1.5 })),
+      sv('pattern', { id: 'cq-lake', width: 34, height: 18, patternUnits: 'userSpaceOnUse' }, sv('rect', { width: 34, height: 18, fill: '#a9d0ec' }), sv('path', { d: 'M3 10 q4 -4 8 0 t8 0', fill: 'none', stroke: '#e3f1fb', 'stroke-width': 1.4, 'stroke-linecap': 'round' })),
+      sv('pattern', { id: 'cq-rock', width: 26, height: 26, patternUnits: 'userSpaceOnUse' }, sv('rect', { width: 26, height: 26, fill: '#b9aa92' }), sv('circle', { cx: 6, cy: 7, r: 1.6, fill: '#a49379' }), sv('circle', { cx: 18, cy: 16, r: 2, fill: '#a49379' }), sv('circle', { cx: 12, cy: 23, r: 1.2, fill: '#c9bca7' })),
       CQ_COLORS.map((c, i) => sv('marker', { id: `cq-ah${i}`, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 4.5, markerHeight: 4.5, orient: 'auto-start-reverse' }, sv('path', { d: 'M1 1L9 5L1 9z', fill: c }))));
     const sea = sv('rect', { x: -1500, y: -1500, width: M.W + 3000, height: M.H + 3000, fill: 'url(#cq-sea)' });
     const zoneEls = {}, fogEls = {}, labelEls = {};
@@ -1639,6 +1691,26 @@
       zoneEls[z.id] = path; gz.append(path);
       if (!on) gwild.append(sv('path', { d: z.d, fill: 'url(#cq-hatch)', opacity: .5, 'pointer-events': 'none' }));
       else { const f = sv('path', { d: z.d, fill: 'url(#cq-fog)', 'pointer-events': 'none', class: 'cq-fog', style: 'display:none' }); fogEls[z.id] = f; gfog.append(f); }
+    }
+    // lacs et montagnes : infranchissables
+    const gobs = sv('g', { class: 'cq-obstacles', 'pointer-events': 'none' });
+    for (const o of M.obstacles || []) {
+      if (o.k === 'lac') gobs.append(sv('path', { d: o.d, fill: 'url(#cq-lake)', stroke: '#5f97c2', 'stroke-width': 2.2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+      else gobs.append(sv('path', { d: o.d, fill: 'url(#cq-rock)', stroke: '#6f604c', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+    }
+    for (const [x, y, sz] of M.peaks || []) {
+      const w = sz, hh = sz * 1.25, sx = x + sz * 0.12;
+      gobs.append(sv('g', {},
+        sv('path', { d: `M${x - w},${y} L${sx},${y - hh} L${x + w},${y} Z`, fill: '#8c7b64' }),
+        sv('path', { d: `M${sx},${y - hh} L${x + w},${y} L${x + w * 0.2},${y} Z`, fill: '#6b5c48' }),
+        sv('path', { d: `M${sx},${y - hh} L${sx - w * 0.36},${y - hh * 0.64} L${sx - w * 0.12},${y - hh * 0.7} L${sx + w * 0.05},${y - hh * 0.6} L${sx + w * 0.3},${y - hh * 0.68} Z`, fill: '#f6f3ee' }),
+        sv('path', { d: `M${x - w},${y} L${sx},${y - hh} L${x + w},${y}`, fill: 'none', stroke: '#4d4133', 'stroke-width': 1.2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' })));
+    }
+    for (const o of M.obstacles || []) {
+      if (!o.name) continue;
+      const pts = [...o.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [+m[1], +m[2]]);
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      if (o.k === 'lac') gobs.append(sv('text', { x: cx, y: cy, 'text-anchor': 'middle', class: 'cq-oname lac', text: o.name }));
     }
     const gwalls = sv('g', { class: 'cq-walls', 'pointer-events': 'none' });
     const glanes = sv('g', { class: 'cq-lanes', 'pointer-events': 'none' });
@@ -1658,7 +1730,7 @@
       const badge = sv('circle', { r: 12, class: 'cq-badge' });
       const num = sv('text', { class: 'cq-num', 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5 });
       const plus = sv('text', { class: 'cq-plus', x: 13, y: -9 });
-      const icons = sv('text', { class: 'cq-icons', 'text-anchor': 'middle', y: -17 });
+      const icons = sv('g', { class: 'cq-structs', transform: 'translate(0 -29)' });
       const units = sv('text', { class: 'cq-units', x: 15, y: 9 });
       const name = sv('text', { class: 'cq-zname', 'text-anchor': 'middle', y: 25, text: z.name });
       const g = sv('g', { transform: `translate(${z.x} ${z.y})` }, badge, num, plus, icons, units, name);
@@ -1666,7 +1738,7 @@
       glab.append(g);
     }
     const svg = sv('svg', { class: 'cq-svg' + (interactive ? ' live' : ''), xmlns: SVGNS, role: 'img', 'aria-label': 'Carte de Conquête Express' },
-      defs, sea, gz, gwild, gwalls, gr, gfog, glanes, garrows, gfx, glab);
+      defs, sea, gz, gwild, gobs, gwalls, gr, gfog, glanes, garrows, gfx, glab);
     const view = { x: 0, y: 0, w: M.W };
     let k = 1, lastH = null, lastW = null;
     function apply() {
@@ -1694,6 +1766,7 @@
         if (!hit || L.first) rects.push(r);
       }
       for (const b of garrows.querySelectorAll('[data-k]')) b.setAttribute('transform', `translate(${b.dataset.x} ${b.dataset.y}) scale(${k.toFixed(3)})`);
+      for (const b of gwalls.querySelectorAll('[data-k]')) b.setAttribute('transform', `translate(${b.dataset.x} ${b.dataset.y}) scale(${k.toFixed(3)})`);
     }
     function fit(ids = active, pad = 24) {
       const b = cqBounds(ids);
@@ -1702,14 +1775,14 @@
       view.w = w; view.x = b.x + b.w / 2 - w / 2; view.y = b.y + b.h / 2 - (w * ch / cw) / 2;
       apply();
     }
-    return { svg, zoneEls, fogEls, labelEls, garrows, gfx, gwalls, glanes, view, apply, fit, getK: () => k, bounds: () => cqBounds(active) };
+    return { svg, zoneEls, fogEls, labelEls, garrows, gfx, gwalls, glanes, view, apply, fit, getK: () => k, bounds: () => cqBounds(active), mapKey: cqMapKey() };
   }
 
   // P : ce que je vois (troops, treb, boats) ; extra.buy : mes achats pas encore validés
   function cqPaint(m, Q, P, vis, extra = {}) {
     const M = cqMap();
-    const buy = extra.buy || { soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [] };
-    const forts = new Set(Q.forts || []), ports = new Set(Q.ports || []);
+    const buy = extra.buy || { soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [], champ: [], village: [] };
+    const forts = new Set(Q.forts || []), ports = new Set(Q.ports || []), fields = new Set(Q.fields || []), villages = new Set(Q.villages || []);
     for (const z of Q.zones) {
       const col = cqColor(Q, Q.owner[z]);
       m.zoneEls[z].setAttribute('fill', col ? mixHex(col, M.regions[M.zones[z].region].ground, 0.62) : M.regions[M.zones[z].region].ground);
@@ -1722,9 +1795,18 @@
       L.badge.setAttribute('stroke', col ? '#ffffff' : '#5b6170');
       L.num.setAttribute('fill', col ? '#ffffff' : '#1a2140');
       L.plus.textContent = add ? `+${add}` : '';
-      const fortNew = buy.fort.includes(z), portNew = buy.port.includes(z);
-      L.icons.textContent = (forts.has(z) || fortNew ? '🏰' : '') + (ports.has(z) || portNew ? '⚓' : '');
-      L.icons.classList.toggle('new', fortNew || portNew);
+      const has = { fort: forts.has(z), port: ports.has(z), champ: fields.has(z), village: villages.has(z) };
+      const pend = { fort: buy.fort.includes(z), port: buy.port.includes(z), champ: (buy.champ || []).includes(z), village: (buy.village || []).includes(z) };
+      const kinds = ['village', 'champ', 'fort', 'port'].filter(k => has[k] || pend[k]);
+      const sig = kinds.map(k => k + (pend[k] && !has[k] ? '*' : '')).join(',') + '|' + (col || '');
+      if (L.sig !== sig) {
+        L.sig = sig;
+        L.icons.replaceChildren(...kinds.map((k, i) => {
+          const g = cqStructSvg(k, col, pend[k] && !has[k]);
+          g.setAttribute('transform', `translate(${(i - (kinds.length - 1) / 2) * 29} 0) scale(1.35)`);
+          return g;
+        }));
+      }
       const tr = ((P.treb || {})[z] || 0) + (buy.treb[z] || 0), bt = ((P.boats || {})[z] || 0) + (buy.bateau[z] || 0);
       L.units.textContent = seen ? [bt ? `⛵${bt}` : '', tr ? `🪨${tr}` : ''].filter(Boolean).join(' ') : '';
       L.prio = extra.me && Q.owner[z] === extra.me ? 1 : 0;
@@ -1732,10 +1814,24 @@
     }
     // remparts
     m.gwalls.replaceChildren();
+    const k = m.getK ? m.getK() : 1;
     const drawWall = (key, pending) => {
       const [a, b] = key.split('>').map(Number);
       const d = cqBorder(a, b); if (!d) return;
-      m.gwalls.append(sv('path', { d, class: 'cq-wall-base' + (pending ? ' pending' : ''), 'vector-effect': 'non-scaling-stroke' }), sv('path', { d, class: 'cq-wall' + (pending ? ' pending' : ''), 'vector-effect': 'non-scaling-stroke' }));
+      const pc = pending ? ' pending' : '';
+      m.gwalls.append(sv('path', { d, class: 'cq-wall-shadow' + pc, 'vector-effect': 'non-scaling-stroke' }), sv('path', { d, class: 'cq-wall-base' + pc, 'vector-effect': 'non-scaling-stroke' }),
+        sv('path', { d, class: 'cq-wall' + pc, 'vector-effect': 'non-scaling-stroke' }), sv('path', { d, class: 'cq-wall-top' + pc, 'vector-effect': 'non-scaling-stroke' }));
+      // tours aux extrémités de la muraille
+      for (const piece of d.split('M').filter(Boolean)) {
+        const pts = [...piece.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(mm => [+mm[1], +mm[2]]);
+        if (pts.length < 2) continue;
+        const ends = [pts[0], pts[pts.length - 1]];
+        const mid = pts[Math.floor(pts.length / 2)];
+        const len = pts.reduce((acc, p, i) => i ? acc + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+        if (len > 70) ends.push(mid);
+        for (const [x, y] of ends) m.gwalls.append(sv('g', { 'data-k': 1, 'data-x': x, 'data-y': y, transform: `translate(${x} ${y}) scale(${k.toFixed(3)})`, class: 'cq-tower' + pc },
+          sv('rect', { x: -6.5, y: -6.5, width: 13, height: 13, rx: 2 }), sv('rect', { x: -3.4, y: -3.4, width: 6.8, height: 6.8, rx: 1, class: 'in' })));
+      }
     };
     for (const k of Q.walls || []) drawWall(k, false);
     for (const r of buy.mur) for (const [a, b] of cqSegs(Q, r, extra.me)) drawWall(`${a}>${b}`, true);
@@ -1747,7 +1843,7 @@
     const walls = new Set(Q.walls || []);
     for (const z of M.regions[r].zones) {
       if (Q.owner[z] !== me) continue;
-      for (const n of M.zones[z].nb) if (Q.zones.includes(n) && Q.owner[n] && Q.owner[n] !== me && !walls.has(`${z}>${n}`)) out.push([z, n]);
+      for (const n of M.zones[z].nb) if (Q.zones.includes(n) && Q.owner[n] && !cqAllyOf(Q, Q.owner[n], me) && !walls.has(`${z}>${n}`)) out.push([z, n]);
     }
     return out;
   }
@@ -1772,7 +1868,7 @@
   }
 
   // texte d'un événement de résolution
-  const CQ_BUILD = { port: ['⚓', 'construit un port à'], fort: ['🏰', 'construit un fort à'], treb: ['🪨', 'fabrique un trébuchet à'], bateau: ['⛵', 'construit un bateau à'] };
+  const CQ_BUILD = { port: ['⚓', 'construit un port à'], fort: ['🏰', 'construit un fort à'], treb: ['🪨', 'fabrique un trébuchet à'], bateau: ['⛵', 'construit un bateau à'], champ: ['🌾', 'plante un champ à'], village: ['🏘️', 'fonde un village à'] };
   function cqEvText(e, Q) {
     const me = S.you;
     const who = pid => pid === me ? 'Tu' : cqName(pid);
@@ -1789,7 +1885,7 @@
     if (e.t === 'clash') return { icon: '⚔️', z: e.a, from: [e.b], txt: `${who(e.pa)} et ${e.pb === me ? 'toi' : cqName(e.pb)} vous croisez entre ${cqZName(e.a)} et ${cqZName(e.b)} (${e.na} contre ${e.nb}).` };
     if (e.t === 'move') return { icon: e.sea ? '⛵' : '➡️', z: e.to, from: [e.from], txt: `${e.p === me ? 'Tes' : 'Des'} troupes arrivent à ${cqZName(e.to)}${e.sea ? ' par la mer' : ''} (+${e.n}${e.tr ? ` et ${e.tr} trébuchet${e.tr > 1 ? 's' : ''}` : ''}).` };
     if (e.t === 'build' && e.k === 'mur') return { icon: '🧱', z: e.z, txt: `${who(e.p)} ${e.p === me ? 'construis' : 'construit'} ${e.n} rempart${e.n > 1 ? 's' : ''} en ${cqMap().regions[e.r].name}.` };
-    if (e.t === 'build' && CQ_BUILD[e.k]) { const [ic, v] = CQ_BUILD[e.k]; return { icon: ic, z: e.z, txt: `${who(e.p)} ${e.p === me ? v.replace('construit', 'construis').replace('fabrique', 'fabriques') : v} ${cqZName(e.z)}${e.n > 1 ? ` (×${e.n})` : ''}.` }; }
+    if (e.t === 'build' && CQ_BUILD[e.k]) { const [ic, v] = CQ_BUILD[e.k]; return { icon: ic, z: e.z, txt: `${who(e.p)} ${e.p === me ? v.replace('construit', 'construis').replace('fabrique', 'fabriques').replace('plante', 'plantes').replace('fonde', 'fondes') : v} ${cqZName(e.z)}${e.n > 1 ? ` (×${e.n})` : ''}.` }; }
     if (e.t === 'tradeEnd') {
       const pair = `${e.a === me ? 'toi' : cqName(e.a)} et ${e.b === me ? 'toi' : cqName(e.b)}`;
       return { icon: '💔', txt: `Fin de la route commerciale entre ${pair}${e.why === 'attaque' ? ' : il y a eu une attaque' : e.why === 'port' ? ' : un port est perdu' : ''}.` };
@@ -1800,8 +1896,9 @@
 
   function cqLobby(isHost) {
     const Q = S.cq || {};
-    const set = Q.set || { size: 'auto', timer: 90, fog: true, spy: true };
-    const P = Q.price || { soldat: 2, treb: 8, fort: 10, mur: 2, port: 8, bateau: 5 };
+    const set = Q.set || { size: 'auto', timer: 90, fog: true, spy: true, map: 'classique', mode: 'solo', win: 0 };
+    const P = Q.price || { soldat: 2, treb: 8, fort: 10, mur: 2, port: 8, bateau: 5, champ: 5, village: 15 };
+    const maps = Q.maps || Object.values(CQ_ALL()).map(m => ({ key: m.key, title: m.title }));
     const online = S.players.filter(p => p.connected).length;
     const size = set.size === 'auto' ? (online <= 2 ? 'petite' : online <= 4 ? 'moyenne' : 'grande') : set.size;
     const M = cqMap();
@@ -1812,10 +1909,21 @@
     const preview = cqMapSvg({ active, interactive: false });
     preview.svg.classList.add('cq-preview');
     requestAnimationFrame(() => { preview.fit(M.zones.map(z => z.id), 10); for (const L of Object.values(preview.labelEls)) L.g.style.display = 'none'; });
+    const teamsOk = online >= 4 && online % 2 === 0;
+    const mapHint = { classique: 'Un grand continent et ses îles.', lacs: 'De grands lacs au milieu des terres : il faut les contourner.', monts: 'Des chaînes de montagnes infranchissables, avec quelques cols.' };
     return h('div', { class: 'card stack' },
       h('h3', {}, 'La carte'),
+      h('div', { class: 'rev-chips' }, maps.map(mp => chip((set.map || 'classique') === mp.key, mp.title, () => setCq({ map: mp.key })))),
       preview.svg,
-      h('p', { class: 'hint' }, `${active.length} zones en jeu, îles comprises (les terres hachurées ne sont pas jouées). 2 à 6 joueurs.`),
+      h('p', { class: 'hint' }, `${mapHint[set.map || 'classique'] || ''} ${active.length} zones en jeu, îles comprises (les terres hachurées ne sont pas jouées). 2 à 6 joueurs.`),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Mode de jeu'),
+        h('div', { class: 'rev-chips' }, chip((set.mode || 'solo') === 'solo', 'Chacun pour soi', () => setCq({ mode: 'solo' })), chip(set.mode === 'equipes', '👥 Équipes de 2', () => setCq({ mode: 'equipes' }))),
+        set.mode === 'equipes' ? h('p', { class: teamsOk ? 'hint' : 'cq-warn' }, teamsOk
+          ? `Équipes tirées au sort au lancement (${online / 2} équipes de 2). Les alliés ne peuvent pas s'attaquer, voient la même chose et gagnent ensemble.`
+          : `Le mode équipes se joue à 4 ou 6 joueurs (vous êtes ${online}).`) : null),
+      h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Victoire'),
+        h('div', { class: 'rev-chips' }, [[0, 'Jusqu\'au dernier'], [50, '50 % de la carte'], [60, '60 %'], [75, '75 %']].map(([k, l]) => chip((set.win || 0) === k, l, () => setCq({ win: k })))),
+        set.win ? h('p', { class: 'hint' }, `La partie s'arrête dès qu'un joueur${set.mode === 'equipes' ? ' ou une équipe' : ''} tient ${set.win} % des zones (${Math.ceil(active.length * set.win / 100)} sur ${active.length}).`) : null),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Taille de la carte'),
         h('div', { class: 'rev-chips' }, [['auto', 'Auto'], ['petite', `Petite · ${n('petite')}`], ['moyenne', `Moyenne · ${n('moyenne')}`], ['grande', `Grande · ${n('grande')}`]].map(([k, l]) => chip(set.size === k, l, () => setCq({ size: k }))))),
       h('div', { class: 'stack' }, h('span', { class: 'label' }, 'Temps par manche'),
@@ -1827,13 +1935,16 @@
         h('ul', {},
           h('li', {}, 'Chaque joueur commence sur le continent avec 2 zones de 5 soldats. Les autres zones sont neutres (2 soldats, 3 sur les îles).'),
           h('li', {}, 'À chaque manche, tu gagnes des pièces 🪙 : 4, plus 1 par zone, plus le double du bonus de chaque région que tu possèdes entièrement, plus tes routes commerciales. Les pièces non dépensées sont gardées.'),
-          h('li', {}, `Boutique : 🪖 soldat ${P.soldat}🪙 · 🪨 trébuchet ${P.treb}🪙 · 🏰 fort ${P.fort}🪙 · 🧱 rempart ${P.mur}🪙 par frontière · ⚓ port ${P.port}🪙 · ⛵ bateau ${P.bateau}🪙.`),
+          h('li', {}, `Boutique : 🪖 soldat ${P.soldat}🪙 · 🪨 trébuchet ${P.treb}🪙 · 🏰 fort ${P.fort}🪙 · 🧱 rempart ${P.mur}🪙 par frontière · ⚓ port ${P.port}🪙 · ⛵ bateau ${P.bateau}🪙 · 🌾 champ ${P.champ}🪙 · 🏘️ village ${P.village}🪙.`),
+          h('li', {}, `🌾 Un champ rapporte +${Q.fieldGain || 1}🪙 à chaque manche. 🏘️ Un village recrute ${Q.villageGain || 3} soldats gratuits dans sa zone à chaque manche. Un seul de chaque par zone ; si la zone est prise, ils changent de propriétaire.`),
+          h('li', {}, '🏔️ Les lacs et les montagnes sont infranchissables : on ne peut que les contourner.'),
           h('li', {}, '🏰 Un fort double la défense de sa zone. 🧱 Les remparts se posent sur une région : sur chaque frontière où un adversaire te touche. Une attaque qui passe par un rempart est plus difficile.'),
           h('li', {}, '🪨 Les trébuchets ne combattent pas les soldats, mais chacun détruit un fort ou un rempart avant l\'assaut. Ils doivent être accompagnés d\'au moins 1 soldat.'),
-          h('li', {}, '⚓ Un port (sur une zone au bord de la mer) permet de construire des ⛵ bateaux : chaque bateau transporte jusqu\'à 10 troupes vers une côte reliée en pointillés. C\'est le seul moyen d\'aller sur les îles.'),
+          h('li', {}, '⚓ Un port se construit sur n\'importe quelle zone au bord de la mer. Il permet de construire des ⛵ bateaux : chaque bateau transporte jusqu\'à 10 troupes vers les côtes proches (reliées en pointillés). Pour aller sur une île, il faut partir d\'une côte assez proche.'),
           h('li', {}, '🤝 Avec un port, tu peux proposer une route commerciale à un joueur qui a aussi un port : +3🪙 par manche pour chacun. Elle est rompue si l\'un attaque l\'autre ou perd son dernier port.'),
           h('li', {}, 'Tu donnes tes ordres en secret, puis tout se résout en même temps. Le défenseur est avantagé. Il faut toujours laisser 1 soldat dans une zone.'),
-          h('li', {}, 'Pas de limite de manches : la partie continue jusqu\'à ce qu\'il ne reste qu\'un joueur. Points : 3 pour le gagnant, 2 et 1 pour les derniers éliminés.'))));
+          h('li', {}, 'Sans objectif de victoire, la partie continue jusqu\'à ce qu\'il ne reste qu\'un joueur (ou une équipe). Points : 3 pour le gagnant, 2 et 1 pour les suivants ; en équipes, 3 pour chaque gagnant.'),
+          h('li', {}, '👥 En équipes : les alliés ne peuvent pas s\'attaquer ni entrer chez l\'autre, voient ce que l\'autre voit, et peuvent attaquer la même zone ensemble (elle revient à celui qui a envoyé le plus de soldats).'))));
   }
 
   function buildCq(key) {
@@ -1914,12 +2025,14 @@
     const Q = () => S.cq;
     const PR = () => Q().price;
     const mineSet = () => new Set(Q().zones.filter(z => Q().owner[z] === S.you));
-    const emptyBuy = () => ({ soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [] });
+    const emptyBuy = () => ({ soldat: {}, treb: {}, fort: [], port: [], bateau: {}, mur: [], champ: [], village: [] });
+    const isAlly = z => { const o = Q().owner[z]; return o != null && o !== S.you && cqAllyOf(Q(), o, S.you); };
     const B = () => st.L.buy;
     const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
     function buyCost() {
       const b = B(), P = PR();
       return sum(b.soldat) * P.soldat + sum(b.treb) * P.treb + sum(b.bateau) * P.bateau + b.fort.length * P.fort + b.port.length * P.port
+        + (b.champ || []).length * P.champ + (b.village || []).length * P.village
         + b.mur.reduce((a, r) => a + cqSegs(Q(), r).length * P.mur, 0);
     }
     const coinsLeft = () => (me().coins || 0) - buyCost();
@@ -1966,6 +2079,7 @@
       }
       const mine = mineSet(), M = cqMap();
       if (z == null) { st.sel = null; st.comp = null; st.info = null; return draw(); }
+      if (st.sel != null && z !== st.sel && Q().zones.includes(z) && isAlly(z)) { toast(`${cqZName(z)} appartient à ton allié : pas d'attaque ni de passage.`); st.sel = null; st.info = z; return draw(); }
       if (st.sel != null && z !== st.sel && Q().zones.includes(z)) {
         const land = M.zones[st.sel].nb.includes(z);
         const sea = !land && hasPort(st.sel) && M.zones[st.sel].sea.includes(z);
@@ -2041,13 +2155,13 @@
       cqPaint(m, q, my, vis, { buy: b, me: S.you });
       // sélection, cibles par la terre et par la mer
       const selPort = st.sel != null && hasPort(st.sel);
-      const seaT = selPort ? M.zones[st.sel].sea.filter(z => q.zones.includes(z)) : [];
+      const seaT = selPort ? M.zones[st.sel].sea.filter(z => q.zones.includes(z) && !isAlly(z)) : [];
       m.glanes.replaceChildren();
       for (const t of seaT) { const a = M.zones[st.sel], c = M.zones[t]; m.glanes.append(sv('line', { x1: a.x, y1: a.y, x2: c.x, y2: c.y, class: 'cq-lane', 'vector-effect': 'non-scaling-stroke' })); }
       for (const z of q.zones) {
         const zel = m.zoneEls[z];
         zel.classList.toggle('sel', z === st.sel || z === st.info);
-        const tgt = st.sel != null && M.zones[st.sel].nb.includes(z);
+        const tgt = st.sel != null && M.zones[st.sel].nb.includes(z) && !isAlly(z);
         const tsea = seaT.includes(z);
         zel.classList.toggle('tgt', tgt);
         zel.classList.toggle('tgt-sea', tsea);
@@ -2065,11 +2179,18 @@
         h('div', { class: 'cq-players' }, q.players.map(pid => {
           const col = cqColor(q, pid), out = q.eliminated.includes(pid);
           const trade = q.trades.some(t => t.includes(pid) && t.includes(S.you));
-          return h('span', { class: 'cq-pl' + (pid === S.you ? ' me' : '') + (out ? ' out' : ''), title: `${cqName(pid)} : ${q.counts[pid]} zones` },
+          const tm = q.team ? q.team[pid] : undefined;
+          return h('span', { class: 'cq-pl' + (pid === S.you ? ' me' : '') + (out ? ' out' : '') + (q.team && cqAllyOf(q, pid, S.you) && pid !== S.you ? ' ally' : ''), title: `${cqName(pid)} : ${q.counts[pid]} zones${tm !== undefined ? ` · équipe ${CQ_TEAMS[tm]}` : ''}` },
+            tm !== undefined ? h('em', { class: 'cq-team t' + tm }, CQ_TEAMS[tm]) : null,
             h('i', { style: `background:${col}` }), h('b', {}, pid === S.you ? 'Toi' : cqName(pid)), h('small', {}, out ? '💀' : `${q.counts[pid]}`),
             trade ? h('em', { title: 'Route commerciale' }, '🤝') : null,
             !out && q.readyIds.includes(pid) ? h('em', {}, '✓') : null);
-        }))].filter(Boolean));
+        })),
+        q.team ? h('span', { class: 'cq-teamsum' }, Object.values(q.team).filter((t, i, a) => a.indexOf(t) === i).sort().map(t => {
+          const n = q.players.filter(p => q.team[p] === t).reduce((a, p) => a + (q.counts[p] || 0), 0);
+          return h('span', { class: 'cq-tsum t' + t }, `Équipe ${CQ_TEAMS[t]} : ${n}`);
+        })) : null,
+        q.gset && q.gset.win ? h('span', { class: 'cq-goal', title: 'Objectif de victoire' }, `🏁 ${Math.ceil(q.zones.length * q.gset.win / 100)} zones`) : null].filter(Boolean));
       // panneau
       const parts = [];
       const left = coinsLeft();
@@ -2079,7 +2200,7 @@
         const inc = my.income || { total: 0 };
         const nIn = (my.offersIn || []).length;
         parts.push(h('div', { class: 'cq-stats' },
-          h('span', { class: 'cq-chip coins' + (left > 0 ? ' hot' : ''), title: `Revenu : 4 de base + ${inc.zones} zones + ${inc.regions} régions + ${inc.trade} commerce` }, `🪙 ${left}`, h('small', {}, ` +${inc.total}/manche`)),
+          h('span', { class: 'cq-chip coins' + (left > 0 ? ' hot' : ''), title: `Revenu : 4 de base + ${inc.zones} zones + ${inc.regions} régions + ${inc.trade} commerce + ${inc.fields || 0} champs${inc.recruits ? ` · villages : +${inc.recruits} soldats par manche` : ''}` }, `🪙 ${left}`, h('small', {}, ` +${inc.total}/manche`)),
           h('button', { type: 'button', class: 'cq-chip btn-chip' + (st.trade ? ' on' : '') + (nIn ? ' hot' : ''), onclick: () => { st.trade = !st.trade; st.sel = null; st.comp = null; st.info = null; draw(); } }, `🤝 Commerce${nIn ? ` (${nIn})` : ''}`),
           q.gset.fog && q.gset.spy ? h('span', { class: 'cq-chip' }, `🔍 ${my.spyLeft}`) : null));
       }
@@ -2124,11 +2245,13 @@
         extra: [h('button', { type: 'button', class: 'btn ghost small', disabled: maxAdd(P.soldat) < 1 || null, onclick: () => setCount('soldat', sol + maxAdd(P.soldat)) }, 'Max')] }));
       rows.push(shopRow('🪨', 'Trébuchets', P.treb, tr, { onMinus: () => setCount('treb', tr - 1), onPlus: () => setCount('treb', tr + 1), note: 'casse forts et remparts' }));
       if (!q.forts.includes(z)) rows.push(shopRow('🏰', 'Fort', P.fort, 0, { toggle: { on: b.fort.includes(z), flip: flip('fort') }, note: 'défense doublée' }));
+      if (!(q.fields || []).includes(z)) rows.push(shopRow('🌾', 'Champ', P.champ, 0, { toggle: { on: b.champ.includes(z), flip: flip('champ') }, note: `+${q.fieldGain || 1} 🪙 par manche` }));
+      if (!(q.villages || []).includes(z)) rows.push(shopRow('🏘️', 'Village', P.village, 0, { toggle: { on: b.village.includes(z), flip: flip('village') }, note: `+${q.villageGain || 3} soldats par manche` }));
       if (zz.coast && !q.ports.includes(z) && zz.sea.some(n => q.zones.includes(n))) rows.push(shopRow('⚓', 'Port', P.port, 0, { toggle: { on: b.port.includes(z), flip: flip('port', () => { if (!b.port.includes(z)) delete b.bateau[z]; }) }, note: 'bateaux et commerce' }));
       if (hasPort(z)) rows.push(shopRow('⛵', 'Bateaux', P.bateau, bt, { onMinus: () => setCount('bateau', bt - 1), onPlus: () => setCount('bateau', bt + 1), note: `${(my.boats || {})[z] || 0} au port · 10 places` }));
       const r = zz.region, segs = cqSegs(q, r), onW = b.mur.includes(r);
       if (segs.length) rows.push(shopRow('🧱', `Remparts : ${M.regions[r].name}`, segs.length * P.mur, 0, { toggle: { on: onW, flip: () => { const i = b.mur.indexOf(r); if (i >= 0) b.mur.splice(i, 1); else b.mur.push(r); changed(); } }, note: `${segs.length} frontière${segs.length > 1 ? 's' : ''} face à l'ennemi` }));
-      const icons = [q.forts.includes(z) ? '🏰 fort' : '', q.ports.includes(z) ? '⚓ port' : ''].filter(Boolean).join(' · ');
+      const icons = [q.forts.includes(z) ? '🏰 fort' : '', q.ports.includes(z) ? '⚓ port' : '', (q.fields || []).includes(z) ? '🌾 champ' : '', (q.villages || []).includes(z) ? '🏘️ village' : ''].filter(Boolean).join(' · ');
       const nT = ((my.treb || {})[z] || 0) + tr;
       return h('div', { class: 'cq-box' },
         h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name),
@@ -2181,10 +2304,10 @@
       const hidden = tv === undefined;
       const tr = (my.treb || {})[z] || 0, bt = (my.boats || {})[z] || 0;
       const nWalls = (q.walls || []).filter(k => k.startsWith(`${z}>`)).length;
-      const extras = [q.forts.includes(z) ? '🏰 fort' : '', q.ports.includes(z) ? '⚓ port' : '', nWalls ? `🧱 ${nWalls} rempart${nWalls > 1 ? 's' : ''}` : '', tr ? `🪨 ${tr}` : '', bt ? `⛵ ${bt}` : '', zz.isl ? '🏝️ île' : ''].filter(Boolean).join(' · ');
+      const extras = [q.forts.includes(z) ? '🏰 fort' : '', q.ports.includes(z) ? '⚓ port' : '', (q.fields || []).includes(z) ? '🌾 champ' : '', (q.villages || []).includes(z) ? '🏘️ village' : '', nWalls ? `🧱 ${nWalls} rempart${nWalls > 1 ? 's' : ''}` : '', tr ? `🪨 ${tr}` : '', bt ? `⛵ ${bt}` : '', zz.isl ? '🏝️ île' : ''].filter(Boolean).join(' · ');
       return h('div', { class: 'cq-box' },
         h('div', { class: 'cq-boxhead' }, h('b', {}, zz.name), closeBtn(() => { st.info = null; draw(); })),
-        h('p', {}, o == null ? 'Neutre' : o === S.you ? 'À toi' : `À ${cqName(o)}`, ' · ', hidden ? 'soldats cachés' : `${tv} soldat${tv > 1 ? 's' : ''}`, h('span', { class: 'hint' }, ` · ${reg.name} (+${reg.bonus * 2}🪙 si complète)`)),
+        h('p', {}, o == null ? 'Neutre' : o === S.you ? 'À toi' : cqAllyOf(q, o, S.you) ? `À ton allié ${cqName(o)}` : `À ${cqName(o)}`, ' · ', hidden ? 'soldats cachés' : `${tv} soldat${tv > 1 ? 's' : ''}`, h('span', { class: 'hint' }, ` · ${reg.name} (+${reg.bonus * 2}🪙 si complète)`)),
         extras ? h('p', { class: 'hint' }, extras) : null,
         h('div', { class: 'cq-actions' },
           hidden && my.spyLeft > 0 && my.playing ? h('button', { type: 'button', class: 'btn small', onclick: () => act('cq-spy', { zone: z }) }, `🔍 Espionner (${my.spyLeft})`) : null,
@@ -2226,6 +2349,8 @@
       const out = [];
       for (const z of b.port) out.push(item(`⚓ Port à ${cqZName(z)}`, P.port, sel(z), () => { b.port.splice(b.port.indexOf(z), 1); delete b.bateau[z]; changed(); }));
       for (const z of b.fort) out.push(item(`🏰 Fort à ${cqZName(z)}`, P.fort, sel(z), () => { b.fort.splice(b.fort.indexOf(z), 1); changed(); }));
+      for (const z of b.champ || []) out.push(item(`🌾 Champ à ${cqZName(z)}`, P.champ, sel(z), () => { b.champ.splice(b.champ.indexOf(z), 1); changed(); }));
+      for (const z of b.village || []) out.push(item(`🏘️ Village à ${cqZName(z)}`, P.village, sel(z), () => { b.village.splice(b.village.indexOf(z), 1); changed(); }));
       for (const r of b.mur) { const n = cqSegs(q, r).length; out.push(item(`🧱 Remparts ${M.regions[r].name} (${n})`, n * P.mur, null, () => { b.mur.splice(b.mur.indexOf(r), 1); changed(); })); }
       for (const [k, ic, nm, pr] of [['soldat', '🪖', 'soldat', P.soldat], ['treb', '🪨', 'trébuchet', P.treb], ['bateau', '⛵', 'bateau', P.bateau]])
         for (const [zz, n] of Object.entries(b[k])) { const z = Number(zz); out.push(item(`${ic} ${n} ${nm}${n > 1 ? 's' : ''} à ${cqZName(z)}`, n * pr, sel(z), () => { delete b[k][z]; changed(); })); }
@@ -2245,7 +2370,7 @@
       if (!st.L || st.L.key !== rk) {
         const o = my.orders;
         const ob = o && o.buy ? o.buy : emptyBuy();
-        st.L = { key: rk, buy: { soldat: { ...ob.soldat }, treb: { ...ob.treb }, fort: [...ob.fort], port: [...ob.port], bateau: { ...ob.bateau }, mur: [...ob.mur] }, moves: o ? o.moves.map(x => ({ ...x })) : [], ready: !!my.ready };
+        st.L = { key: rk, buy: { soldat: { ...ob.soldat }, treb: { ...ob.treb }, fort: [...ob.fort], port: [...ob.port], bateau: { ...ob.bateau }, mur: [...ob.mur], champ: [...(ob.champ || [])], village: [...(ob.village || [])] }, moves: o ? o.moves.map(x => ({ ...x })) : [], ready: !!my.ready };
         st.sel = null; st.comp = null;
       }
       if (st.sel != null && q.owner[st.sel] !== S.you) st.sel = null;
@@ -2291,8 +2416,11 @@
     const win = F.ranking[0];
     out.push(h('div', { class: 'card stack center-text' },
       h('div', { class: 'big-emoji' }, '👑'),
-      h('h2', { class: 'q-title' }, win.id === S.you ? 'Tu as conquis la carte !' : `${cqName(win.id)} gagne la conquête !`),
-      h('p', { class: 'hint' }, `${win.zones} zones sur ${F.zones.length} après ${F.round} manche${F.round > 1 ? 's' : ''}.`)));
+      F.team
+        ? (() => { const mates = F.players.filter(p => F.team[p] === F.winTeam); const mine = mates.includes(S.you);
+            return h('h2', { class: 'q-title' }, mine ? 'Ton équipe a conquis la carte !' : `L'équipe ${CQ_TEAMS[F.winTeam]} gagne : ${mates.map(cqName).join(' et ')} !`); })()
+        : h('h2', { class: 'q-title' }, win.id === S.you ? 'Tu as conquis la carte !' : `${cqName(win.id)} gagne la conquête !`),
+      h('p', { class: 'hint' }, F.team ? `${win.tz} zones sur ${F.zones.length} pour l'équipe après ${F.round} manche${F.round > 1 ? 's' : ''}.` : `${win.zones} zones sur ${F.zones.length} après ${F.round} manche${F.round > 1 ? 's' : ''}.`)));
     const m = cqMapSvg({ active: F.zones, interactive: false });
     m.svg.classList.add('cq-preview', 'final');
     const all = Object.fromEntries(F.zones.map(z => [z, (S.cqMe && S.cqMe.troops && S.cqMe.troops[z]) ?? 0]));
@@ -2302,8 +2430,8 @@
       h('ol', { class: 'pu-rank' }, F.ranking.map((r, i) => h('li', { class: r.id === S.you ? 'me' : '' },
         h('span', { class: 'pu-emo' }, ['🥇', '🥈', '🥉'][i] || (r.zones ? String(i + 1) : '💀')),
         h('span', { class: 'cq-dot', style: `background:${cqColor(F, r.id)}` }),
-        h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', h('small', {}, `${r.zones} zone${r.zones > 1 ? 's' : ''} · ${r.troops} soldats`)),
-        h('span', { class: 'pu-score' }, `+${[3, 2, 1][i] && (r.zones || i === 0) ? [3, 2, 1][i] : 0}`))))));
+        h('span', { class: 'rname' }, h('b', {}, cqName(r.id)), r.id === S.you ? ' (toi)' : '', F.team ? h('em', { class: 'cq-team t' + r.team }, CQ_TEAMS[r.team]) : null, h('small', {}, `${r.zones} zone${r.zones > 1 ? 's' : ''} · ${r.troops} soldats`)),
+        h('span', { class: 'pu-score' }, F.team ? `+${[3, 1, 0][[...new Set(F.ranking.map(x => x.team))].indexOf(r.team)] || 0}` : `+${[3, 2, 1][i] && (r.zones || i === 0) ? [3, 2, 1][i] : 0}`))))));
     return out;
   }
 
