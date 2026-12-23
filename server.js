@@ -12,7 +12,26 @@ const TP_PACKS = {
   noir: { label: '💀 Humour noir', list: QUESTIONS },
   adulte: { label: '🔞 Adulte', list: ADULTE },
   histo: { label: '🏛️ Personnages historiques', list: HISTO },
+  art: { label: "🎨 Histoire de l'art (œuvres, artistes, mouvements)", list: [], gen: artDilemmas },
 };
+// --- Tu préfères × Histoire de l'art : 2 œuvres (toujours avec photo), 2 artistes ou 2 mouvements ---
+function artDilemmas() {
+  const A = require('./public/revision/art.js');
+  const works = A.parts.flatMap(p => p.works || []).filter(w => w.img && w.title && w.artist);
+  const mvtOf = {};
+  for (const w of works) if (w.mvt) (mvtOf[w.artist] = mvtOf[w.artist] || new Set()).add(w.mvt);
+  const artists = [...new Set(works.map(w => w.artist))].filter(a => !/,| et |^Les |anonyme|^Artistes/i.test(a)); // un seul artiste nommé par option
+  const mvts = [...new Set(works.map(w => w.mvt).filter(Boolean))];
+  const first = t => (t || '').split(/(?<=\.)\s/)[0];
+  const id = x => typeof x === 'string' ? x : x.img;
+  const pairs = (arr, n) => { const out = [], seen = new Set(); for (let i = 0; i < n * 6 && out.length < n; i++) { const [x, y] = shuffle(arr).slice(0, 2); const k = [id(x), id(y)].sort().join('|'); if (x && y && x !== y && !seen.has(k)) { seen.add(k); out.push([x, y]); } } return out; };
+  const W = w => ({ t: `« ${w.title} »`, s: `${w.artist}${w.date ? ', ' + w.date : ''}`, i: '/revision/' + w.img });
+  const out = [];
+  for (const [x, y] of pairs(works, 90)) { const a = W(x), b = W(y); out.push({ kind: 'oeuvre', a: a.t + ' — ' + x.artist, b: b.t + ' — ' + y.artist, sa: a.s, sb: b.s, ia: a.i, ib: b.i }); }
+  for (const [x, y] of pairs(artists, 50)) out.push({ kind: 'artiste', a: x, b: y, sa: [...(mvtOf[x] || [])].join(', '), sb: [...(mvtOf[y] || [])].join(', ') });
+  for (const [x, y] of pairs(mvts, 40)) out.push({ kind: 'mouvement', a: x, b: y, sa: first(A.mvtDefs && A.mvtDefs[x]), sb: first(A.mvtDefs && A.mvtDefs[y]) });
+  return out;
+}
 const { PROPOSITIONS } = require('./propositions');
 const { JUGE_QUESTIONS } = require('./questions-juge');
 const { IMPOSTEUR_CATEGORIES } = require('./imposteur-mots');
@@ -96,7 +115,7 @@ function createRoom(game) {
     round: 0,
     players: new Map(),      // id -> { id, token, name, conns:Set, lastSeen, joinedAt }
     votes: new Map(),        // id -> 'a' | 'b'
-    tpPacks: { noir: true, adulte: true, histo: true },
+    tpPacks: { noir: true, adulte: true, histo: true, art: false },
     tpSeen: new Set(),       // questions déjà jouées dans ce groupe (pas de répétition tant qu'il en reste)
     custom: [],              // questions perso [{a,b}]
     tpUser: [],              // dilemmes proposés par les joueurs en cours de partie [{a,b,by,anon}]
@@ -156,7 +175,7 @@ const connectedPlayers = room => [...room.players.values()].filter(isConnected);
 
 const tpKey = q => q.a + '|' + q.b;
 function buildDeck(room) {
-  let pool = [...Object.keys(TP_PACKS).filter(k => room.tpPacks[k]).flatMap(k => TP_PACKS[k].list), ...room.custom, ...room.tpUser];
+  let pool = [...Object.keys(TP_PACKS).filter(k => room.tpPacks[k]).flatMap(k => TP_PACKS[k].gen ? TP_PACKS[k].gen() : TP_PACKS[k].list), ...room.custom, ...room.tpUser];
   if (!pool.length) pool = QUESTIONS;
   // d'abord les questions jamais jouées dans ce groupe ; quand tout a été vu, on repart à zéro
   let fresh = pool.filter(q => !room.tpSeen.has(tpKey(q)));
@@ -171,7 +190,12 @@ function nextQuestion(room) {
   const q = room.deck.pop();
   room.tpSeen.add(tpKey(q));
   // l'ordre gauche/droite est tiré au sort à chaque fois
-  room.question = crypto.randomInt(2) ? { a: q.b, b: q.a } : { a: q.a, b: q.b };
+  const sw = crypto.randomInt(2);
+  room.question = sw ? { a: q.b, b: q.a } : { a: q.a, b: q.b };
+  if (q.kind) { // dilemme « histoire de l'art » : sous-titres et photos suivent leur option
+    room.question.kind = q.kind;
+    for (const [k, x, y] of [['s', 'sa', 'sb'], ['i', 'ia', 'ib']]) { if (q[x] || q[y]) { room.question[k + 'a'] = sw ? q[y] : q[x]; room.question[k + 'b'] = sw ? q[x] : q[y]; } }
+  }
   if (q.by) room.question.by = q.anon ? 'anon' : (room.names.get(q.by) || '???');
   room.votes = new Map();
   room.round += 1;
@@ -2480,7 +2504,7 @@ function publicState(room) {
     question: room.question,
     players,
     totals,
-    tpPacks: Object.fromEntries(Object.entries(TP_PACKS).map(([k, v]) => [k, { label: v.label, count: v.list.length, on: !!room.tpPacks[k] }])),
+    tpPacks: Object.fromEntries(Object.entries(TP_PACKS).map(([k, v]) => [k, { label: v.label, count: v.gen ? 180 : v.list.length, on: !!room.tpPacks[k] }])),
     customCount: room.custom.length,
     qdn: room.game === 'qui-de-nous' ? qdnState(room) : null,
     juge: room.game === 'meilleure-reponse' ? jugeState(room) : null,

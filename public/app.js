@@ -926,13 +926,13 @@
       class: `choice ${key}${S.myVote === key ? ' selected' : ''}`,
       'aria-pressed': S.myVote === key ? 'true' : 'false',
       onclick: () => { if (S.myVote !== key) { S.myVote = key; renderRoom(); act('vote', { choice: key }); } },
-    }, h('span', { class: 'letter' }, key === 'a' ? 'Option A' : 'Option B'), h('span', {}, label));
+    }, h('span', { class: 'letter' }, key === 'a' ? 'Option A' : 'Option B'), ...tpArtBits(q, key), h('span', {}, q.kind === 'oeuvre' ? q[key].replace(/ — .*$/, '') : label), tpArtSub(q, key));
 
     return h('div', { class: 'room' },
       h('div', { class: 'card stack' },
-        h('h2', { class: 'q-title' }, 'Tu préfères…'),
+        h('h2', { class: 'q-title' }, q.kind ? tpArtTitle(q) : 'Tu préfères…'),
         byLine(q),
-        h('div', { class: `choices${S.myVote ? ' has-vote' : ''}` }, choice('a', q.a), h('span', { class: 'or' }, 'OU'), choice('b', q.b)),
+        h('div', { class: `choices${S.myVote ? ' has-vote' : ''}${q.ia ? ' with-img' : ''}` }, choice('a', q.a), h('span', { class: 'or' }, 'OU'), choice('b', q.b)),
         h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': voted, 'aria-valuemax': online.length },
           h('div', { style: `width:${online.length ? (voted / online.length) * 100 : 0}%` })),
         h('p', { class: 'vote-status' }, S.myVote
@@ -963,7 +963,9 @@
       return h('div', { class: `result ${key}${winner === key ? ' win' : ''}` },
         fill,
         winner === key ? h('span', { class: 'crown' }, 'Majorité') : null,
-        h('div', { class: 'opt' }, label),
+        ...tpArtBits(q, key),
+        h('div', { class: 'opt' }, q.kind === 'oeuvre' ? label.replace(/ — .*$/, '') : label),
+        tpArtSub(q, key),
         h('div', { class: 'pct' }, pct(n) + '%'),
         h('div', { class: 'count' }, `${n} vote${n > 1 ? 's' : ''}`),
         h('ul', { class: 'players voters' }, voters.length ? voters.map(p => playerChip(p)) : h('li', { class: 'hint' }, 'Personne. Courageux.')),
@@ -977,7 +979,7 @@
     else verdict = `${pct(winner === 'a' ? a : b)}% ont choisi « ${winner === 'a' ? q.a : q.b} »`;
 
     return h('div', { class: 'room' },
-      h('h2', { class: 'q-title', style: 'font-size:clamp(22px,4vw,34px)' }, `Tu préfères ${lc(q.a)} ou ${lc(q.b)} ?`),
+      h('h2', { class: 'q-title', style: 'font-size:clamp(22px,4vw,34px)' }, q.kind ? tpArtTitle(q) : `Tu préfères ${lc(q.a)} ou ${lc(q.b)} ?`),
       byLine(q),
       h('div', { class: 'results' }, resultCard('a', q.a, a), resultCard('b', q.b, b)),
       h('p', { class: 'verdict' }, verdict),
@@ -989,6 +991,22 @@
         : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte va lancer la question suivante')),
       tpForm(),
     );
+  }
+
+  // --- Tu préfères × histoire de l'art : photo des œuvres, sous-titre (artiste, mouvement, définition) ---
+  function tpArtTitle(q) {
+    return { oeuvre: 'Tu préfères quelle œuvre ?', artiste: 'Tu préfères quel artiste ?', mouvement: 'Tu préfères quel mouvement ?' }[q.kind] || 'Tu préfères…';
+  }
+  function tpArtBits(q, key) {
+    const src = q['i' + key];
+    if (!src) return [];
+    const img = h('img', { class: 'tp-art-img', src, alt: q[key], loading: 'eager' });
+    img.addEventListener('error', () => img.remove());
+    return [img];
+  }
+  function tpArtSub(q, key) {
+    const t = q['s' + key];
+    return t ? h('small', { class: 'tp-art-sub' }, t) : null;
   }
 
   // --- dilemmes proposés par les joueurs ---
