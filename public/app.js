@@ -3381,7 +3381,9 @@
     const subj = REV_SUBJECTS.find(s => s.key === key && s.parts.some(p => pc(p).length));
     if (!subj) { location.hash = '#/'; return; }
     const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    let mode = store.get('rev:notions-mode') === 'az' ? 'az' : 'theme', part = 'all';
+    const hasWho = subj.parts.some(p => (p.notions || []).some(n => n.who));
+    let mode = ['az', 'who'].includes(store.get('rev:notions-mode')) ? store.get('rev:notions-mode') : 'theme', part = 'all';
+    if (mode === 'who' && !hasWho) mode = 'theme';
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Chercher une notion…', 'aria-label': 'Chercher une notion', autocomplete: 'off' });
     const bar = h('div', { class: 'rev-chips' }), partBar = h('div', { class: 'rev-chips' }), list = h('div', { class: 'nt-list' });
     const card = (c, showGroup) => h('article', { class: 'nt-card' },
@@ -3392,11 +3394,21 @@
       c.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), c.tip) : null);
     const all = subj.parts.flatMap(p => pc(p).map(c => ({ ...c, part: p.key, partLabel: p.label, partEmoji: p.emoji, groupLabel: (p.groups || {})[c.g] || '' })));
     const draw = () => {
-      bar.replaceChildren(...[['theme', 'Par thème'], ['az', 'De A à Z']].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (mode === k ? ' on' : ''), 'aria-pressed': String(mode === k), onclick: () => { mode = k; store.set('rev:notions-mode', k); draw(); } }, l)));
+      bar.replaceChildren(...[['theme', 'Par thème'], ['az', 'De A à Z'], ...(hasWho ? [['who', '👤 Les auteurs']] : [])].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (mode === k ? ' on' : ''), 'aria-pressed': String(mode === k), onclick: () => { mode = k; store.set('rev:notions-mode', k); draw(); } }, l)));
       partBar.replaceChildren(...[['all', 'Toutes les parties'], ...subj.parts.filter(p => pc(p).length).map(p => [p.key, `${p.emoji} ${p.label}`])].map(([k, l]) => h('button', { type: 'button', class: 'rev-chip' + (part === k ? ' on' : ''), 'aria-pressed': String(part === k), onclick: () => { part = k; draw(); } }, l)));
       const qy = norm(search.value.trim());
-      const shown = all.filter(c => (part === 'all' || c.part === part) && (!qy || norm(c.term + ' ' + c.def + ' ' + c.ex).includes(qy)));
+      const shown = all.filter(c => (part === 'all' || c.part === part) && (mode !== 'who' || c.who) && (!qy || norm(c.term + ' ' + c.def + ' ' + c.ex).includes(qy)));
       if (!shown.length) return list.replaceChildren(h('p', { class: 'hint' }, 'Aucune notion trouvée.'));
+      if (mode === 'who') {
+        // tri par nom de famille
+        const last = c => c.sk || c.term;
+        return list.replaceChildren(h('p', { class: 'hint' }, `${shown.length} auteur${shown.length > 1 ? 's' : ''} vu${shown.length > 1 ? 's' : ''} au cours, classés par nom de famille`),
+          ...[...shown].sort((a, b) => last(a).localeCompare(last(b), 'fr')).map(c => h('article', { class: 'nt-card' },
+            h('h3', {}, c.term), h('p', { class: 'rev-f-group' }, `${c.partEmoji} ${c.partLabel}`),
+            h('p', { class: 'rev-f-about' }, c.def),
+            c.ex ? h('p', { class: 'rev-f-ex' }, h('b', {}, 'Exemple. '), c.ex) : null,
+            c.tip ? h('p', { class: 'rev-f-tip' }, h('b', {}, 'À retenir. '), c.tip) : null)));
+      }
       if (mode === 'az') return list.replaceChildren(h('p', { class: 'hint' }, `${shown.length} notion${shown.length > 1 ? 's' : ''}`), ...[...shown].sort((a, b) => a.term.localeCompare(b.term, 'fr')).map(c => card(c, true)));
       const out = [];
       for (const p of subj.parts) {

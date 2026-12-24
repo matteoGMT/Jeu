@@ -463,11 +463,39 @@
      "def": "Quantitatif : statistiques, échantillons, regard critique sur les sources chiffrées. Qualitatif : observation et entretiens pour saisir le sens que les gens donnent à leurs actions ; validité atteinte à saturation des informations.",
      "ex": "Questionnaires de Bourdieu (quantitatif) ; observation de Goffman (qualitatif).",
      "tip": "Durkheim plutôt quanti, Weber plutôt quali."
+    },
+    {
+     "g": "auteurs",
+     "term": "Bernard Lahire",
+     "def": "Sociologue français. Il distingue trois choses : les pratiques sociales, le travail scientifique qui les étudie, et le jugement normatif du sens commun. Le scientifique doit rester le plus possible en dehors du jugement.",
+     "ex": "Le graffiti du « pénis de Saint-Gilles » : la sociologie étudie la lutte de définitions (art ou pas ?) au lieu de trancher.",
+     "tip": "Comprendre n'est ni juger ni excuser.",
+     "who": true,
+     "sk": "Lahire"
+    },
+    {
+     "g": "auteurs",
+     "term": "Ana Perrin-Heredia",
+     "def": "Sociologue qui a étudié la gestion du budget dans les familles précaires. Elle montre que leurs choix répondent à une réalité sociale différente, pas à une incompétence.",
+     "ex": "Une mère reporte le loyer d'un mois pour offrir la Saint-Nicolas, puis se serre la ceinture : c'est un choix cohérent.",
+     "tip": "Casse le préjugé « les pauvres ne savent pas gérer leur budget ».",
+     "who": true,
+     "sk": "Perrin-Heredia"
+    },
+    {
+     "g": "auteurs",
+     "term": "Peter Berger",
+     "def": "Sociologue (1963). Pour lui, le travail du sociologue est d'« aller voir derrière les façades » : mettre au jour ce qui est caché derrière les évidences et les discours officiels.",
+     "ex": "Derrière « il a réussi par son travail », aller voir le rôle du milieu social.",
+     "tip": "« Aller voir derrière les façades ».",
+     "who": true,
+     "sk": "Berger"
     }
    ],
    "groups": {
     "methode": "Sens commun et méthode",
-    "posture": "Posture scientifique"
+    "posture": "Posture scientifique",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -1062,12 +1090,49 @@
      "def": "Paradigme configurationnel : dépasse l'opposition individu/société. Une configuration est le réseau dynamique des interdépendances entre individus. Métaphore du jeu d'échecs : chaque coup dépend des positions de tous les joueurs.",
      "ex": "Deux joueurs d'échecs : le jeu (la société) naît de leurs coups et leur impose ses règles.",
      "tip": "Articule fait social (Durkheim) et action sociale (Weber)."
+    },
+    {
+     "g": "auteurs",
+     "term": "Émile Durkheim",
+     "def": "Fondateur de la sociologie française (1858-1917). Holisme : la société précède et surdétermine l'individu. Il définit le fait social (extériorité, généralité, contrainte) et pose 3 règles de méthode (faits sociaux comme des choses, totalité, expliquer le social par le social). Il étudie le suicide (4 types selon l'intégration et la régulation), oppose solidarité mécanique et organique, parle d'anomie, et voit la déviance comme normale et utile.",
+     "ex": "Les protestants se suicident plus que les catholiques et les juifs, car ils sont moins intégrés.",
+     "tip": "Holisme, fait social, suicide, anomie, solidarités.",
+     "who": true,
+     "sk": "Durkheim"
+    },
+    {
+     "g": "auteurs",
+     "term": "Max Weber",
+     "def": "Père de la sociologie allemande, contemporain de Durkheim. Individualisme méthodologique et sociologie compréhensive : partir des actions individuelles et de leur sens. 4 types d'action sociale (rationnelle en finalité, en valeur, traditionnelle, affective), 3 formes de domination légitime (traditionnelle, charismatique, légale-rationnelle), et une approche des classes en 3 dimensions (classe, statut, parti).",
+     "ex": "Faire son baptême étudiant pour se créer un réseau = action rationnelle en finalité.",
+     "tip": "Durkheim explique, Weber comprend.",
+     "who": true,
+     "sk": "Weber"
+    },
+    {
+     "g": "auteurs",
+     "term": "Wilhelm Dilthey",
+     "def": "Philosophe allemand qui a influencé Weber. Il distingue les sciences de la nature (chercher des lois de causalité) et les sciences de l'esprit (comprendre le sens que les humains donnent à leurs actions).",
+     "ex": "La craie qui tombe (nature) ≠ pourquoi un étudiant manifeste (esprit).",
+     "tip": "Expliquer ≠ comprendre.",
+     "who": true,
+     "sk": "Dilthey"
+    },
+    {
+     "g": "auteurs",
+     "term": "Norbert Elias",
+     "def": "Sociologue allemand. Paradigme configurationnel : il dépasse l'opposition individu/société. Une configuration est un réseau dynamique d'interdépendances entre individus. Il relie le fait social de Durkheim et l'action sociale de Weber.",
+     "ex": "Le jeu d'échecs : chaque coup dépend de la position de tous les joueurs.",
+     "tip": "Interdépendances, jeu d'échecs.",
+     "who": true,
+     "sk": "Elias"
     }
    ],
    "groups": {
     "durk": "Durkheim",
     "weber": "Weber",
-    "elias": "Elias"
+    "elias": "Elias",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -1661,13 +1726,68 @@
      "def": "Adaptations secondaires : s'amender (passing : cacher l'attribut pour « passer »), se conformer (accepter le rôle imposé) ou le retournement (en faire une fierté).",
      "ex": "Lisser ses cheveux pour « passer » ; revendiquer fièrement son identité.",
      "tip": "Passing, conformité, retournement."
+    },
+    {
+     "g": "auteurs",
+     "term": "Jean-Jacques Rousseau",
+     "def": "Philosophe (Du contrat social). Pour vivre ensemble en sécurité, les individus renoncent à une part de leur liberté et acceptent des règles communes.",
+     "ex": "Accepter le code de la route en échange de la sécurité sur les routes.",
+     "tip": "Ordre social = un peu moins de liberté, plus de sécurité.",
+     "who": true,
+     "sk": "Rousseau"
+    },
+    {
+     "g": "auteurs",
+     "term": "Talcott Parsons",
+     "def": "Sociologue américain. L'ordre social tient grâce à l'intériorisation des valeurs, transmises dès l'enfance par les systèmes sociaux (famille, école, religion).",
+     "ex": "L'enfant apprend à l'école les valeurs qui lui feront respecter les règles.",
+     "tip": "Ordre = valeurs intériorisées.",
+     "who": true,
+     "sk": "Parsons"
+    },
+    {
+     "g": "auteurs",
+     "term": "Eugène Dupréel",
+     "def": "Sociologue belge. Les valeurs ne sont pas naturelles : ce sont des conventions, interdépendantes, hiérarchisées par la préférence et les rapports de force entre groupes. Elles changent avec le temps.",
+     "ex": "Après l'affaire Dutroux, la protection de l'enfant est passée devant d'autres valeurs en Belgique.",
+     "tip": "Valeurs construites et hiérarchisées.",
+     "who": true,
+     "sk": "Dupréel"
+    },
+    {
+     "g": "auteurs",
+     "term": "François de Singly",
+     "def": "Sociologue français. Il oppose la norme impérative (oui ou non, avec sanction) et la norme relationnelle (négociée, souple, sans excès). Une société a besoin des deux. Il parle aussi des normes dans l'individu moderne.",
+     "ex": "Le feu rouge (impérative) vs négocier l'heure de rentrée avec ses parents (relationnelle).",
+     "tip": "Impérative / relationnelle.",
+     "who": true,
+     "sk": "Singly"
+    },
+    {
+     "g": "auteurs",
+     "term": "Robert K. Merton",
+     "def": "Sociologue américain. La déviance naît d'un décalage entre les buts valorisés par la société et les moyens légitimes pour les atteindre. 5 modes d'adaptation : conformisme, innovation, ritualisme, évasion (retrait), rébellion.",
+     "ex": "Le cambrioleur veut s'enrichir (but accepté) sans moyens légitimes : innovation.",
+     "tip": "Buts × moyens.",
+     "who": true,
+     "sk": "Merton"
+    },
+    {
+     "g": "auteurs",
+     "term": "Howard Becker",
+     "def": "Sociologue américain de l'école de Chicago (Outsiders, 1963). Posture : « s'affranchir des catégories de pensée instituées ». Théorie de l'étiquetage : la déviance n'est pas une qualité de l'acte mais le résultat d'une interaction ; les « entrepreneurs de morale » définissent la déviance. Il parle de prophétie autoréalisatrice et de carrière déviante (apprentissage pratique, idéologique, identitaire). Il a étudié les musiciens de jazz.",
+     "ex": "Le graffeur apprend la technique, se justifie, puis prend un blaze et rejoint un crew.",
+     "tip": "Étiquetage et carrière déviante.",
+     "who": true,
+     "sk": "Becker"
     }
    ],
    "groups": {
     "ordre": "Ordre social",
     "normes": "Normes et contrôle",
     "dev": "Déviance",
-    "stig": "Stigmate"
+    "stig": "Stigmate",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -2124,13 +2244,50 @@
      "def": "Coutant : sur les réseaux, on est toujours sur scène, sans coulisses, et la scène est enregistrée. Kaufmann : identité ICO (immédiate, contextualisée, opératoire). Turkle : les réseaux font disparaître l'ennui, permettent d'éviter le face-à-face et fragilisent l'empathie.",
      "ex": "Rompre par SMS pour éviter le face-à-face (Turkle).",
      "tip": "Plus de coulisses en ligne."
+    },
+    {
+     "g": "auteurs",
+     "term": "Erving Goffman",
+     "def": "Sociologue canadien (1922-1982), école de Chicago, micro-sociologie de l'interaction. « Les individus ne sont pas des idiots culturels. » Posture : considérer toute manière de faire comme normale et sensée dans son contexte (Asiles). Œuvres : La mise en scène de la vie quotidienne (scène, coulisses, moi profond/projeté), Les rites d'interaction (la face, les rituels, l'individu sacré), Stigmate (identité réelle/virtuelle, passing, retournement), Les cadres de l'expérience, L'ordre de l'interaction.",
+     "ex": "À l'hôpital psychiatrique, ramasser des mégots permet de récupérer un peu d'identité.",
+     "tip": "Théâtre, face, stigmate, cadres.",
+     "who": true,
+     "sk": "Goffman"
+    },
+    {
+     "g": "auteurs",
+     "term": "Alexandre Coutant",
+     "def": "Chercheur en communication qui applique Goffman aux réseaux sociaux : en ligne, on est toujours sur scène, sans coulisses, et tout est enregistré.",
+     "ex": "Un post publié peut ressortir des années après.",
+     "tip": "Plus de coulisses en ligne.",
+     "who": true,
+     "sk": "Coutant"
+    },
+    {
+     "g": "auteurs",
+     "term": "Jean-Claude Kaufmann",
+     "def": "Sociologue français. Sur les réseaux, l'identité est « ICO » : immédiate, contextualisée, opératoire. On se présente tout de suite, selon la situation et ce que l'autre attend.",
+     "ex": "Un profil différent sur LinkedIn et sur Instagram.",
+     "tip": "Identité ICO.",
+     "who": true,
+     "sk": "Kaufmann"
+    },
+    {
+     "g": "auteurs",
+     "term": "Sherry Turkle",
+     "def": "Chercheuse américaine. Les réseaux font disparaître l'ennui, permettent d'éviter le face-à-face et fragilisent l'empathie et la conversation.",
+     "ex": "Rompre par SMS pour ne pas affronter l'autre.",
+     "tip": "Éviter le face-à-face.",
+     "who": true,
+     "sk": "Turkle"
     }
    ],
    "groups": {
     "scene": "Dramaturgie",
     "face": "Face et règles",
     "rituel": "Rituels et cadres",
-    "rsn": "Réseaux sociaux"
+    "rsn": "Réseaux sociaux",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -2555,11 +2712,30 @@
      "def": "Minimisation ou invisibilisation des contributions scientifiques des femmes. Bourdieu est critiqué pour avoir ignoré Mathieu, Delphy, Guillaumin et Héritier.",
      "ex": "Bourdieu théorise la domination masculine sans citer les sociologues féministes pionnières.",
      "tip": "Ne pas citer, pas prendre en compte."
+    },
+    {
+     "g": "auteurs",
+     "term": "Pierre Bourdieu",
+     "def": "Sociologue français, sociologie critique des inégalités. Habitus (dispositions intériorisées : « le social fait corps »), champ (espace de lutte), 4 capitaux (économique, culturel, social, symbolique). L'école reproduit et légitime les inégalités en parlant de « don » et de « mérite ». Violence symbolique (douce, invisible, complice). Le goût est social (La Distinction, 1979). La domination masculine (1998) et la « prison masculine ». Critiqué pour l'effet Matilda.",
+     "ex": "L'étudiante d'un milieu précaire qui se dit « ce n'est pas pour moi » s'auto-élimine.",
+     "tip": "Habitus, champ, capitaux, reproduction.",
+     "who": true,
+     "sk": "Bourdieu"
+    },
+    {
+     "g": "auteurs",
+     "term": "Muriel Barbery",
+     "def": "Romancière, autrice de L'Élégance du hérisson, utilisé dans le cours. Sa concierge, très cultivée, joue le rôle attendu d'une concierge pour ne pas sortir de son « standing ».",
+     "ex": "Elle cache sa culture et projette le cliché de la concierge.",
+     "tip": "Moi projeté et position sociale.",
+     "who": true,
+     "sk": "Barbery"
     }
    ],
    "groups": {
     "bourd": "Habitus, champ, capital",
-    "violence": "Violence symbolique"
+    "violence": "Violence symbolique",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -2914,11 +3090,39 @@
      "def": "Patricia Hill Collins : les systèmes d'oppression (classe, genre, race, sexualité, santé, âge…) s'imbriquent en une structure globale du pouvoir. Une même personne peut être privilégiée sur un axe et dominée sur un autre.",
      "ex": "Une femme racisée de classe sociale privilégiée.",
      "tip": "Imbrication, pas addition."
+    },
+    {
+     "g": "auteurs",
+     "term": "Karl Marx",
+     "def": "Philosophe et économiste allemand. Approche conflictuelle et économique des classes : la bourgeoisie possède les moyens de production et récupère la plus-value ; le prolétariat vend sa force de travail. Lutte des classes, passage de la classe en soi à la classe pour soi (conscience de classe).",
+     "ex": "Le patron d'usine et l'ouvrier.",
+     "tip": "Classes définies par les moyens de production.",
+     "who": true,
+     "sk": "Marx"
+    },
+    {
+     "g": "auteurs",
+     "term": "Antonio Gramsci",
+     "def": "Penseur italien. L'hégémonie culturelle : la culture des classes dominantes se diffuse dans toute la société et dépolitise (« endiguement »). C'est une forme de reproduction passive de la domination.",
+     "ex": "Les dominés adoptent les goûts et les valeurs des dominants comme s'ils étaient naturels.",
+     "tip": "Hégémonie, endiguement.",
+     "who": true,
+     "sk": "Gramsci"
+    },
+    {
+     "g": "auteurs",
+     "term": "Patricia Hill Collins",
+     "def": "Sociologue afro-américaine. La matrice des dominations : les oppressions (classe, genre, race, sexualité, âge…) s'imbriquent en une structure globale du pouvoir. On peut être privilégié sur un axe et dominé sur un autre.",
+     "ex": "Une femme racisée d'une classe sociale aisée.",
+     "tip": "Imbrication des dominations.",
+     "who": true,
+     "sk": "Collins"
     }
    ],
    "groups": {
     "class": "Classes et stratification",
-    "domin": "Domination et privilèges"
+    "domin": "Domination et privilèges",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -3241,46 +3445,58 @@
      "tip": "Sexe ≠ genre."
     },
     {
-     "g": "genre",
+     "g": "auteurs",
      "term": "Margaret Mead",
      "def": "Les tempéraments féminins et masculins sont construits socialement : ils varient selon les sociétés et l'éducation, ne sont pas liés au sexe biologique. Assignation genrée dès la naissance.",
      "ex": "Un garçon peut courir partout, une fille doit rester sage.",
-     "tip": "Ce qu'on croit « naturel » est appris."
+     "tip": "Ce qu'on croit « naturel » est appris.",
+     "who": true,
+     "sk": "Mead"
     },
     {
-     "g": "genre",
+     "g": "auteurs",
      "term": "Simone de Beauvoir",
      "def": "« On ne naît pas femme, on le devient. » Socialisation différenciée des corps, assignation des filles aux rôles domestiques, hiérarchie culturelle entre masculin et féminin qui pousse les femmes à renoncer.",
      "ex": "Les filles qu'on fait débarrasser la table plus tôt que leurs frères.",
-     "tip": "Les rôles genrés sont construits."
+     "tip": "Les rôles genrés sont construits.",
+     "who": true,
+     "sk": "Beauvoir"
     },
     {
-     "g": "genre",
+     "g": "auteurs",
      "term": "Judith Butler",
      "def": "Trouble dans le genre : performativité du genre. Le genre n'est pas une essence biologique mais une performance sociale répétée (gestes, codes, normes) qu'on finit par croire naturelle. Remise en question de la binarité.",
      "ex": "« T'es un mec, sois fort ; t'es une fille, sois douce » répété depuis l'enfance.",
-     "tip": "Genre = performance répétée."
+     "tip": "Genre = performance répétée.",
+     "who": true,
+     "sk": "Butler"
     },
     {
-     "g": "genre",
+     "g": "auteurs",
      "term": "Christine Delphy",
      "def": "« L'ennemi principal » : à côté de l'exploitation capitaliste existe un mode de production domestique patriarcal, fondé sur le travail gratuit des femmes (care, ménage, enfants) dans le mariage. Les femmes forment une classe sociale.",
      "ex": "La double journée : travail + tâches domestiques non payées.",
-     "tip": "Mode de production domestique."
+     "tip": "Mode de production domestique.",
+     "who": true,
+     "sk": "Delphy"
     },
     {
-     "g": "genre",
+     "g": "auteurs",
      "term": "Nicole-Claude Mathieu",
      "def": "« Céder n'est pas consentir. » Sous la menace de violence, présente « avant, partout, quotidiennement », on cède sans consentir. La conscience des opprimées est façonnée et entravée (obstacles matériels, fatigue, charge mentale).",
      "ex": "Adapter son comportement pour éviter une violence : c'est céder, pas consentir.",
-     "tip": "Consentir suppose un rapport de pouvoir égal."
+     "tip": "Consentir suppose un rapport de pouvoir égal.",
+     "who": true,
+     "sk": "Mathieu"
     },
     {
-     "g": "genre",
+     "g": "auteurs",
      "term": "Paola Tabet",
      "def": "L'échange économico-sexuel : les relations hétérosexuelles reposent presque toujours sur un échange matériel. Continuum : travail du sexe, avantages de la vie quotidienne, mariage classique. Pas de frontière étanche entre « épouse respectable » et travailleuse du sexe.",
      "ex": "Les entrées gratuites pour les femmes en boîte, le resto payé au premier rendez-vous.",
-     "tip": "Un continuum, pas deux catégories."
+     "tip": "Un continuum, pas deux catégories.",
+     "who": true,
+     "sk": "Tabet"
     },
     {
      "g": "masc",
@@ -3295,11 +3511,39 @@
      "def": "Gestion et marchandisation des émotions exigées dans les métiers de service et de soin, principalement assignés aux femmes.",
      "ex": "Une hôtesse de l'air qui doit sourire en toutes circonstances.",
      "tip": "Les émotions deviennent du travail."
+    },
+    {
+     "g": "auteurs",
+     "term": "Raewyn Connell",
+     "def": "Sociologue australienne. La masculinité est plurielle, située et hiérarchisée : hégémonique (le modèle dominant), complice (profite du dividende patriarcal), subordonnée (jugée pas assez virile), marginalisée (origine, classe, santé).",
+     "ex": "Le « vrai mec » contre le « mec soja ».",
+     "tip": "4 masculinités.",
+     "who": true,
+     "sk": "Connell"
+    },
+    {
+     "g": "auteurs",
+     "term": "Arlie Hochschild",
+     "def": "Sociologue américaine. Le travail émotionnel : la gestion et la marchandisation des émotions exigées dans les métiers de service et de soin, surtout assignés aux femmes.",
+     "ex": "L'hôtesse de l'air qui doit sourire en toutes circonstances.",
+     "tip": "Les émotions deviennent du travail.",
+     "who": true,
+     "sk": "Hochschild"
+    },
+    {
+     "g": "auteurs",
+     "term": "Françoise Héritier",
+     "def": "Anthropologue française qui a travaillé sur la « valence différentielle des sexes ». Citée dans le cours parmi les chercheuses que Bourdieu n'a pas citées (effet Matilda).",
+     "ex": "Bourdieu théorise la domination masculine sans la citer.",
+     "tip": "Exemple d'effet Matilda.",
+     "who": true,
+     "sk": "Héritier"
     }
    ],
    "groups": {
     "genre": "Rapports sociaux de genre",
-    "masc": "Masculinités"
+    "masc": "Masculinités",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -3654,11 +3898,111 @@
      "def": "Gloria Anzaldúa : sortir de la pensée binaire, développer une tolérance à l'ambiguïté, faire de l'hybridité une force créatrice et politique.",
      "ex": "Être moderne tout en respectant les traditions familiales.",
      "tip": "L'entre-deux comme force."
+    },
+    {
+     "g": "auteurs",
+     "term": "Arthur de Gobineau",
+     "def": "Écrivain du XIXe siècle qui a écrit un essai sur l'inégalité des races humaines. Il hiérarchisait de prétendues races : exemple de racisme pseudo-scientifique.",
+     "ex": "Il plaçait une « race blanche » au sommet de sa hiérarchie.",
+     "tip": "Racisme pseudo-scientifique.",
+     "who": true,
+     "sk": "Gobineau"
+    },
+    {
+     "g": "auteurs",
+     "term": "Jules Ferry",
+     "def": "Homme politique français. Il justifiait la colonisation par le « devoir de civiliser » : les « races supérieures » auraient des droits sur les « races inférieures ».",
+     "ex": "Son discours de 1885 à l'Assemblée.",
+     "tip": "Justification coloniale.",
+     "who": true,
+     "sk": "Ferry"
+    },
+    {
+     "g": "auteurs",
+     "term": "Colette Guillaumin",
+     "def": "Sociologue française. La race n'existe pas biologiquement, mais elle existe comme rapport social et comme racisme systémique. Elle fait partie des chercheuses invisibilisées par Bourdieu.",
+     "ex": "On parle de « race sociale » : une catégorie produite par le racisme.",
+     "tip": "Race = rapport social.",
+     "who": true,
+     "sk": "Guillaumin"
+    },
+    {
+     "g": "auteurs",
+     "term": "Aníbal Quijano",
+     "def": "Sociologue péruvien. La colonialité du pouvoir : la colonisation laisse une matrice (racisme, exploitation, domination culturelle) qui persiste après la fin des empires.",
+     "ex": "L'idée que seules les sciences occidentales sont universelles.",
+     "tip": "Colonialisme fini, colonialité persistante.",
+     "who": true,
+     "sk": "Quijano"
+    },
+    {
+     "g": "auteurs",
+     "term": "Elsa Dorlin",
+     "def": "Philosophe française. La matrice de la race : une matrice pseudo-scientifique qui pathologise les corps. Le corps masculin blanc sert d'étalon ; les autres sont construits comme instables, dangereux ou hypersexualisés.",
+     "ex": "Les stéréotypes raciaux sur les applis de rencontre.",
+     "tip": "Pathologisation des corps.",
+     "who": true,
+     "sk": "Dorlin"
+    },
+    {
+     "g": "auteurs",
+     "term": "Sarah Mazouz",
+     "def": "Sociologue française. Dans les sociétés universalistes, l'idéal d'égalité masque la racialisation : on assigne des personnes à un groupe en essentialisant des traits. Étapes : altérisation, naturalisation, essentialisation, hiérarchisation, racisation.",
+     "ex": "Refuser de nommer la race empêche de voir les discriminations.",
+     "tip": "Racialisation.",
+     "who": true,
+     "sk": "Mazouz"
+    },
+    {
+     "g": "auteurs",
+     "term": "Edward Said",
+     "def": "Intellectuel palestino-américain (L'Orientalisme). L'Occident a produit une image négative et figée de l'Orient (homogène, irrationnel, exotique) pour justifier sa domination et se présenter comme rationnel et moderne.",
+     "ex": "Les films où l'Orient n'est que désert, danger et exotisme.",
+     "tip": "Orientalisme.",
+     "who": true,
+     "sk": "Said"
+    },
+    {
+     "g": "auteurs",
+     "term": "W.E.B. Du Bois",
+     "def": "Sociologue afro-américain. La double conscience : se voir à la fois par ses propres yeux et par ceux des dominants, tiraillement entre deux identités, métaphore du « voile ».",
+     "ex": "« Trop italienne pour être belge, trop belge pour être italienne. »",
+     "tip": "Double conscience, le voile.",
+     "who": true,
+     "sk": "Du Bois"
+    },
+    {
+     "g": "auteurs",
+     "term": "Philomena Essed",
+     "def": "Sociologue. Le racisme ordinaire : gestes et remarques banals, souvent sans intention malveillante, qui s'accumulent et relient le quotidien au système.",
+     "ex": "« Tu parles bien français ! » répété à quelqu'un né ici.",
+     "tip": "Racisme du quotidien.",
+     "who": true,
+     "sk": "Essed"
+    },
+    {
+     "g": "auteurs",
+     "term": "Kimberlé Crenshaw",
+     "def": "Juriste afro-américaine, à l'origine du mot intersectionnalité. Les discriminations ne s'additionnent pas : elles s'imbriquent et créent une discrimination spécifique. Traiter racisme et sexisme séparément crée des angles morts.",
+     "ex": "Le sexisme vécu par une femme noire n'est pas celui d'une femme blanche.",
+     "tip": "Intersectionnalité.",
+     "who": true,
+     "sk": "Crenshaw"
+    },
+    {
+     "g": "auteurs",
+     "term": "Gloria Anzaldúa",
+     "def": "Autrice chicana. La conscience mestiza : sortir de la pensée binaire, tolérer l'ambiguïté, faire de l'entre-deux culturel une force créatrice et politique.",
+     "ex": "Être moderne tout en gardant les traditions familiales.",
+     "tip": "L'hybridité comme force.",
+     "who": true,
+     "sk": "Anzaldúa"
     }
    ],
    "groups": {
     "race": "Race et racialisation",
-    "racisme": "Racisme aujourd'hui"
+    "racisme": "Racisme aujourd'hui",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   },
   {
@@ -4084,12 +4428,85 @@
      "def": "Pierre Rosanvallon : le « parlement des invisibles » pour donner une visibilité à ceux qui ne se sentent jamais représentés ; démocratie narrative ; individualisme de singularité. Épreuves de la vie : d'intégrité personnelle, du lien social (mépris), de l'incertitude.",
      "ex": "Les gilets jaunes et le sentiment de mépris social.",
      "tip": "Dire → connaissance → reconnaissance."
+    },
+    {
+     "g": "auteurs",
+     "term": "Marcel Gauchet",
+     "def": "Philosophe et historien français. La sortie de la religion : la religion (au sens large) cesse de structurer la société. On passe de l'hétéronomie (loi venue de l'extérieur, rapport au passé, domination, hiérarchie) à l'autonomie (se donner sa loi, progrès, représentation, égalité).",
+     "ex": "Chez les Guayaki, la naissance suit un mythe que personne ne remet en question.",
+     "tip": "Hétéronomie → autonomie.",
+     "who": true,
+     "sk": "Gauchet"
+    },
+    {
+     "g": "auteurs",
+     "term": "Pierre Clastres",
+     "def": "Anthropologue français qui a étudié les Guayaki. Exemple de société traditionnelle où tout suit les mythes et la tradition.",
+     "ex": "Les rites de naissance des Guayaki.",
+     "tip": "Exemple de société hétéronome.",
+     "who": true,
+     "sk": "Clastres"
+    },
+    {
+     "g": "auteurs",
+     "term": "Anthony Giddens",
+     "def": "Sociologue britannique. Il distingue modernité simple et modernité avancée (vers 1960) : renforcement de la réflexivité, démultiplication des traditions et des expertises, accélération, risque manufacturé (lié à l'action humaine).",
+     "ex": "Choisir les traditions qu'on garde comme un « shopping ».",
+     "tip": "Réflexivité, risque manufacturé.",
+     "who": true,
+     "sk": "Giddens"
+    },
+    {
+     "g": "auteurs",
+     "term": "Zygmunt Bauman",
+     "def": "Sociologue polonais, modernité liquide. Le pèlerin (modernité simple) construit une identité durable tournée vers le futur ; le touriste (modernité avancée) vit au jour le jour, avec un lien élastique : « être dans, mais pas du ».",
+     "ex": "Enchaîner les jobs et les voyages sans s'engager.",
+     "tip": "Pèlerin / touriste.",
+     "who": true,
+     "sk": "Bauman"
+    },
+    {
+     "g": "auteurs",
+     "term": "Nicole Aubert",
+     "def": "Sociologue française. L'individu hypermoderne et ses nouveaux rapports : au corps (auto-fabriqué), au temps (urgence, ubiquité), aux autres (engagement court, sensations), à soi (identité hétéro-référencée), à la transcendance (de l'éternité à l'intensité).",
+     "ex": "« J'existe dans la mesure où je suis branché. »",
+     "tip": "Excès et immédiateté.",
+     "who": true,
+     "sk": "Aubert"
+    },
+    {
+     "g": "auteurs",
+     "term": "Robert Castel",
+     "def": "Sociologue français. L'individu par excès (toutes les ressources, dépasser les limites) et l'individu par défaut (manque de supports économiques, sociaux, culturels pour être l'individu autonome attendu). Crise de l'État social.",
+     "ex": "Des émeutes sans mots, mais une colère citoyenne : la « violence par défaut ».",
+     "tip": "Être un individu demande des supports.",
+     "who": true,
+     "sk": "Castel"
+    },
+    {
+     "g": "auteurs",
+     "term": "Pierre Rosanvallon",
+     "def": "Historien et sociologue français. Le « parlement des invisibles » pour donner une visibilité à ceux qui ne se sentent pas représentés ; démocratie narrative ; individualisme de singularité ; épreuves de la vie (intégrité personnelle, lien social, incertitude).",
+     "ex": "Les gilets jaunes et le sentiment de mépris social.",
+     "tip": "Dire → connaissance → reconnaissance.",
+     "who": true,
+     "sk": "Rosanvallon"
+    },
+    {
+     "g": "auteurs",
+     "term": "Alain Bentolila",
+     "def": "Linguiste français. Il constate que beaucoup de jeunes de certaines banlieues ne maîtrisent que quelques centaines de mots, ce qui rend difficile d'exprimer son rapport au monde (lien avec l'individu par défaut de Castel).",
+     "ex": "Sans les mots, la colère s'exprime autrement.",
+     "tip": "Le langage comme support.",
+     "who": true,
+     "sk": "Bentolila"
     }
    ],
    "groups": {
     "trad": "Tradition et modernité",
     "giddens": "Giddens et Bauman",
-    "hyper": "Individu hypermoderne"
+    "hyper": "Individu hypermoderne",
+    "auteurs": "👤 Les auteurs et leurs idées"
    }
   }
  ]
