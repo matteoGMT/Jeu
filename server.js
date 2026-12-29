@@ -1783,7 +1783,7 @@ function rvNext(room) {
   rvClearTimer(room);
   r.i += 1;
   if (r.i >= r.quiz.length) { room.phase = 'final'; r.endsAt = null; return; }
-  r.answers = new Map(); r.drafts = new Map(); r.picks = null;
+  r.answers = new Map(); r.drafts = new Map(); r.picks = null; r.go = new Set();
   room.round = r.i + 1;
   room.phase = 'rvq';
   if (room.rvSet.timer) {
@@ -1792,9 +1792,11 @@ function rvNext(room) {
   } else r.endsAt = null;
 }
 function rvCheck(room) {
-  if (room.phase !== 'rvq' || !room.rv) return;
+  if (!room.rv) return;
   const online = connectedPlayers(room);
-  if (online.length && online.every(p => room.rv.answers.has(p.id))) rvReveal(room);
+  if (room.phase === 'rvq' && online.length && online.every(p => room.rv.answers.has(p.id))) rvReveal(room);
+  // après la correction : on passe à la suite quand tout le monde a validé
+  else if (room.phase === 'rvr' && online.length && online.every(p => room.rv.go && room.rv.go.has(p.id))) rvNext(room);
 }
 function rvReveal(room) {
   const r = room.rv, q = r.quiz[r.i];
@@ -1812,6 +1814,7 @@ function rvReveal(room) {
   r.picks = Object.fromEntries(r.answers);
   (r.hist || (r.hist = [])).push({ q: r.quiz[r.i], picks: r.picks }); // pour le récap de fin
   room.phase = 'rvr';
+  r.go = new Set();
 }
 function rvPublicQ(q) { if (!q) return null; const { answer, explain, fiche, ...rest } = q; return rest; }
 function rvState(room) {
@@ -1823,6 +1826,7 @@ function rvState(room) {
     q: room.phase === 'rvq' || room.phase === 'rvr' ? rvPublicQ(q) : null,
     answeredIds: room.phase === 'rvq' ? [...r.answers.keys()] : [],
     reveal: room.phase === 'rvr' ? { answer: q.answer, explain: q.explain, fiche: q.fiche || null, picks: r.picks } : null,
+    goIds: room.phase === 'rvr' && r.go ? [...r.go] : [],
     scores: Object.fromEntries(r.scores),
     stats: Object.fromEntries(r.stats) };
 }
@@ -2456,6 +2460,7 @@ function botTodo(room, b) {
     const choice = crypto.randomInt(100) < 65 ? q.answer : crypto.randomInt(q.options.length);
     t.push([`rv${room.rv.i}`, 2000 + crypto.randomInt(5000), post('rv-answer', { choice })]);
   }
+  if (room.game === 'revision' && room.rv && ph === 'rvr' && !(room.rv.go && room.rv.go.has(b.id))) t.push([`rvgo${room.rv.i}`, 3000 + crypto.randomInt(5000), post('rv-go', {})]);
   if (room.game === 'politique' && room.po && ph === 'polq' && !poDone(room, b.id)) {
     const lean = [-1, 0, 1][[...room.players.values()].filter(x => x.bot).indexOf(b) % 3];
     t.push(['po', 3000 + crypto.randomInt(5000), post('po-answer', { all: room.po.qs.map(q => Math.max(-2, Math.min(2, Math.round(lean * (q.side === 'D' ? 1.4 : -1.4) + (crypto.randomInt(5) - 2) * 0.8)))) })]);
@@ -3290,6 +3295,14 @@ async function handleApi(req, res, url) {
       // final:false = réponse cochée, encore modifiable ; sinon réponse validée
       if (body.final === false) { if (!room.rv.drafts) room.rv.drafts = new Map(); room.rv.drafts.set(p.id, k); room.rv.answers.delete(p.id); }
       else { room.rv.answers.set(p.id, k); if (room.rv.drafts) room.rv.drafts.delete(p.id); }
+      rvCheck(room);
+      broadcast(room);
+      return json(res, 200, { ok: true });
+    }
+    case 'rv-go': { // « J'ai lu, question suivante » : il faut que tout le groupe valide
+      if (room.game !== 'revision' || room.phase !== 'rvr' || !room.rv) return json(res, 409, { error: 'Pas maintenant.' });
+      if (!room.rv.go) room.rv.go = new Set();
+      if (body.undo) room.rv.go.delete(p.id); else room.rv.go.add(p.id);
       rvCheck(room);
       broadcast(room);
       return json(res, 200, { ok: true });

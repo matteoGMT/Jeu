@@ -3630,7 +3630,7 @@
         h('button', { type: 'button', class: 'rev-chip' + (set.timer === v ? ' on' : ''), onclick: () => act('settings', { rv: { timer: v } }) }, l))));
     return h('div', { class: 'card stack' }, h('h3', {}, 'Réglages de la révision'),
       revPicker(set, ns => act('settings', { rv: ns }), { catalog: cat, extra: timer }),
-      h('p', { class: 'hint' }, 'Tout le monde reçoit la même question. Après chaque question : la bonne réponse, l\'explication et les points. Un point par bonne réponse.'));
+      h('p', { class: 'hint' }, 'Tout le monde reçoit la même question. Après chaque question : la bonne réponse, l\'explication et les points. On passe à la suivante quand tout le monde a cliqué « Question suivante ». Un point par bonne réponse.'));
   }
   function renderRvQ(isHost) {
     lobbyEl = null;
@@ -3658,9 +3658,20 @@
       questionCard(R.q, { n: R.n, total: R.total, chosen: me.answer, reveal: R.reveal, picksBy }),
       h('div', { class: 'card' }, h('div', { class: 'players-head' }, h('h3', {}, 'Points'), h('span', {}, `${winners.length} bonne${winners.length > 1 ? 's' : ''} réponse${winners.length > 1 ? 's' : ''}`)),
         scoreList(R.scores, winners, Object.fromEntries(winners.map(id => [id, 1])))),
-      isHost
-        ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn accent', style: 'min-width:240px', onclick: () => act('next') }, R.n < R.total ? 'Question suivante' : 'Voir les résultats'))
-        : h('div', { class: 'waiting' }, h('div', { class: 'spinner' }), h('span', { class: 'dots' }, 'L\'hôte passe à la suite')));
+      (() => {
+        // tout le groupe doit valider pour passer à la question suivante
+        const online = S.players.filter(p => p.connected);
+        const go = new Set(R.goIds || []), mine = go.has(S.you);
+        const nGo = online.filter(p => go.has(p.id)).length;
+        const waitingFor = online.filter(p => !go.has(p.id)).map(p => p.id === S.you ? 'toi' : p.name);
+        const label = R.n < R.total ? 'Question suivante' : 'Voir les résultats';
+        return h('div', { class: 'stack rv-go' },
+          mine
+            ? h('button', { class: 'btn ghost block', onclick: () => act('rv-go', { undo: true }) }, '✅ Prêt·e · attendre encore')
+            : h('button', { class: 'btn accent block', onclick: () => act('rv-go', {}) }, `${label} ✓`),
+          h('p', { class: 'vote-status' }, `${nGo}/${online.length} prêt${nGo > 1 ? 's' : ''}` + (waitingFor.length && nGo ? ` · on attend ${waitingFor.join(', ')}` : '')),
+          isHost && nGo < online.length ? h('div', { class: 'bar-actions' }, h('button', { class: 'btn ghost small', onclick: () => act('next') }, 'Passer sans attendre')) : null);
+      })());
   }
   function rvFinal() {
     const F = S.final || {}, out = [];
